@@ -42,7 +42,8 @@ export function AudienceSheet<T extends string>({visible, onClose, title, intro,
             accessibilityState={{selected: on}}
             accessibilityLabel={c.label}
             scaleTo={0.985}
-            style={[styles.row, on && styles.rowOn]}>
+            style={[styles.row, on && styles.rowOn]}
+          >
             <View style={styles.text}>
               <Txt variant="bodyStrong">{c.label}</Txt>
               {c.note ? (
@@ -51,7 +52,9 @@ export function AudienceSheet<T extends string>({visible, onClose, title, intro,
                 </Txt>
               ) : null}
             </View>
-            <View style={[styles.radio, on && styles.radioOn]}>{on ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}</View>
+            <View style={[styles.radio, on && styles.radioOn]}>
+              {on ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}
+            </View>
           </Pressy>
         );
       })}
@@ -59,13 +62,30 @@ export function AudienceSheet<T extends string>({visible, onClose, title, intro,
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  intro: {marginBottom: spacing.md},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md},
-  rowOn: {backgroundColor: colors.primaryDim},
-  text: {flex: 1, gap: 2},
-  radio: {width: 24, height: 24, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.glassBorder, alignItems: 'center', justifyContent: 'center'},
-  radioOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    intro: {marginBottom: spacing.md},
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+    },
+    rowOn: {backgroundColor: colors.primaryDim},
+    text: {flex: 1, gap: 2},
+    radio: {
+      width: 24,
+      height: 24,
+      borderRadius: radius.pill,
+      borderWidth: 2,
+      borderColor: colors.glassBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+  }),
+);
 
 export default AudienceSheet;

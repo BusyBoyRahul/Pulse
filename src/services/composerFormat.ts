@@ -38,7 +38,7 @@ export function shiftMasks(oldText: string, newText: string, masks: number[]): n
   const removed = a.length - p - q;
   const inserted = b.length - p - q;
   // What the new characters look like: the replaced text's style, or the character before the cursor.
-  const inherit = removed > 0 ? masks[p] ?? 0 : p > 0 ? masks[p - 1] ?? 0 : 0;
+  const inherit = removed > 0 ? (masks[p] ?? 0) : p > 0 ? (masks[p - 1] ?? 0) : 0;
   const out = masks.slice(0, p);
   for (let i = 0; i < inserted; i++) {
     out.push(inherit);
@@ -120,7 +120,12 @@ export function fromMarked(marked: string): {text: string; masks: number[]} {
   let text = '';
   const masks: number[] = [];
   for (const s of parseRichText(marked)) {
-    const mask = (s.bold ? BIT.bold : 0) | (s.italic ? BIT.italic : 0) | (s.strike ? BIT.strike : 0) | (s.mono ? BIT.mono : 0) | (s.spoiler ? BIT.spoiler : 0);
+    const mask =
+      (s.bold ? BIT.bold : 0) |
+      (s.italic ? BIT.italic : 0) |
+      (s.strike ? BIT.strike : 0) |
+      (s.mono ? BIT.mono : 0) |
+      (s.spoiler ? BIT.spoiler : 0);
     text += s.text;
     for (let i = 0; i < s.text.length; i++) {
       masks.push(mask);

@@ -8,9 +8,6 @@ import {storage, StorageKeys} from './storage';
  * A Curve25519 box keypair, generated once and persisted. The public key is
  * this node's short id on the network and is uploaded at sign-in so the server
  * can address sealed messages. Private key never leaves the device.
- *
- * Full sealing/opening of payloads lives in Phase 5 (crypto.ts); this module
- * just owns the long-lived identity so it's stable from Phase 1 onward.
  */
 export type Identity = {
   publicKey: string; // base64

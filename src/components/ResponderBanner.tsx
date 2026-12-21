@@ -8,11 +8,7 @@ import {useSettingsStore} from '@/store/settingsStore';
 import {Txt} from './Text';
 import {Icon} from './Icon';
 
-/**
- * Incoming SOS alert. When someone nearby presses SOS, this drops a prominent
- * banner at the top of the app: who needs help and a tap-through to their
- * location on a map. Auto-clears after a while; tap the ✕ to dismiss.
- */
+/** Incoming SOS banner at the top of the app: who needs help, and a link to their location. Clears after a minute or on the X. */
 export function ResponderBanner() {
   const insets = useSafeAreaInsets();
   const alert = useSettingsStore(s => s.responderAlert);
@@ -51,8 +47,8 @@ export function ResponderBanner() {
               {alert.note?.trim()
                 ? alert.note
                 : hasLocation
-                ? 'An SOS just came in from near you.'
-                : 'An SOS just came in from near you (no location shared).'}
+                  ? 'An SOS just came in from near you.'
+                  : 'An SOS just came in from near you (no location shared).'}
             </Txt>
           </View>
           <Pressable onPress={dismiss} hitSlop={10} style={styles.close}>
@@ -74,47 +70,49 @@ export function ResponderBanner() {
 
 export default ResponderBanner;
 
-const styles = themedStyles(() => StyleSheet.create({
-  wrap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: spacing.lg,
-    zIndex: 1000,
-  },
-  banner: {
-    backgroundColor: colors.surfaceRaised,
-    borderColor: colors.danger,
-    borderWidth: 1.5,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    shadowColor: shadowTone(),
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    shadowOffset: {width: 0, height: 6},
-    elevation: 5,
-  },
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  text: {flex: 1},
-  close: {padding: 2},
-  mapBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: spacing.md,
-    backgroundColor: colors.danger,
-    borderRadius: radius.md,
-    paddingVertical: 10,
-  },
-  mapTxt: {color: colors.onPrimary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    wrap: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: spacing.lg,
+      zIndex: 1000,
+    },
+    banner: {
+      backgroundColor: colors.surfaceRaised,
+      borderColor: colors.danger,
+      borderWidth: 1.5,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      shadowColor: shadowTone(),
+      shadowOpacity: 0.2,
+      shadowRadius: 16,
+      shadowOffset: {width: 0, height: 6},
+      elevation: 5,
+    },
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    icon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.md,
+      backgroundColor: colors.dangerDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    text: {flex: 1},
+    close: {padding: 2},
+    mapBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      marginTop: spacing.md,
+      backgroundColor: colors.danger,
+      borderRadius: radius.md,
+      paddingVertical: 10,
+    },
+    mapTxt: {color: colors.onPrimary},
+  }),
+);

@@ -29,7 +29,17 @@ export const SECRET_TIMERS = [0, 10_000, 60_000, 3600_000, 86400_000, 7 * 86400_
 export const DEFAULT_SECRET_TIMER = 3600_000;
 
 export const secretTimerText = (ms: number): string =>
-  ms === 0 ? 'Off' : ms < 60_000 ? `${ms / 1000} seconds` : ms < 3600_000 ? `${ms / 60_000} minute` : ms < 86400_000 ? `${ms / 3600_000} hour` : ms === 86400_000 ? '1 day' : `${ms / 86400_000} days`;
+  ms === 0
+    ? 'Off'
+    : ms < 60_000
+      ? `${ms / 1000} seconds`
+      : ms < 3600_000
+        ? `${ms / 60_000} minute`
+        : ms < 86400_000
+          ? `${ms / 3600_000} hour`
+          : ms === 86400_000
+            ? '1 day'
+            : `${ms / 86400_000} days`;
 
 export type SecretChat = {
   /** `sc:<id>` — also the conversation id and the session id. */
@@ -152,7 +162,9 @@ export const useSecretStore = create<State>((set, get) => ({
           return; // resent invite we already know
         }
         const t = SECRET_TIMERS.includes(w.t ?? -1) ? (w.t as number) : DEFAULT_SECRET_TIMER;
-        set(s => ({incoming: [{id, peerKey: from, name: w.n, e: w.e!, t, at: Date.now()}, ...s.incoming].slice(0, 20)}));
+        set(s => ({
+          incoming: [{id, peerKey: from, name: w.n, e: w.e!, t, at: Date.now()}, ...s.incoming].slice(0, 20),
+        }));
         save(get());
       } else if (w.k === 'sc2') {
         const chat = get().chats[id];
@@ -182,7 +194,9 @@ export const useSecretStore = create<State>((set, get) => ({
     usePairingStore.subscribe((s, prev) => {
       const gone = prev.paired.filter(p => !s.paired.some(q => q.publicKey === p.publicKey));
       for (const g of gone) {
-        get().withPeer(g.publicKey).forEach(c => get().end(c.id));
+        get()
+          .withPeer(g.publicKey)
+          .forEach(c => get().end(c.id));
       }
     });
 

@@ -1,10 +1,31 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Keyboard, PanResponder, Platform, Pressable, ScrollView, StatusBar, StyleSheet, TextInput, ToastAndroid, View, useWindowDimensions} from 'react-native';
+import {
+  Keyboard,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  TextInput,
+  ToastAndroid,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import {RouteProp, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import Animated, {Easing, FadeIn, cancelAnimation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  cancelAnimation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import {Avatar, Txt, Icon, IconName, Popover, PopoverItem} from '@/components';
 import {colors, spacing} from '@/theme/theme';
@@ -31,7 +52,9 @@ const toast = (msg: string) => {
 };
 
 function Segment({state, progress}: {state: 'done' | 'now' | 'todo'; progress: Animated.SharedValue<number>}) {
-  const fill = useAnimatedStyle(() => ({width: `${(state === 'done' ? 1 : state === 'now' ? progress.value : 0) * 100}%`}));
+  const fill = useAnimatedStyle(() => ({
+    width: `${(state === 'done' ? 1 : state === 'now' ? progress.value : 0) * 100}%`,
+  }));
   return (
     <View style={styles.track}>
       <Animated.View style={[styles.fill, fill]} />
@@ -40,14 +63,31 @@ function Segment({state, progress}: {state: 'done' | 'now' | 'todo'; progress: A
 }
 
 /** A round button that stays readable on any picture: dark glass, light edge, white icon. */
-function RoundBtn({icon, label, onPress, danger, size = 40}: {icon: IconName; label: string; onPress: () => void; danger?: boolean; size?: number}) {
+function RoundBtn({
+  icon,
+  label,
+  onPress,
+  danger,
+  size = 40,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  size?: number;
+}) {
   return (
     <Pressable
       onPress={onPress}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({pressed}) => [styles.round, {width: size, height: size, borderRadius: size / 2}, pressed && {opacity: 0.7}]}>
+      style={({pressed}) => [
+        styles.round,
+        {width: size, height: size, borderRadius: size / 2},
+        pressed && {opacity: 0.7},
+      ]}
+    >
       <Icon name={icon} size={Math.round(size * 0.5)} color={danger ? '#FF8A8A' : '#FFFFFF'} strokeWidth={2.2} />
     </Pressable>
   );
@@ -223,7 +263,7 @@ export default function StatusViewerScreen() {
   }
 
   const name = isMine ? myName || 'You' : prefs[author]?.nickname || feed?.name || 'Pulse user';
-  const avatar = isMine ? myAvatar : peers[author]?.avatar ?? profiles[author]?.avatar;
+  const avatar = isMine ? myAvatar : (peers[author]?.avatar ?? profiles[author]?.avatar);
   const viewers = views[item.id] ?? [];
   const nameOf = (k: string) => prefs[k]?.nickname || peers[k]?.name || profiles[k]?.name || k.slice(0, 8);
 
@@ -252,7 +292,12 @@ export default function StatusViewerScreen() {
     if (!t || isMine) {
       return;
     }
-    void useChatStore.getState().sendText(author, 'direct', t, {name: `${name}'s status`, text: item.text || (item.kind === 'photo' ? 'Photo' : 'Status')});
+    void useChatStore
+      .getState()
+      .sendText(author, 'direct', t, {
+        name: `${name}'s status`,
+        text: item.text || (item.kind === 'photo' ? 'Photo' : 'Status'),
+      });
     setReply('');
     Keyboard.dismiss();
     toast('Sent');
@@ -269,7 +314,19 @@ export default function StatusViewerScreen() {
           <Backdrop bg={item.bg} photo={item.photo} />
           {item.text ? (
             <View style={[styles.textWrap, item.kind === 'photo' && styles.captionWrap]} pointerEvents="none">
-              <Txt variant="title" center style={[styles.text, item.kind === 'photo' ? styles.captionText : {fontSize: item.text.length > 120 ? 22 : item.text.length > 50 ? 28 : 36, lineHeight: (item.text.length > 120 ? 22 : item.text.length > 50 ? 28 : 36) * 1.3}]}>
+              <Txt
+                variant="title"
+                center
+                style={[
+                  styles.text,
+                  item.kind === 'photo'
+                    ? styles.captionText
+                    : {
+                        fontSize: item.text.length > 120 ? 22 : item.text.length > 50 ? 28 : 36,
+                        lineHeight: (item.text.length > 120 ? 22 : item.text.length > 50 ? 28 : 36) * 1.3,
+                      },
+                ]}
+              >
                 {item.text}
               </Txt>
             </View>
@@ -335,7 +392,12 @@ export default function StatusViewerScreen() {
         {isMine ? (
           <View style={[styles.footer, {paddingBottom: insets.bottom + spacing.md}]} pointerEvents="box-none">
             <View style={styles.footSide} />
-            <Pressable onPress={openViewers} style={styles.viewsPill} accessibilityRole="button" accessibilityLabel={`${viewers.length} views, tap to see who`}>
+            <Pressable
+              onPress={openViewers}
+              style={styles.viewsPill}
+              accessibilityRole="button"
+              accessibilityLabel={`${viewers.length} views, tap to see who`}
+            >
               <Icon name="eye" size={18} color="#FFFFFF" />
               <Txt variant="bodyStrong" style={styles.white}>
                 {viewers.length}
@@ -346,11 +408,20 @@ export default function StatusViewerScreen() {
             </View>
           </View>
         ) : (
-          <View style={[styles.footer, styles.footColumn, {paddingBottom: insets.bottom + spacing.md}]} pointerEvents="box-none">
+          <View
+            style={[styles.footer, styles.footColumn, {paddingBottom: insets.bottom + spacing.md}]}
+            pointerEvents="box-none"
+          >
             {typing ? (
               <View style={styles.reactions}>
                 {REACTIONS.map(e => (
-                  <Pressable key={e} onPress={() => send(e)} style={styles.reaction} accessibilityRole="button" accessibilityLabel={`React ${e}`}>
+                  <Pressable
+                    key={e}
+                    onPress={() => send(e)}
+                    style={styles.reaction}
+                    accessibilityRole="button"
+                    accessibilityLabel={`React ${e}`}
+                  >
                     <Txt style={styles.emoji}>{e}</Txt>
                   </Pressable>
                 ))}
@@ -388,7 +459,8 @@ export default function StatusViewerScreen() {
           setMenuOpen(false);
           release('menu');
         }}
-        align="right">
+        align="right"
+      >
         {isMine ? (
           <>
             <PopoverItem
@@ -440,8 +512,16 @@ export default function StatusViewerScreen() {
           <Animated.View style={[styles.scrim, scrimStyle]} pointerEvents={viewersOpen ? 'auto' : 'none'}>
             <Pressable style={StyleSheet.absoluteFill} onPress={closeViewers} accessibilityLabel="Close list" />
           </Animated.View>
-          <Animated.View style={[styles.panel, {height: panelH, paddingBottom: insets.bottom + spacing.md}, panelStyle]} pointerEvents={viewersOpen ? 'auto' : 'none'}>
-            <Pressable onPress={closeViewers} style={styles.handleZone} accessibilityRole="button" accessibilityLabel="Close list">
+          <Animated.View
+            style={[styles.panel, {height: panelH, paddingBottom: insets.bottom + spacing.md}, panelStyle]}
+            pointerEvents={viewersOpen ? 'auto' : 'none'}
+          >
+            <Pressable
+              onPress={closeViewers}
+              style={styles.handleZone}
+              accessibilityRole="button"
+              accessibilityLabel="Close list"
+            >
               <View style={styles.handle} />
             </Pressable>
             <View style={styles.panelHead}>
@@ -472,41 +552,103 @@ export default function StatusViewerScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  flex: {flex: 1, backgroundColor: '#000'},
-  page: {overflow: 'hidden'},
-  zones: {flex: 1, flexDirection: 'row'},
-  fillZone: {flex: 1},
-  header: {position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: spacing.md, gap: spacing.sm},
-  segments: {flexDirection: 'row', gap: 4},
-  track: {flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden'},
-  fill: {height: 3, backgroundColor: '#FFFFFF'},
-  who: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  whoText: {flex: 1},
-  white: {color: '#FFFFFF'},
-  whiteSoft: {color: 'rgba(255,255,255,0.8)'},
-  round: {alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.38)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)'},
-  textWrap: {...StyleSheet.absoluteFillObject, justifyContent: 'center', paddingHorizontal: spacing.xl},
-  captionWrap: {justifyContent: 'flex-end', paddingBottom: 130},
-  text: {color: '#FFFFFF', fontWeight: '700'},
-  captionText: {fontSize: 18, lineHeight: 24, fontWeight: '600', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 18, padding: spacing.md, overflow: 'hidden'},
-  footer: {position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg},
-  footColumn: {flexDirection: 'column', alignItems: 'stretch', gap: spacing.md},
-  footSide: {width: 64},
-  footEnd: {alignItems: 'flex-end'},
-  viewsPill: {flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)'},
-  reactions: {flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.xs},
-  reaction: {width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)'},
-  emoji: {fontSize: 22},
-  replyRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  replyBox: {flex: 1, height: 48, borderRadius: 24, backgroundColor: 'rgba(0,0,0,0.42)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', justifyContent: 'center', paddingHorizontal: spacing.lg},
-  replyInput: {color: '#FFFFFF', fontSize: 16, padding: 0},
-  viewer: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm},
-  scrim: {...StyleSheet.absoluteFillObject, backgroundColor: '#000'},
-  panel: {position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.surfaceRaised, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: spacing.lg},
-  handleZone: {alignItems: 'center', paddingVertical: spacing.md},
-  handle: {width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border},
-  panelHead: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.md},
-  viewerList: {paddingBottom: spacing.lg},
-  noViews: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    flex: {flex: 1, backgroundColor: '#000'},
+    page: {overflow: 'hidden'},
+    zones: {flex: 1, flexDirection: 'row'},
+    fillZone: {flex: 1},
+    header: {position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: spacing.md, gap: spacing.sm},
+    segments: {flexDirection: 'row', gap: 4},
+    track: {flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden'},
+    fill: {height: 3, backgroundColor: '#FFFFFF'},
+    who: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+    whoText: {flex: 1},
+    white: {color: '#FFFFFF'},
+    whiteSoft: {color: 'rgba(255,255,255,0.8)'},
+    round: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.38)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.35)',
+    },
+    textWrap: {...StyleSheet.absoluteFillObject, justifyContent: 'center', paddingHorizontal: spacing.xl},
+    captionWrap: {justifyContent: 'flex-end', paddingBottom: 130},
+    text: {color: '#FFFFFF', fontWeight: '700'},
+    captionText: {
+      fontSize: 18,
+      lineHeight: 24,
+      fontWeight: '600',
+      backgroundColor: 'rgba(0,0,0,0.5)',
+      borderRadius: 18,
+      padding: spacing.md,
+      overflow: 'hidden',
+    },
+    footer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: spacing.lg,
+    },
+    footColumn: {flexDirection: 'column', alignItems: 'stretch', gap: spacing.md},
+    footSide: {width: 64},
+    footEnd: {alignItems: 'flex-end'},
+    viewsPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 44,
+      paddingHorizontal: 18,
+      borderRadius: 22,
+      backgroundColor: 'rgba(0,0,0,0.45)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.35)',
+    },
+    reactions: {flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.xs},
+    reaction: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.4)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.3)',
+    },
+    emoji: {fontSize: 22},
+    replyRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+    replyBox: {
+      flex: 1,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: 'rgba(0,0,0,0.42)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.4)',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+    },
+    replyInput: {color: '#FFFFFF', fontSize: 16, padding: 0},
+    viewer: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm},
+    scrim: {...StyleSheet.absoluteFillObject, backgroundColor: '#000'},
+    panel: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: colors.surfaceRaised,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingHorizontal: spacing.lg,
+    },
+    handleZone: {alignItems: 'center', paddingVertical: spacing.md},
+    handle: {width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border},
+    panelHead: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.md},
+    viewerList: {paddingBottom: spacing.lg},
+    noViews: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg},
+  }),
+);

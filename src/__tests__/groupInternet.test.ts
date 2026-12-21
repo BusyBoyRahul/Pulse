@@ -1,6 +1,6 @@
 /**
- * Group messages with NO Bluetooth/Wi-Fi link between the phones — only the internet. This used to fail: a group message
- * was a broadcast with no named receiver, and the internet carries only person-to-person packets.
+ * Group messages with NO Bluetooth/Wi-Fi link between the phones — only the internet. Group messages must go person to
+ * person, since the internet carries no broadcasts.
  * A is the admin. B and C are each connected to A, but NOT to each other.
  */
 import {Bus, makePhone} from '@/testing/meshHarness';
@@ -29,7 +29,8 @@ async function setup() {
   return {A, B, C};
 }
 
-const texts = (p: any, conv: string) => ((p.chat.getState().byConversation[conv] ?? []) as {text?: string}[]).map(m => m.text);
+const texts = (p: any, conv: string) =>
+  ((p.chat.getState().byConversation[conv] ?? []) as {text?: string}[]).map(m => m.text);
 
 describe('groups over the internet only', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -44,7 +45,7 @@ describe('groups over the internet only', () => {
     C.groups.getState().accept(g.id);
     await tick(4000);
 
-    // the admin now sees both as joined (this notice used to be a broadcast and never arrived)
+    // the admin now sees both as joined
     expect(A.groups.getState().get(g.id)?.joined).toEqual(expect.arrayContaining([B.pub, C.pub]));
     // B and C learn about each other joining too
     expect(B.groups.getState().get(g.id)?.joined).toContain(C.pub);

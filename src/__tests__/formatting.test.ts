@@ -1,7 +1,10 @@
 import {parseRichText, stripFormatting, applyMark} from '@/services/richText';
 import {usePrefsStore} from '@/store/prefsStore';
 
-const plain = (t: string) => parseRichText(t).map(s => s.text).join('');
+const plain = (t: string) =>
+  parseRichText(t)
+    .map(s => s.text)
+    .join('');
 
 describe('message formatting', () => {
   it('parses bold, italic, strikethrough, monospace and spoiler', () => {

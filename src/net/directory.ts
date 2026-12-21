@@ -24,13 +24,15 @@ export type Candidate = {key: string; name: string; at: number; since: number; a
  * phone applies the same rule to the claims it sees: the oldest one wins, and if two are the same age the smaller key wins.
  * All phones that see the same claims therefore agree on the owner, with nothing to coordinate.
  */
-const oldestFirst = (a: Candidate, b: Candidate): number => a.since - b.since || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+const oldestFirst = (a: Candidate, b: Candidate): number =>
+  a.since - b.since || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
 const USER_RE = /^[a-z0-9_]{3,20}$/;
 export const cleanUsername = (s: string): string => s.trim().replace(/^@/, '').toLowerCase();
 export const isUsername = (s: string): boolean => USER_RE.test(cleanUsername(s));
 
-export const phoneDTag = (e164: string): string => `pulse-p:${bytesToHex(sha256(naclUtil.decodeUTF8(`pulse-phone-v1|${e164}`))).slice(0, 32)}`;
+export const phoneDTag = (e164: string): string =>
+  `pulse-p:${bytesToHex(sha256(naclUtil.decodeUTF8(`pulse-phone-v1|${e164}`))).slice(0, 32)}`;
 export const userDTag = (name: string): string => `pulse-u:${cleanUsername(name)}`;
 
 /** My long-term directory signing key (derived from my identity, so it survives a backup restore). */
@@ -50,12 +52,17 @@ const isKey = (k: unknown): k is string => {
 };
 
 export class Directory {
-  constructor(private pool: RelayPool, private me: () => Identity) {}
+  constructor(
+    private pool: RelayPool,
+    private me: () => Identity,
+  ) {}
 
   private publish(dTag: string, displayName: string, on: boolean, since?: number): boolean {
     const me = this.me();
     const now = Date.now();
-    const content = on ? JSON.stringify({k: me.publicKey, n: displayName.slice(0, 40), at: now, s: since ?? now}) : '{}';
+    const content = on
+      ? JSON.stringify({k: me.publicKey, n: displayName.slice(0, 40), at: now, s: since ?? now})
+      : '{}';
     return this.pool.publish(signEvent(directoryKey(me), {kind: KIND_DIRECTORY, tags: [['d', dTag]], content}));
   }
 
@@ -81,7 +88,13 @@ export class Directory {
       }
       const at = typeof c.at === 'number' ? c.at : ev.created_at * 1000;
       // Records from before "since" existed count as claimed when they were written.
-      return {key: c.k, name: typeof c.n === 'string' ? c.n.slice(0, 40) : '', at, since: typeof c.s === 'number' ? Math.min(c.s, at) : at, author: ev.pubkey};
+      return {
+        key: c.k,
+        name: typeof c.n === 'string' ? c.n.slice(0, 40) : '',
+        at,
+        since: typeof c.s === 'number' ? Math.min(c.s, at) : at,
+        author: ev.pubkey,
+      };
     } catch {
       return null;
     }
@@ -104,7 +117,9 @@ export class Directory {
     const meKey = this.me().publicKey;
     const seen = await this.claimants(name);
     const others = seen.filter(c => c.key !== meKey);
-    const own: Candidate | undefined = mine ? {key: meKey, name: '', at: mine.since, since: mine.since, author: ''} : seen.find(c => c.key === meKey);
+    const own: Candidate | undefined = mine
+      ? {key: meKey, name: '', at: mine.since, since: mine.since, author: ''}
+      : seen.find(c => c.key === meKey);
     return (own ? [...others, own] : others).sort(oldestFirst)[0] ?? null;
   }
 

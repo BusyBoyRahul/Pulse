@@ -16,11 +16,7 @@ import {alertDialog} from '@/components/Dialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-/**
- * Making a group in two steps, one thing at a time:
- *  1. choose people — search, tap to add, everyone chosen shows as a chip at the top (tap a chip to take them off);
- *  2. name it — the group picture, the name, and who is coming. Back goes to step 1, not out of the screen.
- */
+/** Two steps: choose people, then name the group. Back from step 2 goes to step 1. */
 export default function CreateGroupScreen() {
   const nav = useNavigation<Nav>();
   const paired = usePairingStore(s => s.paired);
@@ -104,7 +100,14 @@ export default function CreateGroupScreen() {
         scroll
         edges={['left', 'right']}
         bottomClear={false}
-        footer={<Button label={selected.length ? `Next · ${selected.length} chosen` : 'Next'} onPress={() => setStep('name')} disabled={selected.length === 0} />}>
+        footer={
+          <Button
+            label={selected.length ? `Next · ${selected.length} chosen` : 'Next'}
+            onPress={() => setStep('name')}
+            disabled={selected.length === 0}
+          />
+        }
+      >
         <View style={styles.search}>
           <Icon name="search" size={16} color={colors.textMuted} />
           <TextInput
@@ -123,9 +126,20 @@ export default function CreateGroupScreen() {
         </View>
 
         {chosen.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.bleed}
+            contentContainerStyle={styles.chips}
+          >
             {chosen.map(p => (
-              <Pressable key={p.key} onPress={() => toggle(p.key)} style={styles.chip} accessibilityRole="button" accessibilityLabel={`Remove ${p.name}`}>
+              <Pressable
+                key={p.key}
+                onPress={() => toggle(p.key)}
+                style={styles.chip}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${p.name}`}
+              >
                 <View>
                   <Avatar name={p.name} seed={p.key} uri={avatarOf(p.key)} size={52} />
                   <View style={styles.chipX}>
@@ -163,12 +177,20 @@ export default function CreateGroupScreen() {
               shown.map(p => {
                 const on = selected.includes(p.key);
                 return (
-                  <Pressable key={p.key} onPress={() => toggle(p.key)} style={({pressed}) => [styles.row, pressed && {backgroundColor: colors.surfaceHover}]} accessibilityRole="checkbox" accessibilityState={{checked: on}}>
+                  <Pressable
+                    key={p.key}
+                    onPress={() => toggle(p.key)}
+                    style={({pressed}) => [styles.row, pressed && {backgroundColor: colors.surfaceHover}]}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{checked: on}}
+                  >
                     <Avatar name={p.name} seed={p.key} uri={avatarOf(p.key)} size={44} />
                     <Txt variant="bodyStrong" style={styles.rowName} numberOfLines={1}>
                       {p.name}
                     </Txt>
-                    <View style={[styles.check, on && styles.checkOn]}>{on ? <Icon name="check" size={14} color={colors.onPrimary} strokeWidth={3} /> : null}</View>
+                    <View style={[styles.check, on && styles.checkOn]}>
+                      {on ? <Icon name="check" size={14} color={colors.onPrimary} strokeWidth={3} /> : null}
+                    </View>
                   </Pressable>
                 );
               })
@@ -180,7 +202,12 @@ export default function CreateGroupScreen() {
   }
 
   return (
-    <Screen scroll edges={['left', 'right']} bottomClear={false} footer={<Button label="Create group" onPress={create} disabled={name.trim().length === 0} />}>
+    <Screen
+      scroll
+      edges={['left', 'right']}
+      bottomClear={false}
+      footer={<Button label="Create group" onPress={create} disabled={name.trim().length === 0} />}
+    >
       <View style={styles.hero}>
         <Pressable onPress={choosePic} accessibilityRole="button" accessibilityLabel="Choose a group picture">
           <GroupAvatar pic={pic} size={104} />
@@ -247,29 +274,98 @@ export default function CreateGroupScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  search: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 46, borderRadius: radius.pill, paddingHorizontal: spacing.lg, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, marginTop: spacing.md},
-  searchInput: {flex: 1, color: colors.text, fontSize: 15, padding: 0},
-  bleed: {marginHorizontal: -spacing.xl, marginTop: spacing.lg, flexGrow: 0},
-  chips: {gap: spacing.md, paddingHorizontal: spacing.xl},
-  chip: {alignItems: 'center', width: 60, gap: 4},
-  chipX: {position: 'absolute', right: -2, top: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg},
-  chipName: {maxWidth: 60},
-  section: {marginTop: spacing.xl, marginBottom: spacing.sm},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: radius.md},
-  rowName: {flex: 1},
-  check: {width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center'},
-  checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  empty: {alignItems: 'center', gap: spacing.md, paddingTop: spacing.xxl},
-  hero: {alignItems: 'center', paddingTop: spacing.xl},
-  camera: {position: 'absolute', right: 0, bottom: 0, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg},
-  descBox: {padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  descInput: {minHeight: 64, maxHeight: 160, color: colors.text, fontSize: 15, padding: 0, textAlignVertical: 'top'},
-  nameBox: {width: '100%', marginTop: spacing.xl},
-  nameInput: {height: 54, borderRadius: radius.pill, paddingHorizontal: spacing.xl, color: colors.text, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, fontSize: 17, textAlign: 'center'},
-  counter: {alignSelf: 'flex-end', marginTop: spacing.xs, marginRight: spacing.md},
-  summary: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg},
-  sumItem: {alignItems: 'center', width: 56, gap: 4},
-  sumName: {maxWidth: 56},
-  note: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      height: 46,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.lg,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: spacing.md,
+    },
+    searchInput: {flex: 1, color: colors.text, fontSize: 15, padding: 0},
+    bleed: {marginHorizontal: -spacing.xl, marginTop: spacing.lg, flexGrow: 0},
+    chips: {gap: spacing.md, paddingHorizontal: spacing.xl},
+    chip: {alignItems: 'center', width: 60, gap: 4},
+    chipX: {
+      position: 'absolute',
+      right: -2,
+      top: -2,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.bg,
+    },
+    chipName: {maxWidth: 60},
+    section: {marginTop: spacing.xl, marginBottom: spacing.sm},
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingVertical: spacing.sm,
+      marginHorizontal: -spacing.sm,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.md,
+    },
+    rowName: {flex: 1},
+    check: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    empty: {alignItems: 'center', gap: spacing.md, paddingTop: spacing.xxl},
+    hero: {alignItems: 'center', paddingTop: spacing.xl},
+    camera: {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 3,
+      borderColor: colors.bg,
+    },
+    descBox: {
+      padding: spacing.lg,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    descInput: {minHeight: 64, maxHeight: 160, color: colors.text, fontSize: 15, padding: 0, textAlignVertical: 'top'},
+    nameBox: {width: '100%', marginTop: spacing.xl},
+    nameInput: {
+      height: 54,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.xl,
+      color: colors.text,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      fontSize: 17,
+      textAlign: 'center',
+    },
+    counter: {alignSelf: 'flex-end', marginTop: spacing.xs, marginRight: spacing.md},
+    summary: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg},
+    sumItem: {alignItems: 'center', width: 56, gap: 4},
+    sumName: {maxWidth: 56},
+    note: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl},
+  }),
+);

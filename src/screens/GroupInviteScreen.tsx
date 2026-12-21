@@ -4,8 +4,7 @@ import {Share, StyleSheet, ToastAndroid, View} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {RouteProp, useRoute} from '@react-navigation/native';
 
-import {Screen, Txt, Button, Avatar, QrCode, Reveal, SettingGroup, SettingLabel} from '@/components';
-import {GroupAvatar} from '@/components';
+import {Screen, Txt, Button, Avatar, GroupAvatar, QrCode, Reveal, SettingGroup, SettingLabel} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useGroupsStore, isAdminOf} from '@/store/groupsStore';
@@ -57,7 +56,10 @@ export default function GroupInviteScreen() {
       </Txt>
 
       <View style={styles.buttons}>
-        <Button label="Share link" onPress={() => void Share.share({message: `Join “${group.name}” on Pulse: ${link}`})} />
+        <Button
+          label="Share link"
+          onPress={() => void Share.share({message: `Join “${group.name}” on Pulse: ${link}`})}
+        />
         <Button
           label="Copy link"
           variant="secondary"
@@ -83,8 +85,19 @@ export default function GroupInviteScreen() {
                   <Txt variant="bodyStrong" numberOfLines={1} style={styles.reqName}>
                     {r.name}
                   </Txt>
-                  <Button label="Decline" variant="secondary" size="sm" fullWidth={false} onPress={() => useGroupsStore.getState().declineJoin(r.id)} />
-                  <Button label="Approve" size="sm" fullWidth={false} onPress={() => useGroupsStore.getState().approveJoin(r.id)} />
+                  <Button
+                    label="Decline"
+                    variant="secondary"
+                    size="sm"
+                    fullWidth={false}
+                    onPress={() => useGroupsStore.getState().declineJoin(r.id)}
+                  />
+                  <Button
+                    label="Approve"
+                    size="sm"
+                    fullWidth={false}
+                    onPress={() => useGroupsStore.getState().approveJoin(r.id)}
+                  />
                 </View>
               ))}
             </SettingGroup>
@@ -95,12 +108,20 @@ export default function GroupInviteScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  qrWrap: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.lg},
-  title: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm},
-  hint: {marginTop: spacing.sm, paddingHorizontal: spacing.lg},
-  buttons: {gap: spacing.sm, marginTop: spacing.xl},
-  none: {marginTop: spacing.sm, marginLeft: spacing.xs, color: colors.textMuted},
-  request: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md},
-  reqName: {flex: 1},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    qrWrap: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.lg},
+    title: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm},
+    hint: {marginTop: spacing.sm, paddingHorizontal: spacing.lg},
+    buttons: {gap: spacing.sm, marginTop: spacing.xl},
+    none: {marginTop: spacing.sm, marginLeft: spacing.xs, color: colors.textMuted},
+    request: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    reqName: {flex: 1},
+  }),
+);

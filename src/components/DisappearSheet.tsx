@@ -27,11 +27,20 @@ type Props = {
 };
 
 /** Choose how long new messages in a chat last before they are deleted from both phones. */
-export function DisappearSheet({visible, onClose, value, onPick, choices = CHOICES, title = 'Disappearing messages', note}: Props) {
+export function DisappearSheet({
+  visible,
+  onClose,
+  value,
+  onPick,
+  choices = CHOICES,
+  title = 'Disappearing messages',
+  note,
+}: Props) {
   return (
     <Sheet visible={visible} onClose={onClose} title={title}>
       <Txt variant="caption" tone="secondary" style={styles.note}>
-        {note ?? 'New messages in this chat are deleted from both phones after the time you pick. Starred messages are kept.'}
+        {note ??
+          'New messages in this chat are deleted from both phones after the time you pick. Starred messages are kept.'}
       </Txt>
       {choices.map(c => (
         <Pressable key={c.ms} style={styles.row} onPress={() => onPick(c.ms)}>
@@ -43,9 +52,11 @@ export function DisappearSheet({visible, onClose, value, onPick, choices = CHOIC
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  note: {marginBottom: spacing.md},
-  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    note: {marginBottom: spacing.md},
+    row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md},
+  }),
+);
 
 export default DisappearSheet;

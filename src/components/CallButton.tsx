@@ -25,7 +25,16 @@ type Props = {
  * for ending, green only for answering; everything else is a calm disc that fills with the accent while it is on.
  */
 export function CallButton({icon, label, onPress, on, tone, size = 64, overVideo, disabled}: Props) {
-  const bg = tone === 'danger' ? colors.danger : tone === 'success' ? colors.success : on ? colors.primary : overVideo ? 'rgba(0,0,0,0.45)' : colors.surfaceRaised;
+  const bg =
+    tone === 'danger'
+      ? colors.danger
+      : tone === 'success'
+        ? colors.success
+        : on
+          ? colors.primary
+          : overVideo
+            ? 'rgba(0,0,0,0.45)'
+            : colors.surfaceRaised;
   const fg = tone ? '#FFFFFF' : on ? colors.onPrimary : overVideo ? '#FFFFFF' : colors.text;
   return (
     <View style={styles.wrap}>
@@ -41,11 +50,16 @@ export function CallButton({icon, label, onPress, on, tone, size = 64, overVideo
           !tone && !on && !overVideo && {borderWidth: 1, borderColor: colors.border},
           disabled && {opacity: 0.4},
           pressed && {opacity: 0.8, transform: [{scale: 0.96}]},
-        ]}>
+        ]}
+      >
         <Icon name={icon} size={Math.round(size * 0.38)} color={fg} strokeWidth={2.2} />
         {tone || on ? <Rim size={size} /> : null}
       </Pressable>
-      <Txt variant="caption" style={[styles.label, overVideo ? styles.labelVideo : {color: colors.textSecondary}]} numberOfLines={1}>
+      <Txt
+        variant="caption"
+        style={[styles.label, overVideo ? styles.labelVideo : {color: colors.textSecondary}]}
+        numberOfLines={1}
+      >
         {label}
       </Txt>
     </View>
@@ -57,7 +71,12 @@ const styles = themedStyles(() =>
     wrap: {alignItems: 'center', width: 76},
     btn: {alignItems: 'center', justifyContent: 'center'},
     label: {marginTop: 8},
-    labelVideo: {color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4, textShadowOffset: {width: 0, height: 1}},
+    labelVideo: {
+      color: '#FFFFFF',
+      textShadowColor: 'rgba(0,0,0,0.5)',
+      textShadowRadius: 4,
+      textShadowOffset: {width: 0, height: 1},
+    },
   }),
 );
 

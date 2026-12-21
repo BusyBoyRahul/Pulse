@@ -43,11 +43,7 @@ function tidy(list: string[]): string[] {
   return out;
 }
 
-/**
- * "New poll" as a full page: question, answers (just keep typing for more), a live preview of exactly what people will
- * see, and the options that make it a real poll: multiple answers, anonymous votes, quiz mode (mark the right answer,
- * add a note) and a closing time.
- */
+/** "New poll" as a full page: question, answers, poll options (multiple, anonymous, quiz, closing time) and a live preview. */
 export function PollCreator({visible, onClose, onCreate}: Props) {
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
@@ -88,12 +84,12 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
   const problem = !q.trim()
     ? 'Write your question'
     : filledIdx.length < 2
-    ? 'Add at least two answers'
-    : hasDup
-    ? 'Two answers are the same'
-    : quiz && (correct === null || !opts[correct]?.trim())
-    ? 'Tap the circle next to the right answer'
-    : '';
+      ? 'Add at least two answers'
+      : hasDup
+        ? 'Two answers are the same'
+        : quiz && (correct === null || !opts[correct]?.trim())
+          ? 'Tap the circle next to the right answer'
+          : '';
 
   const draft: PollData = useMemo(
     () => ({
@@ -113,11 +109,18 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
     if (problem) {
       return;
     }
-    onCreate(draft.question, draft.options, {multi: !!draft.multi, anon: !!draft.anon, quiz: draft.quiz, explain: draft.explain, closeInMs: closeMs || undefined});
+    onCreate(draft.question, draft.options, {
+      multi: !!draft.multi,
+      anon: !!draft.anon,
+      quiz: draft.quiz,
+      explain: draft.explain,
+      closeInMs: closeMs || undefined,
+    });
     reset();
   };
 
-  const setOpt = (i: number, t: string) => setOpts(prev => tidy(prev.map((x, idx) => (idx === i ? t.slice(0, MAX_OPT) : x))));
+  const setOpt = (i: number, t: string) =>
+    setOpts(prev => tidy(prev.map((x, idx) => (idx === i ? t.slice(0, MAX_OPT) : x))));
   const removeOpt = (i: number) => {
     setOpts(prev => tidy(prev.filter((_, idx) => idx !== i)));
     setCorrect(c => (c === null ? null : c === i ? null : c > i ? c - 1 : c));
@@ -125,14 +128,23 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
 
   return (
     <Modal visible={visible} transparent={false} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <StatusBar barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <StatusBar
+        barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor="transparent"
+        translucent
+      />
       <View style={[styles.root, {paddingTop: insets.top + spacing.sm}]}>
         <View style={styles.top}>
           <IconButton icon="x" label="Close" onPress={onClose} />
           <Txt variant="title">New poll</Txt>
         </View>
 
-        <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.labelRow}>
             <Txt variant="label" tone="secondary">
               QUESTION
@@ -142,7 +154,15 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
             </Txt>
           </View>
           <View style={styles.box}>
-            <TextInput value={q} onChangeText={t => setQ(t.slice(0, MAX_Q))} placeholder="Ask something" placeholderTextColor={colors.textMuted} selectionColor={colors.primary} multiline style={styles.input} />
+            <TextInput
+              value={q}
+              onChangeText={t => setQ(t.slice(0, MAX_Q))}
+              placeholder="Ask something"
+              placeholderTextColor={colors.textMuted}
+              selectionColor={colors.primary}
+              multiline
+              style={styles.input}
+            />
           </View>
 
           <View style={styles.labelRow}>
@@ -157,7 +177,14 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
             <View key={i}>
               <View style={styles.optRow}>
                 {quiz ? (
-                  <Pressable onPress={() => o.trim() && setCorrect(i)} hitSlop={8} accessibilityRole="radio" accessibilityLabel={`Mark answer ${i + 1} as the right one`} accessibilityState={{selected: correct === i}} style={[styles.radio, correct === i && styles.radioOn]}>
+                  <Pressable
+                    onPress={() => o.trim() && setCorrect(i)}
+                    hitSlop={8}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Mark answer ${i + 1} as the right one`}
+                    accessibilityState={{selected: correct === i}}
+                    style={[styles.radio, correct === i && styles.radioOn]}
+                  >
                     {correct === i ? <Icon name="check" size={14} color="#FFFFFF" strokeWidth={3} /> : null}
                   </Pressable>
                 ) : (
@@ -168,9 +195,28 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
                   </View>
                 )}
                 <View style={[styles.box, styles.optBox, dupAt(i) && styles.boxBad]}>
-                  <TextInput value={o} onChangeText={t => setOpt(i, t)} placeholder={i === opts.length - 1 && o === '' && opts.length > 2 ? 'Add another answer' : `Answer ${i + 1}`} placeholderTextColor={colors.textMuted} selectionColor={colors.primary} style={styles.input} />
+                  <TextInput
+                    value={o}
+                    onChangeText={t => setOpt(i, t)}
+                    placeholder={
+                      i === opts.length - 1 && o === '' && opts.length > 2 ? 'Add another answer' : `Answer ${i + 1}`
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    selectionColor={colors.primary}
+                    style={styles.input}
+                  />
                 </View>
-                {opts.length > 2 && o !== '' ? <IconButton icon="x" label={`Remove answer ${i + 1}`} tone="plain" size="sm" onPress={() => removeOpt(i)} /> : <View style={styles.sm} />}
+                {opts.length > 2 && o !== '' ? (
+                  <IconButton
+                    icon="x"
+                    label={`Remove answer ${i + 1}`}
+                    tone="plain"
+                    size="sm"
+                    onPress={() => removeOpt(i)}
+                  />
+                ) : (
+                  <View style={styles.sm} />
+                )}
               </View>
               {dupAt(i) ? (
                 <Txt variant="caption" tone="danger" style={styles.dup}>
@@ -196,7 +242,12 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
                 onChange: setMulti,
               }}
             />
-            <SettingRow title="Anonymous votes" subtitle="Only counts are shown, never names" icon="shield" toggle={{value: anon, onChange: setAnon}} />
+            <SettingRow
+              title="Anonymous votes"
+              subtitle="Only counts are shown, never names"
+              icon="shield"
+              toggle={{value: anon, onChange: setAnon}}
+            />
             <SettingRow
               title="Quiz mode"
               subtitle="One right answer, shown after they answer"
@@ -226,7 +277,15 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
                 </Txt>
               </View>
               <View style={styles.box}>
-                <TextInput value={explain} onChangeText={t => setExplain(t.slice(0, 200))} placeholder="Shown after someone answers" placeholderTextColor={colors.textMuted} selectionColor={colors.primary} multiline style={styles.input} />
+                <TextInput
+                  value={explain}
+                  onChangeText={t => setExplain(t.slice(0, 200))}
+                  placeholder="Shown after someone answers"
+                  placeholderTextColor={colors.textMuted}
+                  selectionColor={colors.primary}
+                  multiline
+                  style={styles.input}
+                />
               </View>
             </>
           ) : null}
@@ -241,7 +300,13 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
             {CLOSE_CHOICES.map(c => (
-              <Pressable key={c.label} onPress={() => setCloseMs(c.ms)} accessibilityRole="button" accessibilityState={{selected: closeMs === c.ms}} style={({pressed}) => [styles.pill, closeMs === c.ms && styles.pillOn, pressed && {opacity: 0.85}]}>
+              <Pressable
+                key={c.label}
+                onPress={() => setCloseMs(c.ms)}
+                accessibilityRole="button"
+                accessibilityState={{selected: closeMs === c.ms}}
+                style={({pressed}) => [styles.pill, closeMs === c.ms && styles.pillOn, pressed && {opacity: 0.85}]}
+              >
                 <Txt variant="bodyStrong" style={{color: closeMs === c.ms ? colors.onPrimary : colors.text}}>
                   {c.label}
                 </Txt>
@@ -265,7 +330,13 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
               {problem}
             </Txt>
           ) : null}
-          <Pressable onPress={create} disabled={!!problem} accessibilityRole="button" accessibilityState={{disabled: !!problem}} style={({pressed}) => [styles.create, !!problem && styles.createOff, pressed && {opacity: 0.88}]}>
+          <Pressable
+            onPress={create}
+            disabled={!!problem}
+            accessibilityRole="button"
+            accessibilityState={{disabled: !!problem}}
+            style={({pressed}) => [styles.create, !!problem && styles.createOff, pressed && {opacity: 0.88}]}
+          >
             <Txt variant="bodyStrong" style={styles.createTxt}>
               Create poll
             </Txt>
@@ -276,31 +347,90 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  flex: {flex: 1},
-  root: {flex: 1, backgroundColor: colors.bg},
-  top: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md},
-  body: {paddingHorizontal: spacing.lg, paddingBottom: spacing.xl},
-  labelRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm},
-  box: {minHeight: 52, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border},
-  boxBad: {borderColor: colors.danger},
-  input: {color: colors.text, fontSize: 16, paddingVertical: 12},
-  optRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm},
-  optBox: {flex: 1},
-  num: {width: 26, alignItems: 'center'},
-  radio: {width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.textMuted, alignItems: 'center', justifyContent: 'center'},
-  radioOn: {backgroundColor: colors.success, borderColor: colors.success},
-  sm: {width: 34},
-  dup: {marginLeft: 34, marginTop: -4, marginBottom: spacing.sm},
-  pillRow: {gap: spacing.sm, paddingVertical: 2},
-  pill: {height: 40, paddingHorizontal: spacing.lg, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border},
-  pillOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  previewBubble: {alignSelf: 'flex-end', maxWidth: '88%', padding: spacing.md, borderRadius: 22, borderBottomRightRadius: 6, backgroundColor: colors.primary},
-  bottom: {paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg, gap: spacing.sm},
-  problem: {},
-  create: {height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary},
-  createOff: {opacity: 0.4},
-  createTxt: {color: colors.onPrimary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    flex: {flex: 1},
+    root: {flex: 1, backgroundColor: colors.bg},
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    body: {paddingHorizontal: spacing.lg, paddingBottom: spacing.xl},
+    labelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: spacing.lg,
+      marginBottom: spacing.sm,
+    },
+    box: {
+      minHeight: 52,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    boxBad: {borderColor: colors.danger},
+    input: {color: colors.text, fontSize: 16, paddingVertical: 12},
+    optRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm},
+    optBox: {flex: 1},
+    num: {width: 26, alignItems: 'center'},
+    radio: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      borderWidth: 2,
+      borderColor: colors.textMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOn: {backgroundColor: colors.success, borderColor: colors.success},
+    sm: {width: 34},
+    dup: {marginLeft: 34, marginTop: -4, marginBottom: spacing.sm},
+    pillRow: {gap: spacing.sm, paddingVertical: 2},
+    pill: {
+      height: 40,
+      paddingHorizontal: spacing.lg,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    pillOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    previewBubble: {
+      alignSelf: 'flex-end',
+      maxWidth: '88%',
+      padding: spacing.md,
+      borderRadius: 22,
+      borderBottomRightRadius: 6,
+      backgroundColor: colors.primary,
+    },
+    bottom: {
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.bg,
+      gap: spacing.sm,
+    },
+    problem: {},
+    create: {
+      height: 52,
+      borderRadius: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    createOff: {opacity: 0.4},
+    createTxt: {color: colors.onPrimary},
+  }),
+);
 
 export default PollCreator;

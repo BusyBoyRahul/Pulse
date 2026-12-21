@@ -8,7 +8,9 @@ describe('live theme switching', () => {
   afterAll(() => applyThemeLive(restore));
 
   it('a themed style is rebuilt with the new colours after the theme changes, and listeners are told', () => {
-    const styles = themedStyles(() => StyleSheet.create({box: {backgroundColor: colors.bg}, other: {color: colors.text}}));
+    const styles = themedStyles(() =>
+      StyleSheet.create({box: {backgroundColor: colors.bg}, other: {color: colors.text}}),
+    );
     const before = styles.box.backgroundColor;
     const seen = jest.fn();
     const off = subscribeTheme(seen);

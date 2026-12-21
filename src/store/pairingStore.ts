@@ -153,10 +153,7 @@ export const usePairingStore = create<PairingState>((set, get) => ({
           ],
         }));
       } else if (p.k === 'ack') {
-        // Our outgoing request was accepted.
-        if (!get().outgoing.includes(from)) {
-          // Still accept an ack even if we lost the outgoing marker.
-        }
+        // Our outgoing request was accepted (even if we lost the outgoing marker).
         addPaired(set, get, {publicKey: from, name: p.n, pairedAt: Date.now()});
         if (p.e && p.r && e2ee.completeHandshake(from, p.r, p.e)) {
           sendHello(from);

@@ -4,7 +4,19 @@ import {StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Txt, Card, Avatar, Icon, IconName, Pressy, Reveal, SettingGroup, SettingRow, useHeaderSearch} from '@/components';
+import {
+  Screen,
+  Txt,
+  Card,
+  Avatar,
+  Icon,
+  IconName,
+  Pressy,
+  Reveal,
+  SettingGroup,
+  SettingRow,
+  useHeaderSearch,
+} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {usePairingStore} from '@/store/pairingStore';
@@ -40,9 +52,24 @@ export default function NewChatScreen() {
 
   const shortcuts: {icon: IconName; title: string; sub: string; onPress: () => void}[] = [
     {icon: 'users', title: 'New group', sub: 'Chat with several people', onPress: () => nav.replace('CreateGroup')},
-    {icon: 'lock', title: 'New secret chat', sub: 'Self-destructing, extra private', onPress: () => nav.replace('NewSecretChat')},
-    {icon: 'userPlus', title: 'Find people', sub: 'By username, contacts or a code', onPress: () => nav.replace('FindPeople')},
-    {icon: 'note', title: 'Message yourself', sub: 'Keep notes and files for later', onPress: () => go(me, `${myName || 'You'} (You)`)},
+    {
+      icon: 'lock',
+      title: 'New secret chat',
+      sub: 'Self-destructing, extra private',
+      onPress: () => nav.replace('NewSecretChat'),
+    },
+    {
+      icon: 'userPlus',
+      title: 'Find people',
+      sub: 'By username, contacts or a code',
+      onPress: () => nav.replace('FindPeople'),
+    },
+    {
+      icon: 'note',
+      title: 'Message yourself',
+      sub: 'Keep notes and files for later',
+      onPress: () => go(me, `${myName || 'You'} (You)`),
+    },
   ];
 
   return (
@@ -70,9 +97,20 @@ export default function NewChatScreen() {
       ) : (
         people.map((p, i) => (
           <Reveal key={p.key} index={i}>
-            <Pressy onPress={() => go(p.key, p.name)} accessibilityRole="button" accessibilityLabel={`Message ${p.name}`} scaleTo={0.985}>
+            <Pressy
+              onPress={() => go(p.key, p.name)}
+              accessibilityRole="button"
+              accessibilityLabel={`Message ${p.name}`}
+              scaleTo={0.985}
+            >
               <Card flat style={styles.row}>
-                <Avatar name={p.name} seed={p.key} uri={peers[p.key]?.avatar ?? profiles[p.key]?.avatar} size={46} dot={peers[p.key] ? colors.meshOnline : undefined} />
+                <Avatar
+                  name={p.name}
+                  seed={p.key}
+                  uri={peers[p.key]?.avatar ?? profiles[p.key]?.avatar}
+                  size={46}
+                  dot={peers[p.key] ? colors.meshOnline : undefined}
+                />
                 <View style={styles.text}>
                   <Txt variant="bodyStrong">{p.name}</Txt>
                   <Txt variant="caption" tone="muted">
@@ -88,9 +126,11 @@ export default function NewChatScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  section: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
-  text: {flex: 1, gap: 2},
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    section: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
+    text: {flex: 1, gap: 2},
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
+  }),
+);

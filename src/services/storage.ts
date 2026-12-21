@@ -39,7 +39,11 @@ export type AccountMeta = {
   /** The verified number (digits only), so the same number cannot be added to a second account on this phone. */
   phone?: string;
 };
-type Meta = {active: string; accounts: AccountMeta[]; /** The account that was active when "add account" was tapped, so it can be cancelled. */ prev?: string};
+type Meta = {
+  active: string;
+  accounts: AccountMeta[];
+  /** The account that was active when "add account" was tapped, so it can be cancelled. */ prev?: string;
+};
 
 let meta: Meta = {active: MAIN, accounts: [{id: MAIN, name: '', createdAt: 0}]};
 let PREFIX = BASE;
@@ -184,8 +188,6 @@ export async function restoreStorage(data: Record<string, string>): Promise<void
   await flushStorage();
 }
 
-// ---- accounts API -----------------------------------------------------------
-
 export function getAccounts(): {active: string; accounts: AccountMeta[]} {
   return meta;
 }
@@ -196,11 +198,10 @@ export function activeAccount(): AccountMeta {
 
 /** Update the active account's card in the switcher (name, picture, verified). */
 export function updateActiveAccount(patch: Partial<Omit<AccountMeta, 'id' | 'createdAt'>>): void {
-  const next = {
+  meta = {
     ...meta,
     accounts: meta.accounts.map(a => (a.id === meta.active ? {...a, ...patch} : a)),
   };
-  meta = next;
   void saveMeta();
 }
 
@@ -303,6 +304,7 @@ export const StorageKeys = {
   bio: 'profile.bio',
   onboarded: 'app.onboarded',
   welcomeDismissed: 'app.welcomeDismissed',
+  pinSortHintSeen: 'app.pinSortHintSeen',
   phoneVerified: 'auth.phoneVerified',
   /** Fingerprint of the SIM that was in the phone when the number was verified. */
   simSig: 'auth.simSig',
@@ -330,10 +332,8 @@ export function setJSON(key: string, value: unknown): void {
   storage.set(key, JSON.stringify(value));
 }
 
-// ---------------------------------------------------------------------------
 // Large encrypted blobs (chat photos). Kept OUT of the sync cache so a few MB of
 // pictures never sit in memory; each lives under its own key, encrypted at rest.
-// ---------------------------------------------------------------------------
 
 export async function saveBlob(key: string, value: string): Promise<number> {
   try {

@@ -3,6 +3,7 @@ import {navigationRef} from '@/navigation/ref';
 import {notifier, NativeNotifyModule, isForeground} from '@/services/notifier';
 import {useCallStore} from '@/store/callStore';
 import {useInternetCallStore} from '@/net/internetCall';
+import {useGroupCallStore} from '@/net/groupCall';
 import {useChatStore} from '@/store/chatStore';
 import {useGroupsStore} from '@/store/groupsStore';
 import {usePairingStore} from '@/store/pairingStore';
@@ -30,8 +31,18 @@ const goInternetCall = () =>
       nav.navigate('InternetCall');
     }
   });
-// The right call screen for whichever kind of call is happening (over the internet, or Bluetooth/Wi-Fi).
+const goGroupCall = () =>
+  whenReady(() => {
+    if (navigationRef.getCurrentRoute()?.name !== 'GroupCall') {
+      nav.navigate('GroupCall');
+    }
+  });
+// The right call screen for whichever kind of call is happening (a group call, over the internet, or Bluetooth/Wi-Fi).
 const goCall = () => {
+  if (useGroupCallStore.getState().phase !== 'idle') {
+    goGroupCall();
+    return;
+  }
   const net = useInternetCallStore.getState().phase;
   if (net !== 'idle') {
     goInternetCall();
@@ -58,7 +69,7 @@ export function handleAction(ev: Ev): void {
       if (kind === 'direct' || kind === 'group') {
         const title =
           kind === 'group'
-            ? useGroupsStore.getState().get(conv)?.name ?? ev.title ?? 'Group'
+            ? (useGroupsStore.getState().get(conv)?.name ?? ev.title ?? 'Group')
             : prefs.nameFor(conv, ev.title ?? 'Chat');
         whenReady(() => nav.navigate('Conversation', {conversationId: conv, kind, title}));
       } else if (kind === 'sos' || kind === 'pair') {
@@ -76,6 +87,11 @@ export function handleAction(ev: Ev): void {
       goTab('NearbyTab');
       break;
     case 'answer':
+      if (useGroupCallStore.getState().phase === 'incoming') {
+        void useGroupCallStore.getState().join();
+        goGroupCall();
+        break;
+      }
       if (useInternetCallStore.getState().phase === 'incoming') {
         void useInternetCallStore.getState().accept();
         goInternetCall();
@@ -87,6 +103,8 @@ export function handleAction(ev: Ev): void {
     case 'decline':
       if (kind === 'group-invite') {
         useGroupsStore.getState().decline(conv);
+      } else if (useGroupCallStore.getState().phase === 'incoming') {
+        useGroupCallStore.getState().decline();
       } else if (useInternetCallStore.getState().phase === 'incoming') {
         useInternetCallStore.getState().decline();
       } else {
@@ -94,7 +112,9 @@ export function handleAction(ev: Ev): void {
       }
       break;
     case 'hangup':
-      if (['outgoing', 'connecting', 'active'].includes(useInternetCallStore.getState().phase)) {
+      if (['outgoing', 'active'].includes(useGroupCallStore.getState().phase)) {
+        useGroupCallStore.getState().end();
+      } else if (['outgoing', 'connecting', 'active'].includes(useInternetCallStore.getState().phase)) {
         useInternetCallStore.getState().end();
       } else {
         useCallStore.getState().hangup();
@@ -170,7 +190,7 @@ export function startNotificationBridge(): void {
     }
   });
 
-  // ---- nearby SOS ----------------------------------------------------------
+  // Nearby SOS alerts.
   let lastSos = '';
   useSettingsStore.subscribe(s => {
     const a = s.responderAlert;
@@ -180,7 +200,7 @@ export function startNotificationBridge(): void {
     }
   });
 
-  // ---- connect requests ----------------------------------------------------
+  // Connect requests.
   let shownPairs = new Set<string>();
   usePairingStore.subscribe(s => {
     const now = new Set(s.incoming.map(r => r.publicKey));
@@ -201,7 +221,7 @@ export function startNotificationBridge(): void {
     shownPairs = now;
   });
 
-  // ---- group invites -------------------------------------------------------
+  // Group invites.
   let shownInvites = new Set<string>();
   useGroupsStore.subscribe(s => {
     const now = new Set(s.pendingInvites.map(i => i.id));
@@ -218,7 +238,7 @@ export function startNotificationBridge(): void {
     shownInvites = now;
   });
 
-  // ---- photo transfers -----------------------------------------------------
+  // Photo transfer progress.
   let lastXfer = 0;
   let showingXfer = false;
   useChatStore.subscribe(s => {
@@ -246,8 +266,7 @@ export function startNotificationBridge(): void {
     notifier.transfer('photo', best.mine ? 'Sending photo' : 'Receiving photo', best.progress);
   });
 
-  // ---- incoming call while the app is open ---------------------------------
-  // (When the app is closed or in the background, the ringing notification does the job.)
+  // Incoming call while the app is open (otherwise the ringing notification does the job).
   let lastPhase = '';
   useCallStore.subscribe(s => {
     if (s.phase !== lastPhase) {
@@ -258,7 +277,7 @@ export function startNotificationBridge(): void {
     }
   });
 
-  // ---- coming back to the app ----------------------------------------------
+  // Coming back to the app: clear the open chat's notification.
   AppState.addEventListener('change', state => {
     if (state === 'active') {
       const open = useChatStore.getState().active;

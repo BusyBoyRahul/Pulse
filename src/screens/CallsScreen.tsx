@@ -5,14 +5,31 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {Screen, Txt, Card, Avatar, Button, Icon, IconButton, Pressy, ProfileButton, Reveal, Sheet, Rim} from '@/components';
+import {ZoomIn} from 'react-native-reanimated';
+import {
+  Screen,
+  Txt,
+  Card,
+  Avatar,
+  GroupAvatar,
+  Button,
+  Icon,
+  IconButton,
+  Pressy,
+  ProfileButton,
+  Reveal,
+  Sheet,
+  Rim,
+  Chip,
+} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useCallLogStore, CallEntry} from '@/store/callLogStore';
 import {usePairingStore} from '@/store/pairingStore';
 import {usePeersStore} from '@/store/peersStore';
 import {usePrefsStore} from '@/store/prefsStore';
-import {placeCall} from '@/net/callRouter';
+import {useGroupsStore} from '@/store/groupsStore';
+import {placeCall, placeGroupCall} from '@/net/callRouter';
 import {displayName} from '@/services/names';
 import {ago} from './StatusScreen';
 import {alertDialog} from '@/components/Dialog';
@@ -54,6 +71,7 @@ export default function CallsScreen() {
   const peers = usePeersStore(s => s.peers);
   const prefs = usePrefsStore(s => s.prefs);
   const profiles = usePrefsStore(s => s.profiles);
+  const groups = useGroupsStore(s => s.groups);
 
   // Looking at the tab clears the "missed" badge.
   useFocusEffect(
@@ -68,7 +86,10 @@ export default function CallsScreen() {
   const shown = filter === 'missed' ? missed : calls;
   const avatarOf = (key: string) => peers[key]?.avatar ?? profiles[key]?.avatar;
 
-  const people = useMemo(() => paired.filter(p => !prefs[p.publicKey]?.blocked).sort((a, b) => a.name.localeCompare(b.name)), [paired, prefs]);
+  const people = useMemo(
+    () => paired.filter(p => !prefs[p.publicKey]?.blocked).sort((a, b) => a.name.localeCompare(b.name)),
+    [paired, prefs],
+  );
 
   const clear = () =>
     alertDialog('Clear call history?', 'This removes every call from this list.', [
@@ -78,11 +99,18 @@ export default function CallsScreen() {
 
   const renderRow = ({item: c, index}: {item: CallEntry; index: number}) => {
     const bad = c.direction === 'incoming' && c.outcome === 'missed';
-    const name = displayName(c.peerKey, c.name); // their name now, even if an older entry saved only an ID
+    const grp = c.group ? groups.find(g => g.id === c.peerKey) : undefined;
+    const name = c.group ? (grp?.name ?? c.name) : displayName(c.peerKey, c.name); // their name now, even if an older entry saved only an ID
     return (
       <Reveal index={Math.min(index, 6)}>
         <Pressy
-          onPress={() => nav.navigate('Contact', {publicKey: c.peerKey})}
+          onPress={() =>
+            c.group
+              ? grp
+                ? nav.navigate('Conversation', {conversationId: c.peerKey, kind: 'group', title: name})
+                : undefined
+              : nav.navigate('Contact', {publicKey: c.peerKey})
+          }
           onLongPress={() =>
             alertDialog('Remove from history?', undefined, [
               {text: 'Cancel', style: 'cancel'},
@@ -91,22 +119,38 @@ export default function CallsScreen() {
           }
           accessibilityRole="button"
           accessibilityLabel={`${name}, ${describe(c)}`}
-          scaleTo={0.985}>
+          scaleTo={0.985}
+        >
           <Card solid flat style={styles.row}>
-            <Avatar name={name} seed={c.peerKey} uri={avatarOf(c.peerKey)} size={46} />
+            {c.group ? (
+              <GroupAvatar pic={grp?.pic} size={46} />
+            ) : (
+              <Avatar name={name} seed={c.peerKey} uri={avatarOf(c.peerKey)} size={46} />
+            )}
             <View style={styles.text}>
               <Txt variant="bodyStrong" numberOfLines={1} style={bad ? {color: colors.dangerBright} : undefined}>
                 {name}
               </Txt>
               <View style={styles.meta}>
-                <Icon name={c.video ? 'video' : 'phone'} size={12} color={bad ? colors.dangerBright : colors.textMuted} />
+                <Icon
+                  name={c.video ? 'video' : 'phone'}
+                  size={12}
+                  color={bad ? colors.dangerBright : colors.textMuted}
+                />
                 <Txt variant="caption" tone="muted" numberOfLines={1}>
+                  {c.group ? 'Group · ' : ''}
                   {describe(c)} · {ago(c.at)}
                   {c.via === 'internet' ? ' · Internet' : ''}
                 </Txt>
               </View>
             </View>
-            <IconButton icon={c.video ? 'video' : 'phone'} label={`Call ${name} again`} onPress={() => placeCall(c.peerKey, name, c.video)} />
+            {c.group && !grp ? null : (
+              <IconButton
+                icon={c.video ? 'video' : 'phone'}
+                label={`Call ${name} again`}
+                onPress={() => (c.group ? placeGroupCall(c.peerKey, c.video) : placeCall(c.peerKey, name, c.video))}
+              />
+            )}
           </Card>
         </Pressy>
       </Reveal>
@@ -124,15 +168,14 @@ export default function CallsScreen() {
       </View>
 
       <View style={styles.chips}>
-        {([['all', 'All'], ['missed', `Missed${missed.length ? ` ${missed.length}` : ''}`]] as [Filter, string][]).map(([k, label]) => {
+        {(
+          [
+            ['all', 'All'],
+            ['missed', `Missed${missed.length ? ` ${missed.length}` : ''}`],
+          ] as [Filter, string][]
+        ).map(([k, label]) => {
           const on = filter === k;
-          return (
-            <Pressy key={k} onPress={() => setFilter(k)} accessibilityRole="button" accessibilityState={{selected: on}} accessibilityLabel={label} style={[styles.chip, on && styles.chipOn]}>
-              <Txt variant="bodyStrong" style={{fontSize: 14, color: on ? colors.onPrimary : colors.textSecondary}}>
-                {label}
-              </Txt>
-            </Pressy>
-          );
+          return <Chip key={k} on={on} onPress={() => setFilter(k)} label={label} />;
         })}
       </View>
 
@@ -154,7 +197,14 @@ export default function CallsScreen() {
         }
       />
 
-      <Pressy onPress={() => setPicker(true)} accessibilityRole="button" accessibilityLabel="New call" scaleTo={0.92} style={[styles.fab, {bottom: insets.bottom + 100}]}>
+      <Pressy
+        onPress={() => setPicker(true)}
+        accessibilityRole="button"
+        accessibilityLabel="New call"
+        scaleTo={0.92}
+        entering={ZoomIn.delay(300).springify().damping(12)}
+        style={[styles.fab, {bottom: insets.bottom + 100}]}
+      >
         <Rim size={58} />
         <Icon name="phone" size={24} color={colors.onPrimary} />
       </Pressy>
@@ -176,7 +226,13 @@ export default function CallsScreen() {
         ) : (
           people.map(p => (
             <View key={p.publicKey} style={styles.pickRow}>
-              <Avatar name={p.name} seed={p.publicKey} uri={avatarOf(p.publicKey)} size={42} dot={peers[p.publicKey] ? colors.meshOnline : undefined} />
+              <Avatar
+                name={p.name}
+                seed={p.publicKey}
+                uri={avatarOf(p.publicKey)}
+                size={42}
+                dot={peers[p.publicKey] ? colors.meshOnline : undefined}
+              />
               <Txt variant="bodyStrong" style={styles.pickName} numberOfLines={1}>
                 {prefs[p.publicKey]?.nickname || p.name}
               </Txt>
@@ -204,19 +260,38 @@ export default function CallsScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  top: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, minHeight: 64},
-  who: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  chips: {flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm},
-  chip: {flexDirection: 'row', alignItems: 'center', height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border},
-  chipOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  list: {paddingHorizontal: spacing.lg, gap: spacing.sm},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  text: {flex: 1, gap: 2},
-  meta: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.lg},
-  fab: {position: 'absolute', right: spacing.lg, width: 58, height: 58, borderRadius: 29, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: colors.primary, elevation: 4},
-  pickRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm},
-  pickName: {flex: 1, marginLeft: spacing.xs},
-  pickEmpty: {gap: spacing.md, paddingVertical: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    top: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
+      minHeight: 64,
+    },
+    who: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    chips: {flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm},
+    list: {paddingHorizontal: spacing.lg, gap: spacing.sm},
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    text: {flex: 1, gap: 2},
+    meta: {flexDirection: 'row', alignItems: 'center', gap: 5},
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.lg},
+    fab: {
+      position: 'absolute',
+      right: spacing.lg,
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: colors.primary,
+      elevation: 4,
+    },
+    pickRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm},
+    pickName: {flex: 1, marginLeft: spacing.xs},
+    pickEmpty: {gap: spacing.md, paddingVertical: spacing.lg},
+  }),
+);

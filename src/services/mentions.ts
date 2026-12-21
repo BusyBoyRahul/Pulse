@@ -29,7 +29,12 @@ export function activeMention(text: string, cursor: number): {start: number; que
 }
 
 /** Put the chosen name in place of the @word being typed, followed by a space. */
-export function applyMention(text: string, start: number, cursor: number, first: string): {text: string; cursor: number} {
+export function applyMention(
+  text: string,
+  start: number,
+  cursor: number,
+  first: string,
+): {text: string; cursor: number} {
   const insert = `@${first} `;
   return {text: text.slice(0, start) + insert + text.slice(cursor), cursor: start + insert.length};
 }

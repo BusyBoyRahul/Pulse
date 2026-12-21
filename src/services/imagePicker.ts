@@ -51,13 +51,31 @@ type StatusPhotoResult = {ok: true; base64: string} | {ok: false; reason: 'cance
 
 export async function pickStatusPhoto(): Promise<StatusPhotoResult> {
   markExternal();
-  return toStatusPhoto(await launchImageLibrary({mediaType: 'photo', quality: 0.8, maxWidth: 1000, maxHeight: 1000, includeBase64: true, selectionLimit: 1}));
+  return toStatusPhoto(
+    await launchImageLibrary({
+      mediaType: 'photo',
+      quality: 0.8,
+      maxWidth: 1000,
+      maxHeight: 1000,
+      includeBase64: true,
+      selectionLimit: 1,
+    }),
+  );
 }
 
 /** Take a Status photo with the camera. */
 export async function takeStatusPhoto(): Promise<StatusPhotoResult> {
   markExternal();
-  return toStatusPhoto(await launchCamera({mediaType: 'photo', quality: 0.8, maxWidth: 1000, maxHeight: 1000, includeBase64: true, saveToPhotos: false}));
+  return toStatusPhoto(
+    await launchCamera({
+      mediaType: 'photo',
+      quality: 0.8,
+      maxWidth: 1000,
+      maxHeight: 1000,
+      includeBase64: true,
+      saveToPhotos: false,
+    }),
+  );
 }
 
 async function toStatusPhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>): Promise<StatusPhotoResult> {
@@ -91,18 +109,10 @@ const chatPhotoOpts: ImageLibraryOptions = {
   selectionLimit: 1,
 };
 
-/**
- * Outcome of picking a chat photo, so the UI can tell the difference between
- * "user cancelled" (do nothing) and "too large" (show a message) — instead of
- * both silently returning null.
- */
-export type ChatPhotoResult =
-  | {ok: true; base64: string}
-  | {ok: false; reason: 'cancelled' | 'too-large' | 'error'};
+/** Result of picking a chat photo: "cancelled" needs no message, "too-large" does. */
+export type ChatPhotoResult = {ok: true; base64: string} | {ok: false; reason: 'cancelled' | 'too-large' | 'error'};
 
-async function toChatPhoto(
-  res: Awaited<ReturnType<typeof launchImageLibrary>>,
-): Promise<ChatPhotoResult> {
+async function toChatPhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>): Promise<ChatPhotoResult> {
   if (res.didCancel) {
     return {ok: false, reason: 'cancelled'};
   }

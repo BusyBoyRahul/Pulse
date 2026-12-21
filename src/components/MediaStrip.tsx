@@ -36,7 +36,13 @@ export function MediaStrip({messages, onOpen, onSeeAll}: Props) {
     <View>
       <View style={styles.head}>
         <SettingLabel>{media.visual.length ? `MEDIA · ${media.visual.length}` : 'FILES AND LINKS'}</SettingLabel>
-        <Pressable onPress={onSeeAll} hitSlop={10} style={styles.seeAll} accessibilityRole="button" accessibilityLabel="See all media">
+        <Pressable
+          onPress={onSeeAll}
+          hitSlop={10}
+          style={styles.seeAll}
+          accessibilityRole="button"
+          accessibilityLabel="See all media"
+        >
           <Txt variant="bodyStrong" tone="accent">
             See all
           </Txt>
@@ -45,13 +51,32 @@ export function MediaStrip({messages, onOpen, onSeeAll}: Props) {
       </View>
 
       {shown.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.row}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.bleed}
+          contentContainerStyle={styles.row}
+        >
           {shown.map(it => (
-            <Pressable key={it.id} onPress={() => onOpen(it)} style={styles.thumb} accessibilityRole="button" accessibilityLabel={it.kind === 'video' ? 'Video' : 'Photo'}>
+            <Pressable
+              key={it.id}
+              onPress={() => onOpen(it)}
+              style={styles.thumb}
+              accessibilityRole="button"
+              accessibilityLabel={it.kind === 'video' ? 'Video' : 'Photo'}
+            >
               {it.kind === 'photo' ? (
-                <Image source={{uri: `data:image/jpeg;base64,${it.image}`}} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                <Image
+                  source={{uri: `data:image/jpeg;base64,${it.image}`}}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
               ) : it.thumb ? (
-                <Image source={{uri: `data:image/jpeg;base64,${it.thumb}`}} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                <Image
+                  source={{uri: `data:image/jpeg;base64,${it.thumb}`}}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
               ) : null}
               {it.kind === 'video' ? (
                 <View style={styles.play}>
@@ -60,7 +85,12 @@ export function MediaStrip({messages, onOpen, onSeeAll}: Props) {
               ) : null}
             </Pressable>
           ))}
-          <Pressable onPress={onSeeAll} style={[styles.thumb, styles.more]} accessibilityRole="button" accessibilityLabel="See all media">
+          <Pressable
+            onPress={onSeeAll}
+            style={[styles.thumb, styles.more]}
+            accessibilityRole="button"
+            accessibilityLabel="See all media"
+          >
             {more > 0 ? (
               <Txt variant="subtitle" tone="secondary">
                 +{more}
@@ -72,22 +102,47 @@ export function MediaStrip({messages, onOpen, onSeeAll}: Props) {
         </ScrollView>
       ) : (
         <SettingGroup>
-          <SettingRow icon="file" title="Files and links" value={String(media.files.length + media.links.length)} onPress={onSeeAll} />
+          <SettingRow
+            icon="file"
+            title="Files and links"
+            value={String(media.files.length + media.links.length)}
+            onPress={onSeeAll}
+          />
         </SettingGroup>
       )}
     </View>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  head: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between'},
-  seeAll: {flexDirection: 'row', alignItems: 'center', gap: 2, paddingBottom: spacing.xs},
-  // runs to the screen edges (the page has a side margin), so thumbnails slide off the edge instead of being cut short
-  bleed: {marginHorizontal: -spacing.xl},
-  row: {gap: spacing.sm, paddingHorizontal: spacing.xl},
-  thumb: {width: THUMB, height: THUMB, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border},
-  more: {alignItems: 'center', justifyContent: 'center'},
-  play: {position: 'absolute', right: 5, bottom: 5, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    head: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between'},
+    seeAll: {flexDirection: 'row', alignItems: 'center', gap: 2, paddingBottom: spacing.xs},
+    // runs to the screen edges (the page has a side margin), so thumbnails slide off the edge instead of being cut short
+    bleed: {marginHorizontal: -spacing.xl},
+    row: {gap: spacing.sm, paddingHorizontal: spacing.xl},
+    thumb: {
+      width: THUMB,
+      height: THUMB,
+      borderRadius: radius.md,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    more: {alignItems: 'center', justifyContent: 'center'},
+    play: {
+      position: 'absolute',
+      right: 5,
+      bottom: 5,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: 'rgba(0,0,0,0.55)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  }),
+);
 
 export default MediaStrip;

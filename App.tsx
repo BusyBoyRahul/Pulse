@@ -30,6 +30,7 @@ import {bootstrapMesh} from '@/services/bootstrap';
 import type {RootStackParamList, MainTabParamList} from '@/navigation/types';
 import {TabBar} from '@/navigation/TabBar';
 import {navigationRef} from '@/navigation/ref';
+import {withEdgeBack} from '@/navigation/EdgeSwipeBack';
 
 import OnboardingScreen from '@/screens/OnboardingScreen';
 import NearbyScreen from '@/screens/NearbyScreen';
@@ -51,6 +52,7 @@ import SettingsPrivacyScreen from '@/screens/SettingsPrivacyScreen';
 import SettingsChatLockScreen from '@/screens/SettingsChatLockScreen';
 import MessageInfoScreen from '@/screens/MessageInfoScreen';
 import MediaGalleryScreen from '@/screens/MediaGalleryScreen';
+import PinnedMessagesScreen from '@/screens/PinnedMessagesScreen';
 import AddGroupMembersScreen from '@/screens/AddGroupMembersScreen';
 import GroupInviteScreen from '@/screens/GroupInviteScreen';
 import JoinGroupScreen from '@/screens/JoinGroupScreen';
@@ -69,6 +71,7 @@ import FindPeopleScreen from '@/screens/FindPeopleScreen';
 import MyCodeScreen from '@/screens/MyCodeScreen';
 import StatusPrivacyScreen from '@/screens/StatusPrivacyScreen';
 import InternetCallScreen from '@/screens/InternetCallScreen';
+import GroupCallScreen from '@/screens/GroupCallScreen';
 import StatusScreen from '@/screens/StatusScreen';
 import CallsScreen from '@/screens/CallsScreen';
 import StatusComposerScreen from '@/screens/StatusComposerScreen';
@@ -133,7 +136,8 @@ function MainTabs() {
       tabBar={props => <TabBar {...props} />}
       initialRouteName="ChatsTab"
       sceneContainerStyle={{backgroundColor: colors.bg}}
-      screenOptions={{headerShown: false}}>
+      screenOptions={{headerShown: false}}
+    >
       <Tab.Screen name="ChatsTab" component={ChatsTabScreen} />
       <Tab.Screen name="StatusTab" component={StatusTabScreen} />
       <Tab.Screen name="CallsTab" component={CallsTabScreen} />
@@ -160,7 +164,9 @@ export default function App() {
       // A group's link (pulse://group?...) opens the "join this group" screen.
       const grp = url ? parseGroupLink(url) : null;
       if (grp) {
-        const go = () => navigationRef.isReady() && navigationRef.navigate('JoinGroup', {id: grp.id, admin: grp.admin, name: grp.name});
+        const go = () =>
+          navigationRef.isReady() &&
+          navigationRef.navigate('JoinGroup', {id: grp.id, admin: grp.admin, name: grp.name});
         if (!go()) {
           setTimeout(go, 1500);
         }
@@ -206,77 +212,242 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-    <SafeAreaProvider>
-      <StatusBar barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
-      <View style={styles.root}>
-      <NavigationContainer ref={navigationRef} theme={makeNavTheme()} initialState={navSnapshot.state} onStateChange={s => { navSnapshot.state = s; }} onReady={hideCover}>
-        <Stack.Navigator screenOptions={detailOptions}>
-          {!isReady ? (
-            <>
-              <Stack.Screen name="Onboarding" component={themed(OnboardingScreen)} options={{headerShown: false}} />
-              <Stack.Screen name="VerifyPhone" component={themed(VerifyPhoneScreen)} options={{title: 'Verify phone'}} />
-            </>
-          ) : (
-            <>
-              <Stack.Screen name="Main" component={themed(MainTabs)} options={{headerShown: false}} />
-              {/* One screen per chat: opening another chat never reuses this one (no draft, selection or scroll carried over). */}
-              <Stack.Screen name="Conversation" component={themed(ConversationScreen)} options={{title: 'Chat'}} getId={({params}) => params?.conversationId} />
-              <Stack.Screen name="MessageInfo" component={themed(MessageInfoScreen)} options={{title: 'Message info'}} />
-              <Stack.Screen name="Media" component={themed(MediaGalleryScreen)} options={{title: 'Media'}} />
-              <Stack.Screen name="AddGroupMembers" component={themed(AddGroupMembersScreen)} options={{title: 'Add people'}} />
-              <Stack.Screen name="GroupInvite" component={themed(GroupInviteScreen)} options={{title: 'Invite to group'}} />
-              <Stack.Screen name="JoinGroup" component={themed(JoinGroupScreen)} options={{title: 'Join group'}} />
-              <Stack.Screen name="CreateGroup" component={themed(CreateGroupScreen)} options={{title: 'New Group'}} />
-              <Stack.Screen name="EditProfile" component={themed(EditProfileScreen)} options={{title: 'Edit Profile'}} />
-              <Stack.Screen name="TrustedCircle" component={themed(TrustedCircleScreen)} options={{title: 'Trusted Circle'}} />
-              <Stack.Screen name="Settings" component={themed(SettingsScreen)} options={{title: 'Settings'}} />
-              <Stack.Screen name="About" component={themed(AboutScreen)} options={{title: 'About'}} />
-              <Stack.Screen name="Contact" component={themed(ContactScreen)} options={{title: 'Profile'}} />
-              <Stack.Screen name="GroupInfo" component={themed(GroupInfoScreen)} options={{title: 'Group info'}} />
-              <Stack.Screen name="SettingsNotifications" component={themed(SettingsNotificationsScreen)} options={{title: 'Notifications'}} />
-              <Stack.Screen name="SettingsPrivacy" component={themed(SettingsPrivacyScreen)} options={{title: 'Privacy & security'}} />
-              <Stack.Screen name="SettingsChatLock" component={themed(SettingsChatLockScreen)} options={{title: 'Chat lock'}} />
-              <Stack.Screen name="SettingsCalls" component={themed(SettingsCallsScreen)} options={{title: 'Calls'}} />
-              <Stack.Screen name="SettingsStorage" component={themed(SettingsStorageScreen)} options={{title: 'Storage & data'}} />
-              <Stack.Screen name="Blocked" component={themed(BlockedScreen)} options={{title: 'Blocked people'}} />
-              <Stack.Screen name="Starred" component={themed(StarredScreen)} options={{title: 'Starred messages'}} />
-              <Stack.Screen name="SettingsChats" component={themed(SettingsChatsScreen)} options={{title: 'Chats'}} />
-              <Stack.Screen name="Accounts" component={themed(AccountsScreen)} options={{title: 'Accounts'}} />
-              <Stack.Screen name="Profile" component={themed(ProfileScreen)} options={{title: 'My profile'}} />
-              <Stack.Screen name="VerifyPhone" component={themed(VerifyPhoneScreen)} options={{title: 'Verify phone'}} />
-              <Stack.Screen name="SettingsAppearance" component={themed(SettingsAppearanceScreen)} options={{title: 'Appearance'}} />
-              <Stack.Screen name="NewSecretChat" component={themed(NewSecretChatScreen)} options={{title: 'New secret chat'}} />
-              <Stack.Screen name="FindPeople" component={themed(FindPeopleScreen)} options={{title: 'Find people'}} />
-              <Stack.Screen name="StatusPrivacy" component={themed(StatusPrivacyScreen)} options={{title: 'Status privacy'}} />
-              <Stack.Screen name="MyCode" component={themed(MyCodeScreen)} options={{title: 'My code'}} />
-              <Stack.Screen name="InternetCall" component={themed(InternetCallScreen)} options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}} />
-              <Stack.Screen name="SettingsInternet" component={themed(SettingsInternetScreen)} options={{title: 'Internet'}} />
-              <Stack.Screen name="NewChat" component={themed(NewChatScreen)} options={{title: 'New chat'}} />
-              <Stack.Screen name="SafetyNotes" component={themed(SafetyNotesScreen)} options={{title: 'Safety notes'}} />
-              <Stack.Screen name="StatusComposer" component={themed(StatusComposerScreen)} options={{headerShown: false, animation: 'slide_from_bottom'}} />
-              <Stack.Screen name="StatusViewer" component={themed(StatusViewerScreen)} options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}} />
-              <Stack.Screen
-                name="Call"
-                component={themed(CallScreen)}
-                options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}}
-              />
-            </>
-          )}
-        </Stack.Navigator>
-      </NavigationContainer>
-      {/* A call is still going while you look at something else: a green pill at the top takes you back to it. */}
-      {isReady ? <CallBar /> : null}
-      {/* Pulse's own confirm / notice pop-ups (instead of the grey system alert). */}
-      <DialogHost />
-      {/* Drawn last so the PIN screen covers everything when the app is locked. */}
-      {isReady ? <LockGate /> : null}
-      </View>
-    </SafeAreaProvider>
+      <SafeAreaProvider>
+        <StatusBar
+          barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
+          backgroundColor="transparent"
+          translucent
+        />
+        <View style={styles.root}>
+          <NavigationContainer
+            ref={navigationRef}
+            theme={makeNavTheme()}
+            initialState={navSnapshot.state}
+            onStateChange={s => {
+              navSnapshot.state = s;
+            }}
+            onReady={hideCover}
+          >
+            <Stack.Navigator screenOptions={detailOptions}>
+              {!isReady ? (
+                <>
+                  <Stack.Screen name="Onboarding" component={themed(OnboardingScreen)} options={{headerShown: false}} />
+                  <Stack.Screen
+                    name="VerifyPhone"
+                    component={themed(VerifyPhoneScreen)}
+                    options={{title: 'Verify phone'}}
+                  />
+                </>
+              ) : (
+                <>
+                  <Stack.Screen name="Main" component={themed(MainTabs)} options={{headerShown: false}} />
+                  {/* One screen per chat: opening another chat never reuses this one (no draft, selection or scroll carried over). */}
+                  <Stack.Screen
+                    name="Conversation"
+                    component={themed(withEdgeBack(ConversationScreen))}
+                    options={{title: 'Chat'}}
+                    getId={({params}) => params?.conversationId}
+                  />
+                  <Stack.Screen
+                    name="MessageInfo"
+                    component={themed(withEdgeBack(MessageInfoScreen))}
+                    options={{title: 'Message info'}}
+                  />
+                  <Stack.Screen
+                    name="Media"
+                    component={themed(withEdgeBack(MediaGalleryScreen))}
+                    options={{title: 'Media'}}
+                  />
+                  <Stack.Screen
+                    name="PinnedMessages"
+                    component={themed(withEdgeBack(PinnedMessagesScreen))}
+                    options={{title: 'Pinned messages'}}
+                  />
+                  <Stack.Screen
+                    name="AddGroupMembers"
+                    component={themed(withEdgeBack(AddGroupMembersScreen))}
+                    options={{title: 'Add people'}}
+                  />
+                  <Stack.Screen
+                    name="GroupInvite"
+                    component={themed(withEdgeBack(GroupInviteScreen))}
+                    options={{title: 'Invite to group'}}
+                  />
+                  <Stack.Screen
+                    name="JoinGroup"
+                    component={themed(withEdgeBack(JoinGroupScreen))}
+                    options={{title: 'Join group'}}
+                  />
+                  <Stack.Screen
+                    name="CreateGroup"
+                    component={themed(withEdgeBack(CreateGroupScreen))}
+                    options={{title: 'New Group'}}
+                  />
+                  <Stack.Screen
+                    name="EditProfile"
+                    component={themed(withEdgeBack(EditProfileScreen))}
+                    options={{title: 'Edit Profile'}}
+                  />
+                  <Stack.Screen
+                    name="TrustedCircle"
+                    component={themed(withEdgeBack(TrustedCircleScreen))}
+                    options={{title: 'Trusted Circle'}}
+                  />
+                  <Stack.Screen
+                    name="Settings"
+                    component={themed(withEdgeBack(SettingsScreen))}
+                    options={{title: 'Settings'}}
+                  />
+                  <Stack.Screen name="About" component={themed(withEdgeBack(AboutScreen))} options={{title: 'About'}} />
+                  <Stack.Screen
+                    name="Contact"
+                    component={themed(withEdgeBack(ContactScreen))}
+                    options={{title: 'Profile'}}
+                  />
+                  <Stack.Screen
+                    name="GroupInfo"
+                    component={themed(withEdgeBack(GroupInfoScreen))}
+                    options={{title: 'Group info'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsNotifications"
+                    component={themed(withEdgeBack(SettingsNotificationsScreen))}
+                    options={{title: 'Notifications'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsPrivacy"
+                    component={themed(withEdgeBack(SettingsPrivacyScreen))}
+                    options={{title: 'Privacy & security'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsChatLock"
+                    component={themed(withEdgeBack(SettingsChatLockScreen))}
+                    options={{title: 'Chat lock'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsCalls"
+                    component={themed(withEdgeBack(SettingsCallsScreen))}
+                    options={{title: 'Calls'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsStorage"
+                    component={themed(withEdgeBack(SettingsStorageScreen))}
+                    options={{title: 'Storage & data'}}
+                  />
+                  <Stack.Screen
+                    name="Blocked"
+                    component={themed(withEdgeBack(BlockedScreen))}
+                    options={{title: 'Blocked people'}}
+                  />
+                  <Stack.Screen
+                    name="Starred"
+                    component={themed(withEdgeBack(StarredScreen))}
+                    options={{title: 'Starred messages'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsChats"
+                    component={themed(withEdgeBack(SettingsChatsScreen))}
+                    options={{title: 'Chats'}}
+                  />
+                  <Stack.Screen
+                    name="Accounts"
+                    component={themed(withEdgeBack(AccountsScreen))}
+                    options={{title: 'Accounts'}}
+                  />
+                  <Stack.Screen
+                    name="Profile"
+                    component={themed(withEdgeBack(ProfileScreen))}
+                    options={{title: 'My profile'}}
+                  />
+                  <Stack.Screen
+                    name="VerifyPhone"
+                    component={themed(VerifyPhoneScreen)}
+                    options={{title: 'Verify phone'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsAppearance"
+                    component={themed(withEdgeBack(SettingsAppearanceScreen))}
+                    options={{title: 'Appearance'}}
+                  />
+                  <Stack.Screen
+                    name="NewSecretChat"
+                    component={themed(withEdgeBack(NewSecretChatScreen))}
+                    options={{title: 'New secret chat'}}
+                  />
+                  <Stack.Screen
+                    name="FindPeople"
+                    component={themed(withEdgeBack(FindPeopleScreen))}
+                    options={{title: 'Find people'}}
+                  />
+                  <Stack.Screen
+                    name="StatusPrivacy"
+                    component={themed(withEdgeBack(StatusPrivacyScreen))}
+                    options={{title: 'Status privacy'}}
+                  />
+                  <Stack.Screen
+                    name="MyCode"
+                    component={themed(withEdgeBack(MyCodeScreen))}
+                    options={{title: 'My code'}}
+                  />
+                  <Stack.Screen
+                    name="InternetCall"
+                    component={themed(InternetCallScreen)}
+                    options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}}
+                  />
+                  <Stack.Screen
+                    name="GroupCall"
+                    component={themed(GroupCallScreen)}
+                    options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}}
+                  />
+                  <Stack.Screen
+                    name="SettingsInternet"
+                    component={themed(withEdgeBack(SettingsInternetScreen))}
+                    options={{title: 'Internet'}}
+                  />
+                  <Stack.Screen
+                    name="NewChat"
+                    component={themed(withEdgeBack(NewChatScreen))}
+                    options={{title: 'New chat'}}
+                  />
+                  <Stack.Screen
+                    name="SafetyNotes"
+                    component={themed(withEdgeBack(SafetyNotesScreen))}
+                    options={{title: 'Safety notes'}}
+                  />
+                  <Stack.Screen
+                    name="StatusComposer"
+                    component={themed(StatusComposerScreen)}
+                    options={{headerShown: false, animation: 'slide_from_bottom'}}
+                  />
+                  <Stack.Screen
+                    name="StatusViewer"
+                    component={themed(StatusViewerScreen)}
+                    options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}}
+                  />
+                  <Stack.Screen
+                    name="Call"
+                    component={themed(CallScreen)}
+                    options={{headerShown: false, presentation: 'fullScreenModal', animation: 'fade'}}
+                  />
+                </>
+              )}
+            </Stack.Navigator>
+          </NavigationContainer>
+          {/* A call is still going while you look at something else: a green pill at the top takes you back to it. */}
+          {isReady ? <CallBar /> : null}
+          {/* Pulse's own confirm / notice pop-ups (instead of the grey system alert). */}
+          <DialogHost />
+          {/* Drawn last so the PIN screen covers everything when the app is locked. */}
+          {isReady ? <LockGate /> : null}
+        </View>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  root: {flex: 1, backgroundColor: colors.bg},
-  splash: {flex: 1, backgroundColor: '#2F8BFF', alignItems: 'center', justifyContent: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: colors.bg},
+    splash: {flex: 1, backgroundColor: '#2F8BFF', alignItems: 'center', justifyContent: 'center'},
+  }),
+);

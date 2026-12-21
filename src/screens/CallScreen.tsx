@@ -24,10 +24,8 @@ export default function CallScreen() {
 
   // Nothing to show (e.g. opened after the call already cleared): leave.
   useEffect(() => {
-    if (call.phase === 'idle') {
-      if (nav.isFocused() && nav.canGoBack()) {
-        nav.goBack();
-      }
+    if (call.phase === 'idle' && nav.isFocused() && nav.canGoBack()) {
+      nav.goBack();
     }
   }, [call.phase, nav]);
 
@@ -43,10 +41,17 @@ export default function CallScreen() {
   const swell = useRef(new Animated.Value(0)).current;
   const idle = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(swell, {toValue: call.levelPeer, duration: 130, easing: Easing.out(Easing.quad), useNativeDriver: true}).start();
+    Animated.timing(swell, {
+      toValue: call.levelPeer,
+      duration: 130,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
   }, [call.levelPeer, swell]);
   useEffect(() => {
-    const loop = Animated.loop(Animated.timing(idle, {toValue: 1, duration: 2400, easing: Easing.out(Easing.ease), useNativeDriver: true}));
+    const loop = Animated.loop(
+      Animated.timing(idle, {toValue: 1, duration: 2400, easing: Easing.out(Easing.ease), useNativeDriver: true}),
+    );
     loop.start();
     return () => loop.stop();
   }, [idle]);
@@ -58,20 +63,26 @@ export default function CallScreen() {
     call.phase === 'incoming'
       ? 'Incoming call'
       : call.phase === 'outgoing'
-      ? call.hops > 0
-        ? `Calling through ${call.hops} relay${call.hops === 1 ? '' : 's'}…`
-        : 'Calling…'
-      : call.phase === 'active'
-      ? clock(now - (call.startedAt ?? now))
-      : call.phase === 'ended'
-      ? call.endReason ?? 'Call ended'
-      : '';
+        ? call.hops > 0
+          ? `Calling through ${call.hops} relay${call.hops === 1 ? '' : 's'}…`
+          : 'Calling…'
+        : call.phase === 'active'
+          ? clock(now - (call.startedAt ?? now))
+          : call.phase === 'ended'
+            ? (call.endReason ?? 'Call ended')
+            : '';
 
   return (
     <Screen padded={false}>
       <View style={styles.top}>
-        {/* Minimise: leave this screen but keep the call going (a green bar at the top brings you back). */}
-        <Pressable onPress={() => nav.canGoBack() && nav.goBack()} hitSlop={14} style={styles.minimise} accessibilityRole="button" accessibilityLabel="Minimise the call">
+        {/* Leaves this screen but keeps the call going; the call bar brings you back. */}
+        <Pressable
+          onPress={() => nav.canGoBack() && nav.goBack()}
+          hitSlop={14}
+          style={styles.minimise}
+          accessibilityRole="button"
+          accessibilityLabel="Minimise the call"
+        >
           <Icon name="chevronDown" size={18} color={colors.textSecondary} />
           <Txt variant="label" tone="secondary">
             Minimise
@@ -94,12 +105,16 @@ export default function CallScreen() {
                 styles.ring,
                 {
                   opacity: idle.interpolate({inputRange: [0, 0.2, 1], outputRange: [0, ringing ? 0.5 : 0.18, 0]}),
-                  transform: [{scale: idle.interpolate({inputRange: [0, 1], outputRange: [1 + i * 0.25, 1.9 + i * 0.25]})}],
+                  transform: [
+                    {scale: idle.interpolate({inputRange: [0, 1], outputRange: [1 + i * 0.25, 1.9 + i * 0.25]})},
+                  ],
                 },
               ]}
             />
           ))}
-          <Animated.View style={{transform: [{scale: swell.interpolate({inputRange: [0, 1], outputRange: [1, 1.16]})}]}}>
+          <Animated.View
+            style={{transform: [{scale: swell.interpolate({inputRange: [0, 1], outputRange: [1, 1.16]})}]}}
+          >
             <Avatar name={who || '?'} seed={call.peerKey ?? undefined} uri={avatar} size={148} ring />
           </Animated.View>
         </View>
@@ -124,7 +139,12 @@ export default function CallScreen() {
         ) : call.phase === 'active' ? (
           <>
             <View style={styles.row}>
-              <CallButton icon={call.muted ? 'micOff' : 'mic'} label={call.muted ? 'Unmute' : 'Mute'} on={call.muted} onPress={call.toggleMute} />
+              <CallButton
+                icon={call.muted ? 'micOff' : 'mic'}
+                label={call.muted ? 'Unmute' : 'Mute'}
+                on={call.muted}
+                onPress={call.toggleMute}
+              />
               <CallButton icon="speaker" label="Speaker" on={call.speaker} onPress={call.toggleSpeaker} />
             </View>
             <View style={styles.endRow}>
@@ -141,17 +161,46 @@ export default function CallScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  top: {paddingTop: 20, alignItems: 'center', gap: spacing.sm},
-  badge: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.primaryDim},
-  minimise: {alignSelf: 'flex-start', marginLeft: spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: spacing.md, borderRadius: 18, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl},
-  avatarStage: {width: 220, height: 220, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl},
-  ring: {position: 'absolute', width: 148, height: 148, borderRadius: 74, borderWidth: 1.5, borderColor: colors.primary},
-  name: {maxWidth: '90%'},
-  status: {marginTop: spacing.sm, fontVariant: ['tabular-nums']},
-  privacy: {marginTop: spacing.xl, maxWidth: 260},
-  controls: {paddingBottom: 56, paddingHorizontal: spacing.xl},
-  row: {flexDirection: 'row', justifyContent: 'space-evenly'},
-  endRow: {alignItems: 'center', marginTop: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    top: {paddingTop: 20, alignItems: 'center', gap: spacing.sm},
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: colors.primaryDim,
+    },
+    minimise: {
+      alignSelf: 'flex-start',
+      marginLeft: spacing.xl,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 36,
+      paddingHorizontal: spacing.md,
+      borderRadius: 18,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    center: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl},
+    avatarStage: {width: 220, height: 220, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl},
+    ring: {
+      position: 'absolute',
+      width: 148,
+      height: 148,
+      borderRadius: 74,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+    },
+    name: {maxWidth: '90%'},
+    status: {marginTop: spacing.sm, fontVariant: ['tabular-nums']},
+    privacy: {marginTop: spacing.xl, maxWidth: 260},
+    controls: {paddingBottom: 56, paddingHorizontal: spacing.xl},
+    row: {flexDirection: 'row', justifyContent: 'space-evenly'},
+    endRow: {alignItems: 'center', marginTop: spacing.xl},
+  }),
+);

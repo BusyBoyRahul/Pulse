@@ -12,11 +12,7 @@ type Props = {
 
 let uid = 0;
 
-/**
- * A gradient fill behind arbitrary children (react-native-svg based, no extra
- * native dependency). Measures its own size via onLayout so the fill always
- * covers the full content — including when text wraps and the box grows.
- */
+/** A gradient fill behind its children. It measures its own size, so the fill follows the box when text wraps and it grows. */
 export function Gradient({colors, style, radius = 0, children, angle = 'diagonal'}: Props) {
   const id = React.useMemo(() => `grad-${uid++}`, []);
   const [size, setSize] = useState({w: 0, h: 0});
@@ -32,8 +28,8 @@ export function Gradient({colors, style, radius = 0, children, angle = 'diagonal
     angle === 'horizontal'
       ? {x1: '0', y1: '0', x2: '1', y2: '0'}
       : angle === 'vertical'
-      ? {x1: '0', y1: '0', x2: '0', y2: '1'}
-      : {x1: '0', y1: '0', x2: '1', y2: '1'};
+        ? {x1: '0', y1: '0', x2: '0', y2: '1'}
+        : {x1: '0', y1: '0', x2: '1', y2: '1'};
 
   return (
     <View style={[{borderRadius: radius, overflow: 'hidden'}, style]} onLayout={onLayout}>

@@ -74,8 +74,8 @@ export default function TrustedCircleScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Txt variant="body" tone="secondary">
-              If you send an SOS, these people get a text from this phone's SIM with your
-              name and location. Add up to {MAX}.
+              If you send an SOS, these people get a text from this phone's SIM with your name and location. Add up to{' '}
+              {MAX}.
             </Txt>
             <Txt variant="label" tone="muted" style={styles.count}>
               {contacts.length}/{MAX} ADDED
@@ -125,8 +125,8 @@ export default function TrustedCircleScreen() {
               />
             )}
             <Txt variant="caption" tone="muted" style={styles.syncErr}>
-              Numbers are encrypted on this phone and hidden until you tap the eye. They are
-              only used to send your SOS text — never shared over the mesh or in calls.
+              Numbers are encrypted on this phone and hidden until you tap the eye. They are only used to send your SOS
+              text — never shared over the mesh or in calls.
             </Txt>
           </View>
         }
@@ -135,24 +135,26 @@ export default function TrustedCircleScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  list: {padding: spacing.xl, paddingBottom: spacing.xxxl},
-  header: {marginBottom: spacing.lg},
-  count: {marginTop: spacing.md},
-  row: {flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md},
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  rowText: {flex: 1},
-  empty: {alignItems: 'center', paddingVertical: spacing.xl},
-  emptyBody: {marginTop: spacing.xs, textAlign: 'center'},
-  footer: {marginTop: spacing.md},
-  err: {marginBottom: spacing.sm},
-  syncErr: {marginTop: spacing.md, textAlign: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    list: {padding: spacing.xl, paddingBottom: spacing.xxxl},
+    header: {marginBottom: spacing.lg},
+    count: {marginTop: spacing.md},
+    row: {flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md},
+    avatar: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primaryDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.md,
+    },
+    rowText: {flex: 1},
+    empty: {alignItems: 'center', paddingVertical: spacing.xl},
+    emptyBody: {marginTop: spacing.xs, textAlign: 'center'},
+    footer: {marginTop: spacing.md},
+    err: {marginBottom: spacing.sm},
+    syncErr: {marginTop: spacing.md, textAlign: 'center'},
+  }),
+);

@@ -35,43 +35,62 @@ export default function SettingsStorageScreen() {
   const refreshFiles = () => void mediaFiles.usage().then(setFiles);
 
   const clearPhotos = () =>
-    alertDialog('Delete saved photos?', 'Photos disappear from your chats on this phone. The text stays. This can’t be undone.', [
-      {text: 'Cancel', style: 'cancel'},
-      {text: 'Delete photos', style: 'destructive', onPress: () => void useChatStore.getState().clearAllMedia().then(() => bump(n => n + 1))},
-    ]);
+    alertDialog(
+      'Delete saved photos?',
+      'Photos disappear from your chats on this phone. The text stays. This can’t be undone.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete photos',
+          style: 'destructive',
+          onPress: () =>
+            void useChatStore
+              .getState()
+              .clearAllMedia()
+              .then(() => bump(n => n + 1)),
+        },
+      ],
+    );
 
   const clearFiles = () =>
-    alertDialog('Delete files and voice notes?', 'They disappear from your chats on this phone. This can’t be undone.', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Delete files',
-        style: 'destructive',
-        onPress: () =>
-          void mediaFiles.clearAll().then(() => {
-            refreshFiles();
-            bump(n => n + 1);
-          }),
-      },
-    ]);
-
-  const clearChats = () =>
-    alertDialog('Delete every chat?', 'All messages, photos, files and voice notes on this phone are erased. People you’re connected to stay connected. This can’t be undone.', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Delete all chats',
-        style: 'destructive',
-        onPress: () =>
-          void useChatStore
-            .getState()
-            .clearAllChats()
-            .then(() => {
+    alertDialog(
+      'Delete files and voice notes?',
+      'They disappear from your chats on this phone. This can’t be undone.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete files',
+          style: 'destructive',
+          onPress: () =>
+            void mediaFiles.clearAll().then(() => {
               refreshFiles();
               bump(n => n + 1);
             }),
-      },
-    ]);
+        },
+      ],
+    );
 
-  // ---- backup -------------------------------------------------------------------
+  const clearChats = () =>
+    alertDialog(
+      'Delete every chat?',
+      'All messages, photos, files and voice notes on this phone are erased. People you’re connected to stay connected. This can’t be undone.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete all chats',
+          style: 'destructive',
+          onPress: () =>
+            void useChatStore
+              .getState()
+              .clearAllChats()
+              .then(() => {
+                refreshFiles();
+                bump(n => n + 1);
+              }),
+        },
+      ],
+    );
+
   const closeFlow = () => {
     setFlow(null);
     setPass('');
@@ -134,10 +153,14 @@ export default function SettingsStorageScreen() {
     const when = new Date(r.at).toLocaleString();
     setFlow(null);
     setBusy(false);
-    alertDialog('Restore this backup?', `Made ${when}. It REPLACES your chats, connections, profile and settings on this phone, then Pulse restarts.`, [
-      {text: 'Cancel', style: 'cancel', onPress: closeFlow},
-      {text: 'Restore', style: 'destructive', onPress: () => void applyBackup(r.data)},
-    ]);
+    alertDialog(
+      'Restore this backup?',
+      `Made ${when}. It REPLACES your chats, connections, profile and settings on this phone, then Pulse restarts.`,
+      [
+        {text: 'Cancel', style: 'cancel', onPress: closeFlow},
+        {text: 'Restore', style: 'destructive', onPress: () => void applyBackup(r.data)},
+      ],
+    );
   };
 
   return (
@@ -146,21 +169,62 @@ export default function SettingsStorageScreen() {
       <SettingGroup>
         <SettingRow icon="chat" title="Chats" value={`${chats}`} noChevron />
         <SettingRow icon="database" title="Messages" value={`${messages}`} noChevron />
-        <SettingRow icon="image" title="Saved photos" value={photos.count ? `${photos.count} · ${formatBytes(photos.bytes)}` : 'None'} noChevron />
-        <SettingRow icon="file" title="Files & voice notes" value={files.count ? `${files.count} · ${formatBytes(files.bytes)}` : 'None'} noChevron />
+        <SettingRow
+          icon="image"
+          title="Saved photos"
+          value={photos.count ? `${photos.count} · ${formatBytes(photos.bytes)}` : 'None'}
+          noChevron
+        />
+        <SettingRow
+          icon="file"
+          title="Files & voice notes"
+          value={files.count ? `${files.count} · ${formatBytes(files.bytes)}` : 'None'}
+          noChevron
+        />
       </SettingGroup>
 
       <SettingLabel>FREE UP SPACE</SettingLabel>
       <SettingGroup>
-        <SettingRow icon="image" title="Delete saved photos" subtitle="Keeps the text of your chats" danger onPress={clearPhotos} disabled={photos.count === 0} />
-        <SettingRow icon="file" title="Delete files and voice notes" subtitle="Keeps the text of your chats" danger onPress={clearFiles} disabled={files.count === 0} />
-        <SettingRow icon="trash" title="Delete all chats" subtitle="Erases every message, photo and file" danger onPress={clearChats} disabled={messages === 0} />
+        <SettingRow
+          icon="image"
+          title="Delete saved photos"
+          subtitle="Keeps the text of your chats"
+          danger
+          onPress={clearPhotos}
+          disabled={photos.count === 0}
+        />
+        <SettingRow
+          icon="file"
+          title="Delete files and voice notes"
+          subtitle="Keeps the text of your chats"
+          danger
+          onPress={clearFiles}
+          disabled={files.count === 0}
+        />
+        <SettingRow
+          icon="trash"
+          title="Delete all chats"
+          subtitle="Erases every message, photo and file"
+          danger
+          onPress={clearChats}
+          disabled={messages === 0}
+        />
       </SettingGroup>
 
       <SettingLabel>BACKUP</SettingLabel>
       <SettingGroup>
-        <SettingRow icon="download" title="Back up chats & settings" subtitle="An encrypted file you keep. Needs a passphrase to open" onPress={() => setFlow({kind: 'create'})} />
-        <SettingRow icon="database" title="Restore from a backup" subtitle="Pick a .pulsebak file" onPress={() => void startRestore()} />
+        <SettingRow
+          icon="download"
+          title="Back up chats & settings"
+          subtitle="An encrypted file you keep. Needs a passphrase to open"
+          onPress={() => setFlow({kind: 'create'})}
+        />
+        <SettingRow
+          icon="database"
+          title="Restore from a backup"
+          subtitle="Pick a .pulsebak file"
+          onPress={() => void startRestore()}
+        />
       </SettingGroup>
       <Txt variant="caption" tone="muted" style={styles.note}>
         Photos and files aren’t included. Keep your passphrase safe — it can’t be recovered.
@@ -172,8 +236,24 @@ export default function SettingsStorageScreen() {
             ? 'Enter the passphrase you chose when you made this backup.'
             : 'Choose a passphrase to lock the backup file. Pick something you will remember — it can’t be reset.'}
         </Txt>
-        <TextField label="Passphrase" value={pass} onChangeText={setPass} secureTextEntry autoCapitalize="none" autoCorrect={false} />
-        {flow?.kind === 'create' ? <TextField label="Repeat passphrase" value={pass2} onChangeText={setPass2} secureTextEntry autoCapitalize="none" autoCorrect={false} /> : null}
+        <TextField
+          label="Passphrase"
+          value={pass}
+          onChangeText={setPass}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {flow?.kind === 'create' ? (
+          <TextField
+            label="Repeat passphrase"
+            value={pass2}
+            onChangeText={setPass2}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        ) : null}
         {problem ? (
           <Txt variant="caption" tone="danger" style={styles.sheetNote}>
             {problem}
@@ -192,7 +272,9 @@ export default function SettingsStorageScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  note: {marginTop: spacing.lg, paddingHorizontal: spacing.xs},
-  sheetNote: {marginBottom: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    note: {marginTop: spacing.lg, paddingHorizontal: spacing.xs},
+    sheetNote: {marginBottom: spacing.md},
+  }),
+);

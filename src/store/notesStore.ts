@@ -45,8 +45,7 @@ function upsert(list: SafetyNote[], note: SafetyNote): SafetyNote[] {
 
 /**
  * Geo-tagged safety notes. They ride the mesh (type NOTE) and are cached
- * locally so a phone passing the same spot later still sees them. Also mirrored
- * to the server so new arrivals can pull nearby notes without a relay.
+ * locally so a phone passing the same spot later still sees them.
  */
 export const useNotesStore = create<NotesState>((set, get) => ({
   notes: [],

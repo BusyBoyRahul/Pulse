@@ -22,7 +22,14 @@ export function ProfileButton({size = 38}: {size?: number}) {
 
   return (
     <>
-      <Pressy onPress={() => nav.navigate('Profile')} onLongPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="My profile" scaleTo={0.92} style={styles.btn}>
+      <Pressy
+        onPress={() => nav.navigate('Profile')}
+        onLongPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="My profile"
+        scaleTo={0.92}
+        style={styles.btn}
+      >
         <Avatar name={name || 'You'} seed={getIdentity().publicKey} uri={avatar ?? undefined} size={size} />
       </Pressy>
       <AccountSheet visible={open} onClose={() => setOpen(false)} onManage={() => nav.navigate('Accounts')} />
@@ -30,8 +37,10 @@ export function ProfileButton({size = 38}: {size?: number}) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  btn: {alignItems: 'center', justifyContent: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    btn: {alignItems: 'center', justifyContent: 'center'},
+  }),
+);
 
 export default ProfileButton;

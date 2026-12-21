@@ -40,7 +40,9 @@ export function sharedMedia(messages: ChatMessage[]): SharedMedia {
     }
     if (m.text) {
       const found = m.text.match(URL_RE) ?? [];
-      found.forEach((url, i) => links.push({kind: 'link', id: `${m.id}:${i}`, at: m.timestamp, url: url.replace(/[).,;!?]+$/, ''), msg: m}));
+      found.forEach((url, i) =>
+        links.push({kind: 'link', id: `${m.id}:${i}`, at: m.timestamp, url: url.replace(/[).,;!?]+$/, ''), msg: m}),
+      );
     }
   }
   const newest = (a: {at: number}, b: {at: number}) => b.at - a.at;

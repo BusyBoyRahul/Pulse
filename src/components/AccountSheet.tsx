@@ -18,11 +18,7 @@ type Props = {
   onManage?: () => void;
 };
 
-/**
- * Account switcher, a small dropdown from the top-left (long-press my picture): tap an account and you are in it. No questions,
- * no confirmation — a short "Switching…" screen covers the second the app takes to reopen.
- * Everything in the other account stays exactly as you left it.
- */
+/** Account switcher dropdown (long-press my picture): tap an account and you are in it, with a "Switching…" screen while the app reopens. */
 export function AccountSheet({visible, onClose, onManage}: Props) {
   const [switching, setSwitching] = useState<AccountMeta | null>(null);
   const {active, accounts: list} = accounts.list();
@@ -51,7 +47,14 @@ export function AccountSheet({visible, onClose, onManage}: Props) {
               label={labelOf(a, i + 1)}
               selected={isActive}
               onPress={() => (isActive ? onClose() : go(a))}
-              lead={<Avatar name={labelOf(a, i + 1)} seed={isActive ? getIdentity().publicKey : a.id} uri={a.thumb ? `data:image/jpeg;base64,${a.thumb}` : undefined} size={32} />}
+              lead={
+                <Avatar
+                  name={labelOf(a, i + 1)}
+                  seed={isActive ? getIdentity().publicKey : a.id}
+                  uri={a.thumb ? `data:image/jpeg;base64,${a.thumb}` : undefined}
+                  size={32}
+                />
+              }
             />
           );
         })}
@@ -69,11 +72,27 @@ export function AccountSheet({visible, onClose, onManage}: Props) {
         ) : null}
       </Popover>
 
-      <Modal visible={!!switching} transparent={false} animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
+      <Modal
+        visible={!!switching}
+        transparent={false}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => undefined}
+      >
         <View style={styles.overlay}>
-          {switching ? <Avatar name={switching.name || '?'} seed={switching.id} uri={switching.thumb ? `data:image/jpeg;base64,${switching.thumb}` : undefined} size={96} ring /> : null}
+          {switching ? (
+            <Avatar
+              name={switching.name || '?'}
+              seed={switching.id}
+              uri={switching.thumb ? `data:image/jpeg;base64,${switching.thumb}` : undefined}
+              size={96}
+              ring
+            />
+          ) : null}
           <Txt variant="title" center style={styles.overlayTitle}>
-            {switching?.id === 'new' ? 'Setting up a new account…' : `Switching to ${switching?.name || 'your account'}…`}
+            {switching?.id === 'new'
+              ? 'Setting up a new account…'
+              : `Switching to ${switching?.name || 'your account'}…`}
           </Txt>
           <ActivityIndicator color={colors.primary} />
         </View>
@@ -82,9 +101,18 @@ export function AccountSheet({visible, onClose, onManage}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  overlay: {flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl},
-  overlayTitle: {marginTop: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.lg,
+      padding: spacing.xl,
+    },
+    overlayTitle: {marginTop: spacing.md},
+  }),
+);
 
 export default AccountSheet;

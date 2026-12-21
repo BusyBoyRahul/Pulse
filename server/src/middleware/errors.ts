@@ -2,16 +2,17 @@ import {Request, Response, NextFunction} from 'express';
 import {ZodError} from 'zod';
 
 /** Wrap async route handlers so thrown errors reach the error middleware. */
-export function asyncHandler<T extends Request>(
-  fn: (req: T, res: Response, next: NextFunction) => Promise<unknown>,
-) {
+export function asyncHandler<T extends Request>(fn: (req: T, res: Response, next: NextFunction) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req as T, res, next)).catch(next);
   };
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }

@@ -56,51 +56,41 @@ export default function AboutScreen() {
         <Button label="Share Pulse" variant="secondary" onPress={share} />
 
         <Txt variant="caption" tone="muted" center style={styles.version}>
-          Pulse v1.1 · © {'2026'} Creoteck
+          Pulse v1.2 · © 2026 Creoteck
         </Txt>
       </View>
     </Screen>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  hero: {alignItems: 'center', paddingTop: spacing.xxl, paddingBottom: spacing.xl},
-  name: {marginTop: spacing.md},
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: spacing.lg,
-    backgroundColor: colors.primaryDim,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-  },
-  body: {paddingHorizontal: spacing.xl, marginTop: spacing.lg},
-  card: {overflow: 'hidden', marginBottom: spacing.xl},
-  makerRow: {flexDirection: 'row', alignItems: 'center', padding: spacing.lg},
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.primaryDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  avatarTxt: {color: colors.primaryBright},
-  makerText: {flex: 1},
-  divider: {height: StyleSheet.hairlineWidth, backgroundColor: colors.border},
-  linkRow: {flexDirection: 'row', alignItems: 'center', padding: spacing.lg},
-  linkIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.primaryDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  cta: {marginBottom: spacing.md},
-  version: {marginTop: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    hero: {alignItems: 'center', paddingTop: spacing.xxl, paddingBottom: spacing.xl},
+    name: {marginTop: spacing.md},
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: spacing.lg,
+      backgroundColor: colors.primaryDim,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 6,
+    },
+    body: {paddingHorizontal: spacing.xl, marginTop: spacing.lg},
+    card: {overflow: 'hidden', marginBottom: spacing.xl},
+    makerRow: {flexDirection: 'row', alignItems: 'center', padding: spacing.lg},
+    makerText: {flex: 1},
+    linkIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.md,
+      backgroundColor: colors.primaryDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.md,
+    },
+    cta: {marginBottom: spacing.md},
+    version: {marginTop: spacing.xl},
+  }),
+);

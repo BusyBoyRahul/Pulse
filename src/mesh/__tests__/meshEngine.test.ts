@@ -34,7 +34,10 @@ class TopologyBus {
 class TopologyTransport implements MeshTransport {
   state: TransportState = 'active';
   private wireHandlers = new Set<(w: string, from: string) => void>();
-  constructor(readonly id: string, private bus: TopologyBus) {
+  constructor(
+    readonly id: string,
+    private bus: TopologyBus,
+  ) {
     bus.register(this);
   }
   async start() {}
@@ -72,9 +75,7 @@ describe('MeshEngine — multi-hop relay over a chain', () => {
     bus.link('B', 'C');
     bus.link('C', 'D');
 
-    const engines = ['A', 'B', 'C', 'D'].map(
-      id => new MeshEngine(new TopologyTransport(id, bus), id),
-    );
+    const engines = ['A', 'B', 'C', 'D'].map(id => new MeshEngine(new TopologyTransport(id, bus), id));
     await Promise.all(engines.map(e => e.start()));
 
     const received: MeshPacket[] = [];
@@ -94,9 +95,7 @@ describe('MeshEngine — multi-hop relay over a chain', () => {
     bus.link('A', 'B');
     bus.link('B', 'C');
     bus.link('C', 'D');
-    const engines = ['A', 'B', 'C', 'D'].map(
-      id => new MeshEngine(new TopologyTransport(id, bus), id),
-    );
+    const engines = ['A', 'B', 'C', 'D'].map(id => new MeshEngine(new TopologyTransport(id, bus), id));
     await Promise.all(engines.map(e => e.start()));
 
     const gotC: MeshPacket[] = [];
@@ -119,9 +118,7 @@ describe('MeshEngine — multi-hop relay over a chain', () => {
     bus.link('A', 'B');
     bus.link('B', 'C');
     bus.link('C', 'A');
-    const engines = ['A', 'B', 'C'].map(
-      id => new MeshEngine(new TopologyTransport(id, bus), id),
-    );
+    const engines = ['A', 'B', 'C'].map(id => new MeshEngine(new TopologyTransport(id, bus), id));
     await Promise.all(engines.map(e => e.start()));
 
     const counts: Record<string, number> = {B: 0, C: 0};
@@ -140,9 +137,7 @@ describe('MeshEngine — multi-hop relay over a chain', () => {
     const bus = new TopologyBus();
     bus.link('A', 'B');
     bus.link('B', 'C');
-    const engines = ['A', 'B', 'C'].map(
-      id => new MeshEngine(new TopologyTransport(id, bus), id),
-    );
+    const engines = ['A', 'B', 'C'].map(id => new MeshEngine(new TopologyTransport(id, bus), id));
     await Promise.all(engines.map(e => e.start()));
 
     const gotB: MeshPacket[] = [];

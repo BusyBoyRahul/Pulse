@@ -38,6 +38,8 @@ export default function SettingsCallsScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  note: {marginTop: spacing.lg, paddingHorizontal: spacing.xs},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    note: {marginTop: spacing.lg, paddingHorizontal: spacing.xs},
+  }),
+);

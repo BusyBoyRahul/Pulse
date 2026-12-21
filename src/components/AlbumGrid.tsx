@@ -38,14 +38,27 @@ function layout(n: number): {boxes: Box[]; height: number} {
   const half = (W - GAP) / 2;
   if (n <= 2) {
     const h = 168;
-    return {boxes: [{x: 0, y: 0, w: half, h}, {x: half + GAP, y: 0, w: half, h}].slice(0, n), height: h};
+    return {
+      boxes: [
+        {x: 0, y: 0, w: half, h},
+        {x: half + GAP, y: 0, w: half, h},
+      ].slice(0, n),
+      height: h,
+    };
   }
   if (n === 3) {
     const big = Math.round(W * 0.62);
     const small = W - big - GAP;
     const h = 210;
     const sh = (h - GAP) / 2;
-    return {boxes: [{x: 0, y: 0, w: big, h}, {x: big + GAP, y: 0, w: small, h: sh}, {x: big + GAP, y: sh + GAP, w: small, h: sh}], height: h};
+    return {
+      boxes: [
+        {x: 0, y: 0, w: big, h},
+        {x: big + GAP, y: 0, w: small, h: sh},
+        {x: big + GAP, y: sh + GAP, w: small, h: sh},
+      ],
+      height: h,
+    };
   }
   return {
     boxes: [
@@ -58,12 +71,18 @@ function layout(n: number): {boxes: Box[]; height: number} {
   };
 }
 
-/**
- * Photos sent together, shown as one picture block in a chat bubble (like a photo album): a tidy grid, a "+N" on the
- * last tile when there are more than four, and a live percentage on any tile still arriving. Tapping a tile opens the
- * swipeable gallery.
- */
-export function AlbumGrid({members, total, hidden, onOpen, onReveal, selecting, onToggle, onLongPress, corners}: Props) {
+/** Photos sent together, as one grid in a chat bubble: "+N" on the last tile past four, and a live percentage on tiles still arriving. */
+export function AlbumGrid({
+  members,
+  total,
+  hidden,
+  onOpen,
+  onReveal,
+  selecting,
+  onToggle,
+  onLongPress,
+  corners,
+}: Props) {
   const shown = Math.min(Math.max(total, members.length), MAX_TILES);
   const {boxes, height} = layout(shown);
   const extra = Math.max(total, members.length) - MAX_TILES;
@@ -83,12 +102,22 @@ export function AlbumGrid({members, total, hidden, onOpen, onReveal, selecting, 
             delayLongPress={220}
             accessibilityRole="button"
             accessibilityLabel={hidden ? 'Spoiler photos, tap to reveal' : `Photo ${i + 1} of ${total}`}
-            style={[styles.tile, {left: b.x, top: b.y, width: b.w, height: b.h}]}>
+            style={[styles.tile, {left: b.x, top: b.y, width: b.w, height: b.h}]}
+          >
             {m?.image ? (
-              <Image source={{uri: `data:image/jpeg;base64,${m.image}`}} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={hidden ? 40 : 0} />
+              <Image
+                source={{uri: `data:image/jpeg;base64,${m.image}`}}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+                blurRadius={hidden ? 40 : 0}
+              />
             ) : (
               <View style={styles.waiting}>
-                {failed ? <Icon name="info" size={20} color={colors.textMuted} /> : <Icon name="image" size={22} color={colors.textMuted} />}
+                {failed ? (
+                  <Icon name="info" size={20} color={colors.textMuted} />
+                ) : (
+                  <Icon name="image" size={22} color={colors.textMuted} />
+                )}
                 <Txt variant="caption" tone="muted">
                   {failed ? 'Didn’t arrive' : m ? (pct !== null ? `${pct}%` : 'Loading…') : 'Waiting…'}
                 </Txt>
@@ -123,15 +152,37 @@ export function AlbumGrid({members, total, hidden, onOpen, onReveal, selecting, 
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  grid: {borderRadius: 16, overflow: 'hidden'},
-  tile: {position: 'absolute', overflow: 'hidden', backgroundColor: colors.surface},
-  waiting: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4},
-  pct: {position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 7, height: 20, borderRadius: 10, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)'},
-  pctTxt: {color: '#FFFFFF'},
-  more: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)'},
-  moreTxt: {color: '#FFFFFF'},
-  veil: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    grid: {borderRadius: 16, overflow: 'hidden'},
+    tile: {position: 'absolute', overflow: 'hidden', backgroundColor: colors.surface},
+    waiting: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4},
+    pct: {
+      position: 'absolute',
+      left: 6,
+      bottom: 6,
+      paddingHorizontal: 7,
+      height: 20,
+      borderRadius: 10,
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    pctTxt: {color: '#FFFFFF'},
+    more: {
+      ...StyleSheet.absoluteFillObject,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    moreTxt: {color: '#FFFFFF'},
+    veil: {
+      ...StyleSheet.absoluteFillObject,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: 'rgba(0,0,0,0.35)',
+    },
+  }),
+);
 
 export default AlbumGrid;

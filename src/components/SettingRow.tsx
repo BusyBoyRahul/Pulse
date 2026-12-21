@@ -1,10 +1,13 @@
 import {themedStyles} from '@/theme/themed';
-import React from 'react';
-import {Pressable, StyleSheet, Switch, View} from 'react-native';
+import React, {useState} from 'react';
+import Animated, {FadeInDown} from 'react-native-reanimated';
+import {Pressable, StyleSheet, View} from 'react-native';
 import {colors, elevation, radius, spacing, themeInfo} from '@/theme/theme';
 import {Icon, IconName} from './Icon';
 import {Txt} from './Text';
 import {IconTile} from './Tile3D';
+import {Toggle} from './Toggle';
+import {InsideReveal} from './Reveal';
 
 type Props = {
   title: string;
@@ -45,13 +48,7 @@ export function SettingRow({title, subtitle, icon, value, onPress, toggle, dange
         ) : null}
       </View>
       {toggle ? (
-        <Switch
-          value={toggle.value}
-          onValueChange={toggle.onChange}
-          disabled={disabled}
-          trackColor={{false: colors.surfaceHover, true: colors.primary}}
-          thumbColor={toggle.value ? colors.onPrimary : colors.textMuted}
-        />
+        <Toggle value={toggle.value} onValueChange={toggle.onChange} disabled={disabled} accessibilityLabel={title} />
       ) : (
         <>
           {value ? (
@@ -72,7 +69,8 @@ export function SettingRow({title, subtitle, icon, value, onPress, toggle, dange
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={title}
-        style={({pressed}) => pressed && (flat ? styles.pressedFlat : styles.pressed)}>
+        style={({pressed}) => pressed && (flat ? styles.pressedFlat : styles.pressed)}
+      >
         {body}
       </Pressable>
     );
@@ -84,7 +82,8 @@ export function SettingRow({title, subtitle, icon, value, onPress, toggle, dange
         disabled={disabled}
         accessibilityRole="switch"
         accessibilityState={{checked: toggle.value}}
-        accessibilityLabel={title}>
+        accessibilityLabel={title}
+      >
         {body}
       </Pressable>
     );
@@ -98,18 +97,38 @@ export function SettingRow({title, subtitle, icon, value, onPress, toggle, dange
  */
 export function SettingGroup({children, flat = false}: {children: React.ReactNode; flat?: boolean}) {
   const items = React.Children.toArray(children).filter(Boolean);
+  const inReveal = React.useContext(InsideReveal);
+  // Groups that mount together (a settings page opening) glide in one after another.
+  const [step] = useState(nextStep);
   return (
     <FlatCtx.Provider value={flat}>
-      <View style={flat ? styles.group : styles.card}>
+      <Animated.View
+        entering={inReveal ? undefined : FadeInDown.delay(Math.min(step, 6) * 55).duration(340)}
+        style={flat ? styles.group : styles.card}
+      >
         {items.map((child, i) => (
           <View key={i}>
             {i > 0 ? <View style={[styles.divider, !flat && styles.dividerCard]} /> : null}
             {child}
           </View>
         ))}
-      </View>
+      </Animated.View>
     </FlatCtx.Provider>
   );
+}
+
+// Counts the groups that mount in the same moment (reset a beat later) so they can be staggered.
+let burst = 0;
+let burstTimer: ReturnType<typeof setTimeout> | undefined;
+function nextStep(): number {
+  const n = burst++;
+  if (burstTimer) {
+    clearTimeout(burstTimer);
+  }
+  burstTimer = setTimeout(() => {
+    burst = 0;
+  }, 120);
+  return n;
 }
 
 /** Small grey heading above a group. */
@@ -127,23 +146,33 @@ const bevel = () => ({
   borderBottomColor: themeInfo.isDark ? 'rgba(0,0,0,0.4)' : '#CDD2E8',
 });
 
-const styles = themedStyles(() => StyleSheet.create({
-  group: {},
-  // Solid (not see-through): a soft shadow shows through a translucent card as a dirty inner frame.
-  // overflow hidden: a pressed or selected row is clipped to the card's rounded corners (no square highlight).
-  card: {backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, ...bevel(), ...elevation.card},
-  rowInCard: {paddingHorizontal: spacing.lg},
-  dividerCard: {marginLeft: spacing.lg},
-  pressedFlat: {opacity: 0.55},
-  row: {flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, minHeight: 60},
-  disabled: {opacity: 0.45},
-  pressed: {backgroundColor: colors.surfaceHover},
-  icon: {marginRight: spacing.md},
-  text: {flex: 1, paddingRight: spacing.sm},
-  sub: {marginTop: 2},
-  value: {maxWidth: 150, marginRight: spacing.xs},
-  divider: {height: StyleSheet.hairlineWidth, backgroundColor: colors.glassBorder},
-  label: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    group: {},
+    // Solid (not see-through): a soft shadow shows through a translucent card as a dirty inner frame.
+    // overflow hidden: a pressed or selected row is clipped to the card's rounded corners (no square highlight).
+    card: {
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...bevel(),
+      ...elevation.card,
+    },
+    rowInCard: {paddingHorizontal: spacing.lg},
+    dividerCard: {marginLeft: spacing.lg},
+    pressedFlat: {opacity: 0.55},
+    row: {flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, minHeight: 60},
+    disabled: {opacity: 0.45},
+    pressed: {backgroundColor: colors.surfaceHover},
+    icon: {marginRight: spacing.md},
+    text: {flex: 1, paddingRight: spacing.sm},
+    sub: {marginTop: 2},
+    value: {maxWidth: 150, marginRight: spacing.xs},
+    divider: {height: StyleSheet.hairlineWidth, backgroundColor: colors.glassBorder},
+    label: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
+  }),
+);
 
 export default SettingRow;

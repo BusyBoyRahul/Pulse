@@ -45,7 +45,10 @@ export default function JoinGroupScreen() {
           <Txt variant="body" tone="secondary" center style={styles.note}>
             You’re already in this group.
           </Txt>
-          <Button label="Open the group" onPress={() => nav.replace('Conversation', {conversationId: id, kind: 'group', title: name})} />
+          <Button
+            label="Open the group"
+            onPress={() => nav.replace('Conversation', {conversationId: id, kind: 'group', title: name})}
+          />
         </>
       ) : invited ? (
         <Txt variant="body" tone="secondary" center style={styles.note}>
@@ -56,7 +59,10 @@ export default function JoinGroupScreen() {
           <Txt variant="body" tone="secondary" center style={styles.note}>
             To join, first connect with the person who runs this group. Then open the link again.
           </Txt>
-          <Button label="Connect first" onPress={() => nav.replace('FindPeople', {invite: {key: admin, name: 'Group admin'}})} />
+          <Button
+            label="Connect first"
+            onPress={() => nav.replace('FindPeople', {invite: {key: admin, name: 'Group admin'}})}
+          />
         </>
       ) : sent ? (
         <>
@@ -83,9 +89,11 @@ export default function JoinGroupScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  hero: {alignItems: 'center', paddingTop: spacing.xxl, paddingBottom: spacing.lg},
-  name: {marginTop: spacing.lg, maxWidth: '90%'},
-  encRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.xs},
-  note: {marginVertical: spacing.xl, paddingHorizontal: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    hero: {alignItems: 'center', paddingTop: spacing.xxl, paddingBottom: spacing.lg},
+    name: {marginTop: spacing.lg, maxWidth: '90%'},
+    encRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.xs},
+    note: {marginVertical: spacing.xl, paddingHorizontal: spacing.lg},
+  }),
+);

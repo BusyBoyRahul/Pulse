@@ -6,7 +6,7 @@ import {pinsOf} from '@/store/groupsStore';
 
 const tick = (ms: number) => jest.advanceTimersByTimeAsync(ms);
 
-async function setup() {
+async function connectedPhones() {
   const bus = new Bus();
   const A = makePhone('A', bus);
   const B = makePhone('B', bus);
@@ -19,11 +19,18 @@ async function setup() {
   }
   const all = [A, B, C];
   for (const p of all) {
-    p.pairing.setState({paired: all.filter(o => o !== p).map(o => ({publicKey: o.pub, name: `Phone ${o.id}`, pairedAt: 1}))});
+    p.pairing.setState({
+      paired: all.filter(o => o !== p).map(o => ({publicKey: o.pub, name: `Phone ${o.id}`, pairedAt: 1})),
+    });
   }
   bus.link('A', 'B');
   bus.link('A', 'C');
   bus.link('B', 'C');
+  return {A, B, C, bus};
+}
+
+async function setup() {
+  const {A, B, C, bus} = await connectedPhones();
   const g = A.groups.getState().create('Trail crew', [B.pub, C.pub]);
   await tick(200);
   B.groups.getState().accept(g.id);
@@ -41,7 +48,9 @@ describe('group extras', () => {
 
   it('pinned messages stack up (the older ones stay), show for everybody, follow the group’s edit rule, and can be unpinned one by one', async () => {
     const {A, B, C, id} = await setup();
-    expect(A.groups.getState().addPin(id, {mid: 'm1', from: A.pub, fromName: 'Phone A', text: 'Meet at 7 at the gate'})).toBe('ok');
+    expect(
+      A.groups.getState().addPin(id, {mid: 'm1', from: A.pub, fromName: 'Phone A', text: 'Meet at 7 at the gate'}),
+    ).toBe('ok');
     await tick(200);
     for (const p of [B, C]) {
       const pin = pinsOf(p.groups.getState().get(id))[0];
@@ -50,18 +59,24 @@ describe('group extras', () => {
       expect(noteTexts(p, id)).toContain('Phone A pinned a message');
     }
     // By default any member may pin — and a new pin does NOT replace the earlier one.
-    expect(B.groups.getState().addPin(id, {mid: 'm2', from: B.pub, fromName: 'Phone B', text: 'Bring water'})).toBe('ok');
+    expect(B.groups.getState().addPin(id, {mid: 'm2', from: B.pub, fromName: 'Phone B', text: 'Bring water'})).toBe(
+      'ok',
+    );
     await tick(200);
     for (const p of [A, B, C]) {
       expect(pinIds(p, id)).toEqual(['m1', 'm2']);
     }
     // there is no limit: a 3rd and a 4th pin both go in, and nothing is lost
     expect(C.groups.getState().addPin(id, {mid: 'm3', from: C.pub, fromName: 'Phone C', text: 'Rain gear'})).toBe('ok');
-    expect(C.groups.getState().addPin(id, {mid: 'm4', from: C.pub, fromName: 'Phone C', text: 'Same words'})).toBe('ok');
+    expect(C.groups.getState().addPin(id, {mid: 'm4', from: C.pub, fromName: 'Phone C', text: 'Same words'})).toBe(
+      'ok',
+    );
     await tick(200);
     expect(pinIds(A, id)).toEqual(['m1', 'm2', 'm3', 'm4']);
     // pinning the same message again changes nothing
-    expect(A.groups.getState().addPin(id, {mid: 'm2', from: B.pub, fromName: 'Phone B', text: 'Bring water'})).toBe('ok');
+    expect(A.groups.getState().addPin(id, {mid: 'm2', from: B.pub, fromName: 'Phone B', text: 'Bring water'})).toBe(
+      'ok',
+    );
     expect(pinIds(A, id)).toEqual(['m1', 'm2', 'm3', 'm4']);
 
     // once edits are admins-only, members may not; the admin removes just one pin
@@ -82,7 +97,13 @@ describe('group extras', () => {
   it('a group saved by an older version with one pin still shows it', async () => {
     const {A, id} = await setup();
     const g = A.groups.getState().get(id)!;
-    A.groups.setState({groups: A.groups.getState().groups.map((x: {id: string}) => (x.id === id ? {...g, pinned: {mid: 'old', from: A.pub, fromName: 'Phone A', text: 'Old pin', by: A.pub}} : x))});
+    A.groups.setState({
+      groups: A.groups
+        .getState()
+        .groups.map((x: {id: string}) =>
+          x.id === id ? {...g, pinned: {mid: 'old', from: A.pub, fromName: 'Phone A', text: 'Old pin', by: A.pub}} : x,
+        ),
+    });
     expect(pinIds(A, id)).toEqual(['old']);
     expect(A.groups.getState().addPin(id, {mid: 'm2', from: A.pub, fromName: 'Phone A', text: 'Newer'})).toBe('ok');
     expect(pinIds(A, id)).toEqual(['old', 'm2']);
@@ -132,7 +153,9 @@ describe('many pins in a group', () => {
     const all: string[] = [];
     for (let i = 0; i < 60; i++) {
       all.push(`m${i}`);
-      expect(A.groups.getState().addPin(id, {mid: `m${i}`, from: A.pub, fromName: 'Phone A', text: `Meet at gate ${i % 3}`})).toBe('ok'); // the same words again and again
+      expect(
+        A.groups.getState().addPin(id, {mid: `m${i}`, from: A.pub, fromName: 'Phone A', text: `Meet at gate ${i % 3}`}),
+      ).toBe('ok'); // the same words again and again
     }
     await tick(500);
     for (const p of [A, B, C]) {
@@ -157,23 +180,7 @@ describe('many pins in a group', () => {
   });
 
   it('a person who joins later sees what is already pinned', async () => {
-    const bus = new Bus();
-    const A = makePhone('A', bus);
-    const B = makePhone('B', bus);
-    const C = makePhone('C', bus);
-    await Promise.all([A, B, C].map(p => p.engine.start()));
-    for (const p of [A, B, C]) {
-      p.chat.getState().init();
-      p.pairing.getState().init();
-      p.groups.getState().init();
-    }
-    const all = [A, B, C];
-    for (const p of all) {
-      p.pairing.setState({paired: all.filter(o => o !== p).map(o => ({publicKey: o.pub, name: `Phone ${o.id}`, pairedAt: 1}))});
-    }
-    bus.link('A', 'B');
-    bus.link('A', 'C');
-    bus.link('B', 'C');
+    const {A, B, C} = await connectedPhones();
     const g = A.groups.getState().create('Early', [B.pub]);
     await tick(200);
     B.groups.getState().accept(g.id);

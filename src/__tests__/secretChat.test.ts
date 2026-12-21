@@ -155,7 +155,9 @@ describe('secret chats', () => {
     const msg = C.chat.getState().byConversation[id][0];
     await C.chat.getState().forwardMessage(A.pub, 'direct', msg);
     await tick(3000);
-    expect((A.chat.getState().byConversation[C.pub] ?? []).some((m: {text?: string}) => m.text === 'private')).toBe(false);
+    expect((A.chat.getState().byConversation[C.pub] ?? []).some((m: {text?: string}) => m.text === 'private')).toBe(
+      false,
+    );
   });
 
   it('ending it on one phone wipes keys and messages on both', async () => {
@@ -196,7 +198,7 @@ describe('secret chats', () => {
     const out = withoutSecrets({
       'chat.sessions': 'x',
       'chat.secrets': 'y',
-      'chat.history': JSON.stringify({byConversation: {'sc:abc': [{id: '1'}], 'peer': [{id: '2'}]}, outbox: {}}),
+      'chat.history': JSON.stringify({byConversation: {'sc:abc': [{id: '1'}], peer: [{id: '2'}]}, outbox: {}}),
       'app.name': 'keep',
     });
     expect(out['chat.sessions']).toBeUndefined();

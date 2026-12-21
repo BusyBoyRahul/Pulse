@@ -26,7 +26,8 @@ export function newCode(): string {
   return String(n % 1_000_000).padStart(6, '0');
 }
 const MARK = 'Pulse code';
-export const textFor = (code: string): string => `${MARK} ${code}. This text confirms your number in Pulse — you can ignore it.`;
+export const textFor = (code: string): string =>
+  `${MARK} ${code}. This text confirms your number in Pulse — you can ignore it.`;
 export function codeIn(body: string): string | null {
   const m = new RegExp(`${MARK}\\s+(\\d{6})`, 'i').exec(body);
   return m ? m[1] : null;

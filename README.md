@@ -16,13 +16,13 @@ When you do have internet, Pulse uses that too.
   <img src="https://img.shields.io/badge/%E2%AC%87%20%20Download%20Pulse.apk-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download Pulse.apk" height="52" />
 </a>
 
-<sub>Version 1.1 · 57 MB · Android 6.0 or newer · [all releases](../../releases)</sub>
+<sub>Version 1.2 · 57 MB · Android 6.0 or newer · [all releases](../../releases)</sub>
 
 <br>
 
 ![Android](https://img.shields.io/badge/Android-6.0%2B-3DDC84?logo=android&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.1-2F8BFF)
-![Tests](https://img.shields.io/badge/tests-260%20passing-brightgreen)
+![Version](https://img.shields.io/badge/version-1.2-2F8BFF)
+![Tests](https://img.shields.io/badge/tests-279%20passing-brightgreen)
 ![Works offline](https://img.shields.io/badge/works-offline-1e40af)
 ![Encrypted](https://img.shields.io/badge/chats-end--to--end%20encrypted-111827)
 
@@ -125,7 +125,9 @@ If the person is not reachable yet, a phone in between **holds the message** and
 | **Message info** | A page for each message: the steps it went through and, in groups, who read it |
 | **Rich messages** | Bold, italic, strike, mono, spoilers, emoji, replies, edit (15 min), forward, star, copy, reactions |
 | **Media** | Several photos at once, videos and any file up to 25 MB, voice notes, polls, shared contacts |
-| **Pinned messages** | Pin **as many messages as you like** to the top of a group or one-to-one chat. A new pin never removes the others. The bar shows one at a time (tap it to jump to that message, which flashes), and a list button shows them all (not in secret chats or chats with disappearing messages) |
+| **Pinned messages** | Pin **as many messages as you like** to the top of a group or one-to-one chat. A new pin never removes the others. The bar shows one at a time (tap it to jump to that message, which flashes), and a list button opens a Pinned messages screen that shows all of them as real messages (not in secret chats or chats with disappearing messages) |
+| **Pinned chats** | Pin chats to the top of the list. Select a chat and the time and pin turn into a grip of dots on every pinned chat: **drag it to sort** them. |
+| **Smooth motion** | Menus grow out of their button, pop-ups rise and close smoothly, switches glide, a sent message springs out of the message box, and you can **swipe in from the left edge to go back**. |
 | **Delete** | For you, or for everyone |
 | **Disappearing messages** | 24 hours, 7 days or 90 days, plus view-once photos |
 | **Secret chats** | Extra-private chats with their own keys and a self-destruct timer |
@@ -160,7 +162,7 @@ If the person is not reachable yet, a phone in between **holds the message** and
 - A call history with one-tap call back. Names always show names, never IDs.
 - Answer or decline right from the notification.
 
-_Group calls are not available yet._
+- **Group calls** — voice or video with a whole group (6 people on voice, 4 on video). Everybody connects straight to everybody else, so it is still end-to-end encrypted. Tap the phone or video button in the group, or **Join** a call that is already going on from the bar at the top of the chat. They need the internet.
 
 </details>
 
@@ -264,10 +266,10 @@ Pulse is installed from this page, not from the Play Store, and it is signed wit
 
 | | |
 |---|---|
-| ✅ **Checked** | **260 automated tests pass**, including three virtual phones relaying A → B → C, groups over the internet, files, backup and locks. The release app was tried on an Android emulator. |
-| ⚠️ **Not yet proven** | Real-radio range, call audio quality, relaying with the screen off, and whether Nearby turns Wi-Fi on for every phone need a **field test with real phones**. The checklist is in [docs/AUDIT_AND_FIXES.md](docs/AUDIT_AND_FIXES.md). |
+| ✅ **Checked** | **279 automated tests pass**, including three virtual phones relaying A → B → C, groups over the internet, files, backup and locks. The release app was tried on an Android emulator. |
+| ⚠️ **Not yet proven** | Real-radio range, call audio quality (and group calls between real phones), relaying with the screen off, and whether Nearby turns Wi-Fi on for every phone need a **field test with real phones**. The checklist is in [docs/AUDIT_AND_FIXES.md](docs/AUDIT_AND_FIXES.md). |
 | 🚧 **Limits** | Android only. Large files are slow over the mesh. Pairing is trust-on-first-use. Backups don't include photos, files or voice notes. |
-| 🗺️ **Not built** | iPhone version · group voice and video calls |
+| 🗺️ **Not built** | iPhone version |
 
 ---
 
@@ -281,7 +283,8 @@ Pulse is installed from this page, not from the Play Store, and it is signed wit
 ```powershell
 npm install
 npm run typecheck
-npm test                 # 260 tests
+npm test                 # 279 tests (on a PC with little free memory use: npx jest --maxWorkers=3)
+npx prettier --check .   # code style lives in .prettierrc
 npm run android          # run on a connected phone or emulator
 ```
 

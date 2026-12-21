@@ -17,8 +17,6 @@ import {lanManager} from '@/lan/lanManager';
 import {useGroupsStore, canSendIn} from './groupsStore';
 import {mentions} from '@/services/mentions';
 
-/** The kinds of event that put a NEW message in a chat (as opposed to receipts, reactions, edits…). */
-const CONTENT_EVENTS: string[] = ['msg', 'img', 'mbeg', 'fbeg', 'poll', 'card'];
 import {usePeersStore} from './peersStore';
 import {usePairingStore, ensureSession} from './pairingStore';
 import {useSessionStore} from './sessionStore';
@@ -28,15 +26,25 @@ import {notifier} from '@/services/notifier';
 import {stripFormatting} from '@/services/richText';
 import {mediaFiles, CHUNK_BYTES, MAX_FILE_BYTES, kindOfMime} from '@/services/mediaFiles';
 
+/** The kinds of event that put a NEW message in a chat (as opposed to receipts, reactions, edits…). */
+const CONTENT_EVENTS: string[] = ['msg', 'img', 'mbeg', 'fbeg', 'poll', 'card'];
+
 export const NEARBY = 'nearby';
 
-/** Options chosen when a poll is created (see PollData for what each means). closeInMs is relative; closesAt is absolute. */
 /** Photos sent together share a group id `g`; `i` is the place (0 first) and `n` how many in all. */
 export type AlbumTag = {g: string; i: number; n: number};
 
-export type PollSend = {multi?: boolean; anon?: boolean; quiz?: number; explain?: string; closeInMs?: number; closesAt?: number};
+/** Options chosen when a poll is created (see PollData for what each means). closeInMs is relative; closesAt is absolute. */
+export type PollSend = {
+  multi?: boolean;
+  anon?: boolean;
+  quiz?: number;
+  explain?: string;
+  closeInMs?: number;
+  closesAt?: number;
+};
 
-// --- wire event: everything that happens in a chat is one of these ----------
+// Wire event: everything that happens in a chat is one of these.
 type ReplyWire = {n: string; t: string};
 type PinWire = {mid: string; w: 0 | 1; t: string};
 type ChatEvent =
@@ -45,11 +53,35 @@ type ChatEvent =
   // Real media transfer, Quick-Share style: a header then N ordered chunks, so a
   // full-resolution photo streams reliably over Bluetooth/Wi-Fi (Nearby), well
   // past the ~32 KB single-frame limit. Reassembled on the far side.
-  | {k: 'mbeg'; id: string; name: string; mime: string; n: number; r?: ReplyWire; sp?: 1; vo?: 1; vs?: number; c?: string; al?: AlbumTag}
+  | {
+      k: 'mbeg';
+      id: string;
+      name: string;
+      mime: string;
+      n: number;
+      r?: ReplyWire;
+      sp?: 1;
+      vo?: 1;
+      vs?: number;
+      c?: string;
+      al?: AlbumTag;
+    }
   | {k: 'mchk'; id: string; i: number; d: string}
   // "I'm missing these pieces of photo <id> — please send them again."
   | {k: 'mreq'; id: string; miss: number[]}
-  | {k: 'poll'; id: string; name: string; q: string; o: string[]; r?: ReplyWire; m?: 1; an?: 1; qz?: number; ex?: string; cl?: number}
+  | {
+      k: 'poll';
+      id: string;
+      name: string;
+      q: string;
+      o: string[];
+      r?: ReplyWire;
+      m?: 1;
+      an?: 1;
+      qz?: number;
+      ex?: string;
+      cl?: number;
+    }
   // A shared person: their public key (pk) and the name they use (pn).
   | {k: 'card'; id: string; name: string; pk: string; pn: string; r?: ReplyWire}
   | {k: 'react'; mid: string; emoji: string; name: string}
@@ -62,7 +94,15 @@ type ChatEvent =
   | {k: 'del'; mid: string}
   | {k: 'edit'; mid: string; text: string}
   // Files, videos and voice notes: a header, then ordered pieces read straight from / written to disk.
-  | {k: 'fbeg'; id: string; name: string; f: {n: string; s: number; m: string; t: FileInfo['kind']; d?: number; th?: string}; n: number; r?: ReplyWire; c?: string}
+  | {
+      k: 'fbeg';
+      id: string;
+      name: string;
+      f: {n: string; s: number; m: string; t: FileInfo['kind']; d?: number; th?: string};
+      n: number;
+      r?: ReplyWire;
+      c?: string;
+    }
   | {k: 'fchk'; id: string; i: number; d: string}
   | {k: 'freq'; id: string; miss: number[]}
   // The receiver opened a view-once photo: it is gone on both phones.
@@ -138,7 +178,10 @@ type FileBuffer = {
 };
 const fileBuffers = new Map<string, FileBuffer>();
 // Outgoing files kept so a receiver can ask for missing pieces.
-const fileOut = new Map<string, {conversationId: string; kind: ConversationKind; path: string; n: number; at: number}>();
+const fileOut = new Map<
+  string,
+  {conversationId: string; kind: ConversationKind; path: string; n: number; at: number}
+>();
 const FILE_STALL_MS = 6000;
 const FILE_MAX_ASKS = 14;
 const lastTypingSent = new Map<string, number>();
@@ -158,7 +201,8 @@ function clearPin(conversationId: string, mid?: string) {
 }
 type PinRec = {mid: string; from: string; t: string; by: string};
 const pinsHere = (conversationId: string): PinRec[] => usePrefsStore.getState().prefs[conversationId]?.pinMsgs ?? [];
-const setPinsHere = (conversationId: string, list: PinRec[]) => usePrefsStore.getState().patch(conversationId, {pinMsgs: list.length ? list : undefined});
+const setPinsHere = (conversationId: string, list: PinRec[]) =>
+  usePrefsStore.getState().patch(conversationId, {pinMsgs: list.length ? list : undefined});
 
 /** Tell the other person about ONE change (a pin added or taken away). It is said three times in case one is lost, but a repeat is only
  *  sent while it is still true here (so an old "add" can never come back after an "unpin"). */
@@ -177,21 +221,29 @@ function sendAllPins(conversationId: string, kind: ConversationKind) {
   const list = pinsHere(conversationId);
   const of = Math.max(1, Math.ceil(list.length / PIN_CHUNK));
   for (let i = 0; i < of; i++) {
-    const ps = list.slice(i * PIN_CHUNK, (i + 1) * PIN_CHUNK).map(p => ({mid: p.mid, w: (p.from === selfKey() ? 1 : 0) as 0 | 1, t: p.t}));
+    const ps = list
+      .slice(i * PIN_CHUNK, (i + 1) * PIN_CHUNK)
+      .map(p => ({mid: p.mid, w: (p.from === selfKey() ? 1 : 0) as 0 | 1, t: p.t}));
     quietSend(conversationId, kind, {k: 'pin', ps, i, of});
   }
 }
 const pinParts = new Map<string, {of: number; parts: Map<number, PinWire[]>}>();
 const pinAsked = new Map<string, number>();
 /** The short plain copy of a pinned message that is kept and shown in the bar. */
-const pinText = (t: unknown) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) : '');
+const pinText = (t: unknown) =>
+  typeof t === 'string'
+    ? t
+        .replace(/[\u0000-\u001f]/g, ' ')
+        .trim()
+        .slice(0, 160)
+    : '';
 // Chunks that outran their header (different relay paths reorder things).
 const orphanChunks = new Map<string, Map<number, string>>();
 // Outbound photos kept briefly so a receiver can ask for missing pieces.
 const mediaOut = new Map<string, {conversationId: string; kind: ConversationKind; chunks: string[]; at: number}>();
 
 const b64 = (o: unknown) => naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(o)));
-const unb64 = <T,>(s: string): T | null => {
+const unb64 = <T>(s: string): T | null => {
   try {
     return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as T;
   } catch {
@@ -235,7 +287,13 @@ type ChatState = {
     reply?: ReplyPreview,
     opts?: {spoiler?: boolean; viewOnce?: boolean; viewSecs?: number; caption?: string; album?: AlbumTag},
   ) => Promise<void>;
-  sendPoll: (conversationId: string, kind: ConversationKind, question: string, options: string[], settings?: PollSend) => Promise<void>;
+  sendPoll: (
+    conversationId: string,
+    kind: ConversationKind,
+    question: string,
+    options: string[],
+    settings?: PollSend,
+  ) => Promise<void>;
   /** Share a person from my contacts as a card the other side can add or message. */
   sendContact: (conversationId: string, kind: ConversationKind, person: {key: string; name: string}) => Promise<void>;
   react: (conversationId: string, kind: ConversationKind, messageId: string, emoji: string) => Promise<void>;
@@ -268,7 +326,11 @@ type ChatState = {
   toggleStar: (conversationId: string, messageId: string) => void;
   editMessage: (conversationId: string, kind: ConversationKind, messageId: string, text: string) => boolean;
   /** Pin one more message to the top of a one-to-one chat for both people (no limit; the others stay). Not in secret chats or chats with disappearing messages. */
-  pinMessage: (conversationId: string, kind: ConversationKind, pin: {mid: string; mine: boolean; text: string}) => 'ok' | 'no';
+  pinMessage: (
+    conversationId: string,
+    kind: ConversationKind,
+    pin: {mid: string; mine: boolean; text: string},
+  ) => 'ok' | 'no';
   /** Take one pinned message away (the others stay). */
   unpinMessage: (conversationId: string, kind: ConversationKind, mid: string) => void;
   forwardMessage: (toId: string, toKind: ConversationKind, msg: ChatMessage, album?: AlbumTag) => Promise<void>;
@@ -306,7 +368,13 @@ function hasMessage(get: Getter, conversationId: string, id: string): boolean {
 /** An album tag that came over the wire: a short group id and a sensible position, or nothing. */
 function cleanAlbum(a: unknown): AlbumTag | undefined {
   const t = a as Partial<AlbumTag> | undefined;
-  if (!t || typeof t.g !== 'string' || !/^[A-Za-z0-9]{3,24}$/.test(t.g) || !Number.isInteger(t.i) || !Number.isInteger(t.n)) {
+  if (
+    !t ||
+    typeof t.g !== 'string' ||
+    !/^[A-Za-z0-9]{3,24}$/.test(t.g) ||
+    !Number.isInteger(t.i) ||
+    !Number.isInteger(t.n)
+  ) {
     return undefined;
   }
   const n = t.n as number;
@@ -325,9 +393,17 @@ function cleanCaption(c: unknown): string | undefined {
 
 function previewOf(m: {type: string; text?: string; viewOnce?: boolean; file?: FileInfo}): string {
   if (m.type === 'file') {
-    return m.file?.kind === 'voice' ? 'Voice message' : m.file?.kind === 'video' ? 'Video' : m.file?.name ?? 'File';
+    return m.file?.kind === 'voice' ? 'Voice message' : m.file?.kind === 'video' ? 'Video' : (m.file?.name ?? 'File');
   }
-  return m.type === 'image' ? (m.viewOnce ? 'View-once photo' : 'Photo') : m.type === 'poll' ? 'Poll' : m.type === 'contact' ? 'Contact' : stripFormatting(m.text ?? '');
+  return m.type === 'image'
+    ? m.viewOnce
+      ? 'View-once photo'
+      : 'Photo'
+    : m.type === 'poll'
+      ? 'Poll'
+      : m.type === 'contact'
+        ? 'Contact'
+        : stripFormatting(m.text ?? '');
 }
 
 /** Direct chat needs a connection; a group needs membership; there is no open room. */
@@ -361,10 +437,6 @@ function expiresFor(conversationId: string): number | undefined {
   const ms = usePrefsStore.getState().prefs[conversationId]?.disappear;
   return ms ? Date.now() + ms : undefined;
 }
-
-// ---------------------------------------------------------------------------
-// store
-// ---------------------------------------------------------------------------
 
 export const useChatStore = create<ChatState>((set, get) => ({
   byConversation: {},
@@ -465,8 +537,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           conversationId = wire.g;
           convKind = 'group';
         }
-        // Open "nearby" broadcast room removed — messages must be a paired 1:1
-        // (recipient-addressed) or a group. Unaddressed broadcasts are ignored.
+        // Unaddressed broadcasts are ignored: a message must be a paired 1:1 (recipient-addressed) or a group.
       }
       if (event) {
         applyEvent(set, get, event, packet.origin, conversationId, convKind, packet.hops ?? 0);
@@ -507,7 +578,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       set(state => ({typing: {...state.typing, [key]: on ? Date.now() + 6000 : 0}}));
       if (on) {
-        setTimeout(() => set(state => ({typing: {...state.typing, [key]: (state.typing[key] ?? 0) > Date.now() ? state.typing[key] : 0}})), 6200);
+        setTimeout(
+          () =>
+            set(state => ({
+              typing: {...state.typing, [key]: (state.typing[key] ?? 0) > Date.now() ? state.typing[key] : 0},
+            })),
+          6200,
+        );
       }
     });
 
@@ -575,17 +652,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         await sendEvent(conversationId, kind, {k: 'mchk', id, i, d: chunks[i]});
         setMedia(set, conversationId, id, {progress: (i + 1) / chunks.length});
       }
-      // The far phone can confirm delivery while the last chunk is still going
-      // out — never downgrade "delivered"/"seen" back to "sent".
-      const cur = (get().byConversation[conversationId] ?? []).find(m => m.id === id);
-      setMedia(
-        set,
-        conversationId,
-        id,
-        cur?.status === 'delivered' || cur?.status === 'seen'
-          ? {progress: undefined}
-          : {status: 'sent', progress: undefined},
-      );
+      markSent(set, get, conversationId, id);
       void rememberImage(id, base64);
     } catch {
       setMedia(set, conversationId, id, {status: 'failed'});
@@ -605,11 +672,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
       dur = info.durationMs ?? dur;
       thumb = info.thumb;
     }
-    const info: FileInfo = {name: file.name, size: file.size, mime: file.mime, kind: fkind, path: file.path, dur, thumb, done: true};
+    const info: FileInfo = {
+      name: file.name,
+      size: file.size,
+      mime: file.mime,
+      kind: fkind,
+      path: file.path,
+      dur,
+      thumb,
+      done: true,
+    };
     const n = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
     // Notes to self never leave the phone.
     const self = kind === 'direct' && conversationId === selfKey();
-    addMine(set, {id, conversationId, convKind: kind, type: 'file', file: info, replyTo: opts?.reply, caption: cleanCaption(opts?.caption)}, self ? 'sent' : 'sending');
+    addMine(
+      set,
+      {
+        id,
+        conversationId,
+        convKind: kind,
+        type: 'file',
+        file: info,
+        replyTo: opts?.reply,
+        caption: cleanCaption(opts?.caption),
+      },
+      self ? 'sent' : 'sending',
+    );
     if (self) {
       return;
     }
@@ -636,13 +724,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           setMedia(set, conversationId, id, {progress: p});
         }
       }
-      const cur = (get().byConversation[conversationId] ?? []).find(m => m.id === id);
-      setMedia(
-        set,
-        conversationId,
-        id,
-        cur?.status === 'delivered' || cur?.status === 'seen' ? {progress: undefined} : {status: 'sent', progress: undefined},
-      );
+      markSent(set, get, conversationId, id);
     } catch {
       setMedia(set, conversationId, id, {status: 'failed'});
     }
@@ -691,7 +773,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     const id = newPacketId();
-    const quiz = settings?.quiz !== undefined && settings.quiz >= 0 && settings.quiz < options.length ? settings.quiz : undefined;
+    const quiz =
+      settings?.quiz !== undefined && settings.quiz >= 0 && settings.quiz < options.length ? settings.quiz : undefined;
     const poll: PollData = {
       question,
       options,
@@ -702,7 +785,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
       closesAt: settings?.closesAt ?? (settings?.closeInMs ? Date.now() + settings.closeInMs : undefined),
     };
     addMine(set, {id, conversationId, convKind: kind, type: 'poll', poll});
-    const event: ChatEvent = {k: 'poll', id, name: myName(), q: question, o: options, m: poll.multi ? 1 : undefined, an: poll.anon ? 1 : undefined, qz: poll.quiz, ex: poll.explain, cl: poll.closesAt};
+    const event: ChatEvent = {
+      k: 'poll',
+      id,
+      name: myName(),
+      q: question,
+      o: options,
+      m: poll.multi ? 1 : undefined,
+      an: poll.anon ? 1 : undefined,
+      qz: poll.quiz,
+      ex: poll.explain,
+      cl: poll.closesAt,
+    };
     track(set, id, conversationId, kind, event);
     await sendEvent(conversationId, kind, event);
   },
@@ -720,7 +814,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   react: async (conversationId, kind, messageId, emoji) => {
-    // Local toggle-add.
     applyReaction(set, get, messageId, emoji, 'You');
     await sendEvent(conversationId, kind, {k: 'react', mid: messageId, emoji, name: myName()});
   },
@@ -775,11 +868,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     get().deleteLocal(conversationId, messageId);
-    // A single "remove it" note can get lost on a relay — say it three times.
-    const note: ChatEvent = {k: 'del', mid: messageId};
-    quietSend(conversationId, kind, note);
-    setTimeout(() => quietSend(conversationId, kind, note), 3000);
-    setTimeout(() => quietSend(conversationId, kind, note), 15000);
+    sendThrice(conversationId, kind, {k: 'del', mid: messageId});
   },
 
   clearConversation: conversationId => {
@@ -814,10 +903,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (isSecretId(conversationId)) {
       useSecretStore.getState().setTimer(conversationId, ms);
     }
-    const note: ChatEvent = {k: 'dis', ms};
-    quietSend(conversationId, kind, note);
-    setTimeout(() => quietSend(conversationId, kind, note), 3000);
-    setTimeout(() => quietSend(conversationId, kind, note), 15000);
+    sendThrice(conversationId, kind, {k: 'dis', ms});
   },
 
   toggleStar: (conversationId, messageId) => {
@@ -834,10 +920,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return false;
     }
     setMedia(set, conversationId, messageId, {text: t, edited: true});
-    const note: ChatEvent = {k: 'edit', mid: messageId, text: t};
-    quietSend(conversationId, kind, note);
-    setTimeout(() => quietSend(conversationId, kind, note), 3000);
-    setTimeout(() => quietSend(conversationId, kind, note), 15000);
+    sendThrice(conversationId, kind, {k: 'edit', mid: messageId, text: t});
     return true;
   },
 
@@ -854,14 +937,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (now.some(p => p.mid === pin.mid)) {
       return 'ok'; // already pinned
     }
-    setPinsHere(conversationId, [...now, {mid: pin.mid, from: pin.mine ? selfKey() : conversationId, t, by: selfKey()}]);
+    setPinsHere(conversationId, [
+      ...now,
+      {mid: pin.mid, from: pin.mine ? selfKey() : conversationId, t, by: selfKey()},
+    ]);
     sendPinOp(conversationId, kind, {add: {mid: pin.mid, w: pin.mine ? 1 : 0, t}});
     return 'ok';
   },
 
   unpinMessage: (conversationId, kind, mid) => {
     if (kind === 'direct' && pinsHere(conversationId).some(p => p.mid === mid)) {
-      setPinsHere(conversationId, pinsHere(conversationId).filter(p => p.mid !== mid));
+      setPinsHere(
+        conversationId,
+        pinsHere(conversationId).filter(p => p.mid !== mid),
+      );
       sendPinOp(conversationId, kind, {del: mid});
     }
   },
@@ -875,13 +964,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } else if (msg.type === 'image' && msg.image) {
       await get().sendImage(toId, toKind, msg.image, undefined, album ? {album} : undefined);
     } else if (msg.type === 'poll' && msg.poll) {
-      await get().sendPoll(toId, toKind, msg.poll.question, msg.poll.options, {multi: msg.poll.multi, anon: msg.poll.anon, quiz: msg.poll.quiz, explain: msg.poll.explain});
+      await get().sendPoll(toId, toKind, msg.poll.question, msg.poll.options, {
+        multi: msg.poll.multi,
+        anon: msg.poll.anon,
+        quiz: msg.poll.quiz,
+        explain: msg.poll.explain,
+      });
     } else if (msg.type === 'contact' && msg.contact) {
       await get().sendContact(toId, toKind, msg.contact);
     } else if (msg.type === 'file' && msg.file?.done && msg.file.path) {
       const copy = await mediaFiles.copy(msg.file.path);
       if (copy) {
-        await get().sendFile(toId, toKind, {path: copy, name: msg.file.name, size: msg.file.size, mime: msg.file.mime}, {kind: msg.file.kind, dur: msg.file.dur});
+        await get().sendFile(
+          toId,
+          toKind,
+          {path: copy, name: msg.file.name, size: msg.file.size, mime: msg.file.mime},
+          {kind: msg.file.kind, dur: msg.file.dur},
+        );
       }
     }
   },
@@ -959,12 +1058,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 }));
 
-// --- helpers ----------------------------------------------------------------
-
 function addMine(
   set: Setter,
   partial: Pick<ChatMessage, 'id' | 'conversationId' | 'convKind' | 'type'> &
-    Partial<Pick<ChatMessage, 'text' | 'image' | 'poll' | 'replyTo' | 'spoiler' | 'viewOnce' | 'viewSecs' | 'caption' | 'album' | 'file' | 'contact'>>,
+    Partial<
+      Pick<
+        ChatMessage,
+        | 'text'
+        | 'image'
+        | 'poll'
+        | 'replyTo'
+        | 'spoiler'
+        | 'viewOnce'
+        | 'viewSecs'
+        | 'caption'
+        | 'album'
+        | 'file'
+        | 'contact'
+      >
+    >,
   status: ChatMessage['status'] = 'sent',
 ) {
   const msg: ChatMessage = {
@@ -981,12 +1093,7 @@ function addMine(
 }
 
 /** Patch fields on a single message (used for media progress / status). */
-function setMedia(
-  set: Setter,
-  conversationId: string,
-  id: string,
-  patch: Partial<ChatMessage>,
-) {
+function setMedia(set: Setter, conversationId: string, id: string, patch: Partial<ChatMessage>) {
   set(state => {
     const list = state.byConversation[conversationId] ?? [];
     return {
@@ -1105,6 +1212,41 @@ function quietSend(conversationId: string, kind: ConversationKind, event: ChatEv
   sendEvent(conversationId, kind, event, to).catch(() => undefined);
 }
 
+/** A single note can get lost on a relay, so important ones are sent three times. */
+function sendThrice(conversationId: string, kind: ConversationKind, note: ChatEvent) {
+  quietSend(conversationId, kind, note);
+  setTimeout(() => quietSend(conversationId, kind, note), 3000);
+  setTimeout(() => quietSend(conversationId, kind, note), 15000);
+}
+
+/** My photo/file finished going out. The far phone can confirm delivery before the last piece leaves, so never downgrade "delivered"/"seen" back to "sent". */
+function markSent(set: Setter, get: Getter, conversationId: string, id: string) {
+  const cur = (get().byConversation[conversationId] ?? []).find(m => m.id === id);
+  setMedia(
+    set,
+    conversationId,
+    id,
+    cur?.status === 'delivered' || cur?.status === 'seen'
+      ? {progress: undefined}
+      : {status: 'sent', progress: undefined},
+  );
+}
+
+/** Hold a media piece whose header has not arrived yet. Bounded so noise can't grow it. */
+function holdOrphanChunk(id: string, i: number, d: string) {
+  let m = orphanChunks.get(id);
+  if (!m) {
+    if (orphanChunks.size >= 8) {
+      orphanChunks.delete(orphanChunks.keys().next().value as string);
+    }
+    m = new Map();
+    orphanChunks.set(id, m);
+  }
+  if (m.size < 400) {
+    m.set(i, d);
+  }
+}
+
 function senderName(origin: string, fallback?: string): string {
   return (
     usePairingStore.getState().paired.find(p => p.publicKey === origin)?.name ||
@@ -1131,7 +1273,15 @@ function ackDelivered(conversationId: string, convKind: ConversationKind, mid: s
  * A member confirmed (d) or read (s) one of MY group messages. The message shows "delivered" once everyone who has joined
  * has it, and "seen" once everyone has read it; Message info lists who and when.
  */
-function ackGroup(set: Setter, get: Getter, conversationId: string, mid: string, who: string, field: 'd' | 's', hops: number) {
+function ackGroup(
+  set: Setter,
+  get: Getter,
+  conversationId: string,
+  mid: string,
+  who: string,
+  field: 'd' | 's',
+  hops: number,
+) {
   const group = useGroupsStore.getState().get(conversationId);
   const mine = (get().byConversation[conversationId] ?? []).find(m => m.id === mid && m.mine);
   if (!group || !mine || !group.members.includes(who)) {
@@ -1156,7 +1306,13 @@ function ackGroup(set: Setter, get: Getter, conversationId: string, mid: string,
     }
     return {outbox};
   });
-  setMedia(set, conversationId, mid, {acks, status: seen ? 'seen' : delivered ? 'delivered' : 'sent', hops, ...(delivered ? {deliveredAt: at} : {}), ...(seen ? {seenAt: at} : {})});
+  setMedia(set, conversationId, mid, {
+    acks,
+    status: seen ? 'seen' : delivered ? 'delivered' : 'sent',
+    hops,
+    ...(delivered ? {deliveredAt: at} : {}),
+    ...(seen ? {seenAt: at} : {}),
+  });
 }
 
 /** Raise an Android notification for a freshly arrived message. */
@@ -1190,7 +1346,12 @@ function applyEvent(
   hops: number,
 ) {
   if (
-    (event.k === 'msg' || event.k === 'img' || event.k === 'mbeg' || event.k === 'fbeg' || event.k === 'poll' || event.k === 'card') &&
+    (event.k === 'msg' ||
+      event.k === 'img' ||
+      event.k === 'mbeg' ||
+      event.k === 'fbeg' ||
+      event.k === 'poll' ||
+      event.k === 'card') &&
     get().tombstones[`${origin}:${event.id}`]
   ) {
     return; // the sender already removed this one
@@ -1210,7 +1371,7 @@ function applyEvent(
           replyTo: fromWire(event.r),
           timestamp: Date.now(),
           mine: false,
-      expiresAt: expiresFor(conversationId),
+          expiresAt: expiresFor(conversationId),
           hops,
         };
         const typingKey = convKind === 'group' ? `${conversationId}:${origin}` : origin;
@@ -1236,7 +1397,7 @@ function applyEvent(
           replyTo: fromWire(event.r),
           timestamp: Date.now(),
           mine: false,
-      expiresAt: expiresFor(conversationId),
+          expiresAt: expiresFor(conversationId),
           hops,
         }),
       }));
@@ -1283,13 +1444,14 @@ function applyEvent(
         replyTo: fromWire(event.r),
         timestamp: Date.now(),
         mine: false,
-      expiresAt: expiresFor(conversationId),
+        expiresAt: expiresFor(conversationId),
         status: 'sending',
         progress: buf.received / buf.total,
         hops,
         spoiler: event.sp ? true : undefined,
         viewOnce: event.vo ? true : undefined,
-        viewSecs: event.vo && typeof event.vs === 'number' && event.vs > 0 ? Math.min(300, Math.round(event.vs)) : undefined,
+        viewSecs:
+          event.vo && typeof event.vs === 'number' && event.vs > 0 ? Math.min(300, Math.round(event.vs)) : undefined,
         caption: cleanCaption(event.c),
         album: cleanAlbum(event.al),
       };
@@ -1305,18 +1467,7 @@ function applyEvent(
     case 'mchk': {
       const buf = mediaBuffers.get(event.id);
       if (!buf) {
-        // Header hasn't arrived (yet) — hold the piece. Bounded so noise can't grow it.
-        let m = orphanChunks.get(event.id);
-        if (!m) {
-          if (orphanChunks.size >= 8) {
-            orphanChunks.delete(orphanChunks.keys().next().value as string);
-          }
-          m = new Map();
-          orphanChunks.set(event.id, m);
-        }
-        if (m.size < 400) {
-          m.set(event.i, event.d);
-        }
+        holdOrphanChunk(event.id, event.i, event.d);
         break;
       }
       buf.lastAt = Date.now();
@@ -1364,7 +1515,12 @@ function applyEvent(
           return false;
         }
         buf.path = `${dir}/${event.id}_${safeFileName(fi.n)}`;
-        setMedia(set, conversationId, event.id, {file: {...(get().byConversation[conversationId]?.find(m => m.id === event.id)?.file as FileInfo), path: buf.path}});
+        setMedia(set, conversationId, event.id, {
+          file: {
+            ...(get().byConversation[conversationId]?.find(m => m.id === event.id)?.file as FileInfo),
+            path: buf.path,
+          },
+        });
         return mediaFiles.allocate(buf.path, fi.s);
       })();
       fileBuffers.set(event.id, buf);
@@ -1398,18 +1554,7 @@ function applyEvent(
     }
     case 'fchk': {
       if (!fileBuffers.has(event.id)) {
-        // The header hasn't arrived (yet) — hold the piece, bounded so noise can't grow it.
-        let m = orphanChunks.get(event.id);
-        if (!m) {
-          if (orphanChunks.size >= 8) {
-            orphanChunks.delete(orphanChunks.keys().next().value as string);
-          }
-          m = new Map();
-          orphanChunks.set(event.id, m);
-        }
-        if (m.size < 400) {
-          m.set(event.i, event.d);
-        }
+        holdOrphanChunk(event.id, event.i, event.d);
         break;
       }
       takeFileChunk(set, get, event.id, event.i, event.d);
@@ -1461,7 +1606,7 @@ function applyEvent(
           poll: cleanPoll(event),
           timestamp: Date.now(),
           mine: false,
-      expiresAt: expiresFor(conversationId),
+          expiresAt: expiresFor(conversationId),
           hops,
         };
         set(state => ({byConversation: append(state, msg)}));
@@ -1483,7 +1628,16 @@ function applyEvent(
           type: 'contact',
           from: origin,
           fromName: senderName(origin, event.name),
-          contact: {key: event.pk, name: (typeof event.pn === 'string' ? event.pn.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) : '') || 'Pulse user'},
+          contact: {
+            key: event.pk,
+            name:
+              (typeof event.pn === 'string'
+                ? event.pn
+                    .replace(/[\u0000-\u001f]/g, '')
+                    .trim()
+                    .slice(0, 40)
+                : '') || 'Pulse user',
+          },
           timestamp: Date.now(),
           mine: false,
           expiresAt: expiresFor(conversationId),
@@ -1544,7 +1698,10 @@ function applyEvent(
       if (target) {
         forgetMessageMedia(target);
       }
-      if (convKind === 'direct' && usePrefsStore.getState().prefs[conversationId]?.pinMsgs?.some(p => p.mid === event.mid && p.from === origin)) {
+      if (
+        convKind === 'direct' &&
+        usePrefsStore.getState().prefs[conversationId]?.pinMsgs?.some(p => p.mid === event.mid && p.from === origin)
+      ) {
         clearPin(conversationId, event.mid); // the pinned message was taken back
       }
       break;
@@ -1558,19 +1715,36 @@ function applyEvent(
     }
     case 'pin': {
       // Only one-to-one chats, never secret chats or ones that make messages vanish. "by" is who really sent this note.
-      if (convKind !== 'direct' || isSecretId(conversationId) || usePrefsStore.getState().prefs[conversationId]?.disappear) {
+      if (
+        convKind !== 'direct' ||
+        isSecretId(conversationId) ||
+        usePrefsStore.getState().prefs[conversationId]?.disappear
+      ) {
         break;
       }
       const clean = (p: unknown): PinRec | null => {
         const o = p as Partial<PinWire> | null;
         const t = pinText(o?.t);
-        return o && typeof o.mid === 'string' && o.mid && o.mid.length <= 80 && t ? {mid: o.mid, from: o.w === 1 ? origin : selfKey(), t, by: origin} : null;
+        return o && typeof o.mid === 'string' && o.mid && o.mid.length <= 80 && t
+          ? {mid: o.mid, from: o.w === 1 ? origin : selfKey(), t, by: origin}
+          : null;
       };
       if (Array.isArray(event.ps)) {
         // The whole list. Without `of` it is one old-style message; with it, parts collected until all are here.
-        const parts = Number.isInteger(event.of) && event.of! > 1 && event.of! <= 400 && Number.isInteger(event.i) && event.i! >= 0 && event.i! < event.of! ? event.of! : 1;
+        const parts =
+          Number.isInteger(event.of) &&
+          event.of! > 1 &&
+          event.of! <= 400 &&
+          Number.isInteger(event.i) &&
+          event.i! >= 0 &&
+          event.i! < event.of!
+            ? event.of!
+            : 1;
         const key = conversationId;
-        const got = pinParts.get(key) && pinParts.get(key)!.of === parts ? pinParts.get(key)! : {of: parts, parts: new Map<number, PinWire[]>()};
+        const got =
+          pinParts.get(key) && pinParts.get(key)!.of === parts
+            ? pinParts.get(key)!
+            : {of: parts, parts: new Map<number, PinWire[]>()};
         got.parts.set(parts === 1 ? 0 : event.i!, event.ps);
         pinParts.set(key, got);
         if (got.parts.size >= got.of) {
@@ -1597,7 +1771,11 @@ function applyEvent(
         list = list.filter(x => x.mid !== event.del);
       }
       setPinsHere(conversationId, list);
-      if (typeof event.n === 'number' && list.length !== event.n && Date.now() - (pinAsked.get(conversationId) ?? 0) > 20000) {
+      if (
+        typeof event.n === 'number' &&
+        list.length !== event.n &&
+        Date.now() - (pinAsked.get(conversationId) ?? 0) > 20000
+      ) {
         pinAsked.set(conversationId, Date.now());
         quietSend(conversationId, convKind, {k: 'pinq'}); // my count differs: ask for the whole list
       }
@@ -1680,7 +1858,11 @@ function takeFileChunk(set: Setter, get: Getter, id: string, i: number, d: strin
       if (!cur?.file) {
         return;
       }
-      setMedia(set, buf.conversationId, id, {file: {...cur.file, path: buf.path, done: true}, progress: undefined, status: 'sent'});
+      setMedia(set, buf.conversationId, id, {
+        file: {...cur.file, path: buf.path, done: true},
+        progress: undefined,
+        status: 'sent',
+      });
       ackDelivered(buf.conversationId, buf.kind, id);
     });
   } else if (p - buf.shown >= 0.01) {
@@ -1708,8 +1890,12 @@ function applyReaction(set: Setter, get: Getter, messageId: string, emoji: strin
 
 /** A poll that came over the wire, made safe: sensible lengths and counts, flags only if they make sense. */
 function cleanPoll(e: {q: string; o: string[]; m?: 1; an?: 1; qz?: number; ex?: string; cl?: number}): PollData {
-  const options = (Array.isArray(e.o) ? e.o : []).filter(x => typeof x === 'string').slice(0, 10).map(x => x.slice(0, 60));
-  const quiz = Number.isInteger(e.qz) && (e.qz as number) >= 0 && (e.qz as number) < options.length ? (e.qz as number) : undefined;
+  const options = (Array.isArray(e.o) ? e.o : [])
+    .filter(x => typeof x === 'string')
+    .slice(0, 10)
+    .map(x => x.slice(0, 60));
+  const quiz =
+    Number.isInteger(e.qz) && (e.qz as number) >= 0 && (e.qz as number) < options.length ? (e.qz as number) : undefined;
   const now = Date.now();
   return {
     question: String(e.q ?? '').slice(0, 140),
@@ -1718,7 +1904,10 @@ function cleanPoll(e: {q: string; o: string[]; m?: 1; an?: 1; qz?: number; ex?: 
     anon: e.an ? true : undefined,
     quiz,
     explain: quiz !== undefined && typeof e.ex === 'string' && e.ex.trim() ? e.ex.trim().slice(0, 200) : undefined,
-    closesAt: typeof e.cl === 'number' && e.cl > now - 86_400_000 && e.cl < now + 31 * 86_400_000 ? Math.round(e.cl) : undefined,
+    closesAt:
+      typeof e.cl === 'number' && e.cl > now - 86_400_000 && e.cl < now + 31 * 86_400_000
+        ? Math.round(e.cl)
+        : undefined,
   };
 }
 
@@ -1768,10 +1957,7 @@ function applyVote(set: Setter, get: Getter, pollId: string, opt: number, voter:
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// photos on disk (encrypted, bounded)
-// ---------------------------------------------------------------------------
-
+// Photos on disk (encrypted, bounded).
 type MediaIndexEntry = {id: string; size: number; at: number};
 
 async function rememberImage(id: string, data: string) {
@@ -1799,10 +1985,7 @@ async function forgetImage(id: string) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// history (encrypted at rest via the "chat." storage prefix)
-// ---------------------------------------------------------------------------
-
+// History (encrypted at rest via the "chat." storage prefix).
 type History = {
   byConversation: Record<string, ChatMessage[]>;
   reactions: Record<string, Reaction[]>;
@@ -1854,10 +2037,7 @@ function schedulePersist() {
   }, 1500);
 }
 
-// ---------------------------------------------------------------------------
-// background work: persistence, resends, photo re-requests
-// ---------------------------------------------------------------------------
-
+// Background work: persistence, resends, photo re-requests.
 let started = false;
 
 function startBackgroundWork(set: Setter, get: Getter) {
@@ -1946,7 +2126,10 @@ function startBackgroundWork(set: Setter, get: Getter) {
     set(state => {
       const outbox = {...state.outbox};
       for (const item of items) {
-        if ((arrived.includes(item.conversationId) || item.pending?.some(k => arrived.includes(k))) && item.nextAt > soon) {
+        if (
+          (arrived.includes(item.conversationId) || item.pending?.some(k => arrived.includes(k))) &&
+          item.nextAt > soon
+        ) {
           outbox[item.mid] = {...item, nextAt: soon};
         }
       }
@@ -1964,7 +2147,10 @@ function startBackgroundWork(set: Setter, get: Getter) {
     set(state => {
       const outbox = {...state.outbox};
       for (const item of Object.values(state.outbox)) {
-        if ((opened.includes(item.conversationId) || item.pending?.some(k => opened.includes(k))) && item.nextAt > soon) {
+        if (
+          (opened.includes(item.conversationId) || item.pending?.some(k => opened.includes(k))) &&
+          item.nextAt > soon
+        ) {
           outbox[item.mid] = {...item, nextAt: soon};
         }
       }

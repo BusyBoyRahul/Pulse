@@ -35,7 +35,8 @@ export function RichText({text, style, color}: Props) {
               s.strike && styles.strike,
               s.mono && styles.mono,
               s.spoiler && (hidden ? {backgroundColor: color, color: 'transparent'} : styles.revealed),
-            ]}>
+            ]}
+          >
             {splitMentions(s.text).map((p, j) =>
               p.mention ? (
                 <Text key={j} style={styles.mention}>
@@ -52,14 +53,16 @@ export function RichText({text, style, color}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  bold: {fontWeight: '800'},
-  italic: {fontStyle: 'italic'},
-  strike: {textDecorationLine: 'line-through'},
-  mono: {fontFamily: 'monospace', backgroundColor: 'rgba(128,128,128,0.22)'},
-  revealed: {backgroundColor: 'rgba(128,128,128,0.22)'},
-  // "@Rahul" in a group message: bold, so it stands out from the sentence
-  mention: {fontWeight: '800', textDecorationLine: 'underline'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    bold: {fontWeight: '800'},
+    italic: {fontStyle: 'italic'},
+    strike: {textDecorationLine: 'line-through'},
+    mono: {fontFamily: 'monospace', backgroundColor: 'rgba(128,128,128,0.22)'},
+    revealed: {backgroundColor: 'rgba(128,128,128,0.22)'},
+    // "@Rahul" in a group message: bold, so it stands out from the sentence
+    mention: {fontWeight: '800', textDecorationLine: 'underline'},
+  }),
+);
 
 export default RichText;

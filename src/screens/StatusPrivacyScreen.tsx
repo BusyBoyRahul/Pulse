@@ -1,8 +1,8 @@
 import {themedStyles} from '@/theme/themed';
 import React from 'react';
-import {StyleSheet, Switch, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
-import {Screen, Txt, Card, Avatar, Icon, Pressy, Reveal} from '@/components';
+import {Screen, Txt, Card, Avatar, Icon, Pressy, Reveal, Toggle} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import {usePairingStore} from '@/store/pairingStore';
 import {usePeersStore} from '@/store/peersStore';
@@ -38,9 +38,18 @@ export default function StatusPrivacyScreen() {
       </Txt>
       <View style={styles.options}>
         {options.map(o => (
-          <Pressy key={o.id} onPress={() => setApp({statusAudience: o.id})} accessibilityRole="button" accessibilityState={{selected: mode === o.id}} accessibilityLabel={o.title} scaleTo={0.985}>
+          <Pressy
+            key={o.id}
+            onPress={() => setApp({statusAudience: o.id})}
+            accessibilityRole="button"
+            accessibilityState={{selected: mode === o.id}}
+            accessibilityLabel={o.title}
+            scaleTo={0.985}
+          >
             <Card solid style={[styles.option, mode === o.id && styles.optionOn]}>
-              <View style={[styles.radio, mode === o.id && styles.radioOn]}>{mode === o.id ? <View style={styles.radioDot} /> : null}</View>
+              <View style={[styles.radio, mode === o.id && styles.radioOn]}>
+                {mode === o.id ? <View style={styles.radioDot} /> : null}
+              </View>
               <View style={styles.text}>
                 <Txt variant="bodyStrong">{o.title}</Txt>
                 <Txt variant="caption" tone="muted">
@@ -76,15 +85,18 @@ export default function StatusPrivacyScreen() {
               return (
                 <Reveal key={p.publicKey} index={Math.min(i, 6)}>
                   <Card solid flat style={styles.row}>
-                    <Avatar name={p.name} seed={p.publicKey} uri={peers[p.publicKey]?.avatar ?? profiles[p.publicKey]?.avatar} size={42} />
+                    <Avatar
+                      name={p.name}
+                      seed={p.publicKey}
+                      uri={peers[p.publicKey]?.avatar ?? profiles[p.publicKey]?.avatar}
+                      size={42}
+                    />
                     <Txt variant="bodyStrong" style={styles.text} numberOfLines={1}>
                       {prefs[p.publicKey]?.nickname || p.name}
                     </Txt>
-                    <Switch
+                    <Toggle
                       value={on}
                       onValueChange={v => patch(p.publicKey, mode === 'except' ? {hideStatus: v} : {showStatus: v})}
-                      trackColor={{false: colors.surfaceHover, true: colors.primary}}
-                      thumbColor={on ? colors.onPrimary : colors.textMuted}
                       accessibilityLabel={`${mode === 'except' ? 'Leave out' : 'Share with'} ${p.name}`}
                     />
                   </Card>
@@ -98,15 +110,25 @@ export default function StatusPrivacyScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  section: {marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.xs},
-  options: {gap: spacing.sm},
-  option: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderWidth: 1.5, borderColor: colors.border},
-  optionOn: {borderColor: colors.primary},
-  radio: {width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.textMuted, alignItems: 'center', justifyContent: 'center'},
-  radioOn: {borderColor: colors.primary},
-  radioDot: {width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary},
-  text: {flex: 1, gap: 2},
-  note: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg, marginLeft: spacing.xs},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    section: {marginTop: spacing.lg, marginBottom: spacing.sm, marginLeft: spacing.xs},
+    options: {gap: spacing.sm},
+    option: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderWidth: 1.5, borderColor: colors.border},
+    optionOn: {borderColor: colors.primary},
+    radio: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 2,
+      borderColor: colors.textMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOn: {borderColor: colors.primary},
+    radioDot: {width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary},
+    text: {flex: 1, gap: 2},
+    note: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg, marginLeft: spacing.xs},
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
+  }),
+);

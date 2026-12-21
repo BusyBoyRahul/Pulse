@@ -83,19 +83,19 @@ export function PinFlow({visible, kind, mode, onClose, onDone}: Props) {
       ? mode === 'remove'
         ? `Enter your ${word} to turn the lock off`
         : mode === 'verify'
-        ? `Enter your ${word}`
-        : `Enter your current ${word}`
+          ? `Enter your ${word}`
+          : `Enter your current ${word}`
       : step === 'new'
-      ? `Choose a ${word}`
-      : 'Enter it once more';
+        ? `Choose a ${word}`
+        : 'Enter it once more';
   const subtitle =
     step === 'new'
       ? kind === 'chat'
         ? '4 to 8 digits. Opens all your locked chats.'
         : '4 to 8 digits. Opens Pulse.'
       : step === 'confirm'
-      ? 'To make sure you typed it right.'
-      : undefined;
+        ? 'To make sure you typed it right.'
+        : undefined;
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>

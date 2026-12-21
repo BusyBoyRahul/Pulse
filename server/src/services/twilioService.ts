@@ -26,18 +26,20 @@ class TwilioService {
       console.log(`[otp:dev] code for ${phone} is 000000`);
       return;
     }
-    await this.client!.verify.v2
-      .services(env.twilio.verifyServiceSid)
-      .verifications.create({to: phone, channel: 'sms'});
+    await this.client!.verify.v2.services(env.twilio.verifyServiceSid).verifications.create({
+      to: phone,
+      channel: 'sms',
+    });
   }
 
   async checkOtp(phone: string, code: string): Promise<boolean> {
     if (!this.live) {
       return code === '000000';
     }
-    const result = await this.client!.verify.v2
-      .services(env.twilio.verifyServiceSid)
-      .verificationChecks.create({to: phone, code});
+    const result = await this.client!.verify.v2.services(env.twilio.verifyServiceSid).verificationChecks.create({
+      to: phone,
+      code,
+    });
     return result.status === 'approved';
   }
 

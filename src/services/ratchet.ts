@@ -38,8 +38,6 @@ export type RatchetState = {
   skippedOrder: string[];
 };
 
-// ---- small crypto helpers ---------------------------------------------------
-
 function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -80,7 +78,7 @@ function kdfChain(ck: Uint8Array): {ck: Uint8Array; mk: Uint8Array} {
 
 const dh = (sec: string, pub: string) => scalarMult(decodeBase64(sec), decodeBase64(pub));
 
-// ---- session setup (triple Diffie-Hellman, authenticated by identity keys) ---
+// Session setup: triple Diffie-Hellman, authenticated by the identity keys.
 
 export type KeyPair = {pub: string; sec: string};
 
@@ -152,8 +150,6 @@ export function initResponder(sk: Uint8Array, ownRatchet: KeyPair): RatchetState
 
 export const canSend = (s: RatchetState) => s.cks !== null;
 
-// ---- encrypt ----------------------------------------------------------------
-
 /**
  * Seal one message. Returns the new state plus the wire text. The state passed
  * in is never modified.
@@ -166,7 +162,7 @@ export function ratchetEncrypt(
   if (!state.cks) {
     return null;
   }
-  const s: RatchetState = {...state, skipped: state.skipped, skippedOrder: state.skippedOrder};
+  const s: RatchetState = {...state};
   const step = kdfChain(decodeBase64(s.cks!));
   const n = s.ns;
   s.cks = encodeBase64(step.ck);
@@ -180,8 +176,6 @@ export function ratchetEncrypt(
   );
   return {state: s, wire, messageKey: step.mk};
 }
-
-// ---- decrypt ----------------------------------------------------------------
 
 export type Parsed = {tag: string; d: string; pn: number; n: number; nonce: string; ct: string};
 

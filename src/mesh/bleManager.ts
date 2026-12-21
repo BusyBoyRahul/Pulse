@@ -9,13 +9,8 @@ import type {MeshTransport} from './transport/types';
 import {getIdentity} from '@/services/identity';
 
 /**
- * Assembles the production mesh: an offline peer-to-peer transport + relay
- * engine, keyed to this device's identity. Kept as a lazily-created singleton so
- * the whole app shares one radio and one seen-cache.
- *
- * Android uses Nearby Connections (real Bluetooth + Wi-Fi peer discovery). The
- * legacy BLE transport is kept as a fallback for platforms without Nearby.
- *
+ * Assembles the production mesh: a transport + relay engine keyed to this device's identity, as a lazily-created singleton so
+ * the whole app shares one radio and one seen-cache. Android uses Nearby Connections; other platforms use the BLE transport.
  * Tests build their own MeshEngine with a LoopbackTransport instead.
  */
 let engine: MeshEngine | null = null;
@@ -32,8 +27,4 @@ export function getMeshEngine(transport?: MeshTransport): MeshEngine {
     engine = new MeshEngine(transport ?? defaultTransport(), selfKey);
   }
   return engine;
-}
-
-export function resetMeshEngine() {
-  engine = null;
 }

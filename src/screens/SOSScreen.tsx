@@ -35,8 +35,7 @@ export default function SOSScreen() {
 
   if (state === 'countdown') {
     return (
-      <Screen
-        footer={<Button label={`Cancel (${seconds}s)`} variant="secondary" onPress={cancel} />}>
+      <Screen footer={<Button label={`Cancel (${seconds}s)`} variant="secondary" onPress={cancel} />}>
         <View style={styles.center}>
           <Txt variant="label" tone="danger">
             SENDING SOS
@@ -45,13 +44,10 @@ export default function SOSScreen() {
             {seconds}
           </Txt>
           <Txt variant="body" tone="secondary" center style={styles.msg}>
-            Hold tight — your alert goes out in {seconds} second{seconds === 1 ? '' : 's'}.
-            Cancel now if this was an accident.
+            Hold tight — your alert goes out in {seconds} second{seconds === 1 ? '' : 's'}. Cancel now if this was an
+            accident.
           </Txt>
-          <StatusPill
-            label={fix ? 'Location locked' : 'Getting location…'}
-            tone={fix ? 'online' : 'idle'}
-          />
+          <StatusPill label={fix ? 'Location locked' : 'Getting location…'} tone={fix ? 'online' : 'idle'} />
         </View>
       </Screen>
     );
@@ -68,7 +64,8 @@ export default function SOSScreen() {
             <Button label="I'm safe — stand down" variant="secondary" onPress={cancel} />
             <Button label="Back to home" variant="ghost" onPress={() => nav.goBack()} />
           </View>
-        }>
+        }
+      >
         <View style={styles.center}>
           <View style={styles.sentBadge}>
             <Icon name="check" size={48} color={colors.success} strokeWidth={2.6} />
@@ -83,15 +80,14 @@ export default function SOSScreen() {
             {sentCount > 0
               ? ` and texted ${sentCount} contact${sentCount === 1 ? '' : 's'}${fix ? ' with your location' : ''}.`
               : openedCount > 0
-              ? '. Your messages app is open with the SOS text ready — tap Send.'
-              : '.'}
+                ? '. Your messages app is open with the SOS text ready — tap Send.'
+                : '.'}
             {failedCount > 0 ? ` ${failedCount} text${failedCount === 1 ? '' : 's'} couldn’t go through.` : ''}
           </Txt>
           <Card style={styles.honest} raised>
             <Txt variant="caption" tone="muted" center>
-              Nearby phones will see your alert and location. The text goes over
-              cell signal, no internet needed. If you can, call your local
-              emergency number too.
+              Nearby phones will see your alert and location. The text goes over cell signal, no internet needed. If you
+              can, call your local emergency number too.
             </Txt>
           </Card>
         </View>
@@ -111,7 +107,8 @@ export default function SOSScreen() {
             )}
             <Button label="Back to home" variant="ghost" onPress={() => reset()} />
           </View>
-        }>
+        }
+      >
         <View style={styles.center}>
           <View style={[styles.sentBadge, styles.failBadge]}>
             <Txt variant="display" tone="danger">
@@ -137,10 +134,7 @@ export default function SOSScreen() {
           <ProfileButton />
           <Txt variant="title">Emergency</Txt>
         </View>
-        <StatusPill
-          label={`${nearbyCount} nearby`}
-          tone={nearbyCount > 0 ? 'online' : 'idle'}
-        />
+        <StatusPill label={`${nearbyCount} nearby`} tone={nearbyCount > 0 ? 'online' : 'idle'} />
       </View>
       <Txt variant="body" tone="secondary" style={styles.intro}>
         Alerts nearby phones and your trusted contacts.
@@ -174,31 +168,33 @@ export default function SOSScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  top: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    minHeight: 64,
-  },
-  intro: {marginTop: spacing.md},
-  who: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  holdWrap: {alignItems: 'center', marginTop: spacing.xl},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  count: {fontSize: 96, fontWeight: '800', lineHeight: 104},
-  msg: {marginVertical: spacing.lg},
-  sentBadge: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.surfaceRaised,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  failBadge: {backgroundColor: colors.dangerDim},
-  addBtn: {marginTop: spacing.xl, alignSelf: 'stretch'},
-  honest: {marginTop: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    top: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
+      minHeight: 64,
+    },
+    intro: {marginTop: spacing.md},
+    who: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    holdWrap: {alignItems: 'center', marginTop: spacing.xl},
+    center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+    count: {fontSize: 96, fontWeight: '800', lineHeight: 104},
+    msg: {marginVertical: spacing.lg},
+    sentBadge: {
+      width: 96,
+      height: 96,
+      borderRadius: 48,
+      backgroundColor: colors.surfaceRaised,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.lg,
+    },
+    failBadge: {backgroundColor: colors.dangerDim},
+    addBtn: {marginTop: spacing.xl, alignSelf: 'stretch'},
+    honest: {marginTop: spacing.xl},
+  }),
+);

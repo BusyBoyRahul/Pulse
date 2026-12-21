@@ -33,11 +33,7 @@ function hash(s: string): number {
   return Math.abs(h);
 }
 
-/**
- * Animated sonar/radar. Concentric rings with a continuously sweeping beam;
- * each nearby peer shows as a labelled blip at a stable position. The visual
- * heartbeat of "scanning for people around you."
- */
+/** Animated radar: rings with a sweeping beam, and each nearby person as a labelled blip at a stable position. */
 export function Radar({size = 300, blips, active = true}: Props) {
   const spin = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
@@ -66,7 +62,6 @@ export function Radar({size = 300, blips, active = true}: Props) {
 
   return (
     <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}>
-      {/* Static rings */}
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         {rings.map((f, i) => (
           <Circle key={i} cx={r} cy={r} r={r * f} stroke={colors.border} strokeWidth={1} fill="none" />
@@ -75,7 +70,6 @@ export function Radar({size = 300, blips, active = true}: Props) {
         <Line x1={0} y1={r} x2={size} y2={r} stroke={colors.border} strokeWidth={0.5} opacity={0.5} />
       </Svg>
 
-      {/* Expanding pulse ring */}
       {active ? (
         <Animated.View
           style={[
@@ -91,7 +85,6 @@ export function Radar({size = 300, blips, active = true}: Props) {
         />
       ) : null}
 
-      {/* Sweeping beam */}
       {active ? (
         <Animated.View style={[StyleSheet.absoluteFill, {transform: [{rotate}]}]}>
           <Svg width={size} height={size}>
@@ -125,15 +118,25 @@ const BLIP_W = 76;
 
 function BlipView({blip, x, y}: {blip: RadarBlip; x: number; y: number}) {
   const pulse = useRef(new Animated.Value(0)).current;
-  const color = blip.pending ? colors.primary : blip.color ?? colors.meshOnline;
+  const color = blip.pending ? colors.primary : (blip.color ?? colors.meshOnline);
   useEffect(() => {
-    const loop = Animated.loop(Animated.timing(pulse, {toValue: 1, duration: blip.pending ? 1300 : 2400, easing: Easing.out(Easing.quad), useNativeDriver: true}));
+    const loop = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: blip.pending ? 1300 : 2400,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    );
     loop.start();
     return () => loop.stop();
   }, [pulse, blip.pending]);
   const ringSize = AV + 10;
   return (
-    <Reanimated.View entering={ZoomIn.springify().damping(13)} style={[styles.blip, {left: x - BLIP_W / 2, top: y - ringSize / 2}]}>
+    <Reanimated.View
+      entering={ZoomIn.springify().damping(13)}
+      style={[styles.blip, {left: x - BLIP_W / 2, top: y - ringSize / 2}]}
+    >
       <View style={{width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center'}}>
         <Animated.View
           style={{
@@ -147,7 +150,9 @@ function BlipView({blip, x, y}: {blip: RadarBlip; x: number; y: number}) {
             transform: [{scale: pulse.interpolate({inputRange: [0, 1], outputRange: [1, 1.8]})}],
           }}
         />
-        <View style={[styles.blipRing, {width: ringSize, height: ringSize, borderRadius: ringSize / 2, borderColor: color}]}>
+        <View
+          style={[styles.blipRing, {width: ringSize, height: ringSize, borderRadius: ringSize / 2, borderColor: color}]}
+        >
           <Avatar name={blip.label} seed={blip.key} uri={blip.uri} size={AV} />
         </View>
         {blip.pending ? (
@@ -163,13 +168,27 @@ function BlipView({blip, x, y}: {blip: RadarBlip; x: number; y: number}) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  center: {width: 14, height: 14, borderRadius: 7},
-  pulseRing: {position: 'absolute', borderWidth: 2, borderColor: colors.primaryBright},
-  blip: {position: 'absolute', alignItems: 'center', width: BLIP_W},
-  blipRing: {borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg},
-  badge: {position: 'absolute', right: -3, top: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center'},
-  blipLabel: {marginTop: 2, maxWidth: BLIP_W, textAlign: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    center: {width: 14, height: 14, borderRadius: 7},
+    pulseRing: {position: 'absolute', borderWidth: 2, borderColor: colors.primaryBright},
+    blip: {position: 'absolute', alignItems: 'center', width: BLIP_W},
+    blipRing: {borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg},
+    badge: {
+      position: 'absolute',
+      right: -3,
+      top: -3,
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+      borderWidth: 1.5,
+      borderColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    blipLabel: {marginTop: 2, maxWidth: BLIP_W, textAlign: 'center'},
+  }),
+);
 
 export default Radar;

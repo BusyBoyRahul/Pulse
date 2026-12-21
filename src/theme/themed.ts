@@ -3,11 +3,9 @@ import React, {useSyncExternalStore} from 'react';
 /**
  * Live theme switching.
  *
- * Every screen describes its look in a StyleSheet that reads the theme colours. Those used to be built once, when the
- * screen was first loaded, which is why changing the theme meant restarting the app. `themedStyles` builds the same
- * StyleSheet but remembers which theme it was made for: after the theme changes (`bumpTheme`) the next read rebuilds it
- * with the new colours. The app then re-renders itself in place (see Boot), so the new look appears at once, on the same
- * screen, with nothing reloaded.
+ * Every screen describes its look in a StyleSheet that reads the theme colours. `themedStyles` remembers which theme the
+ * StyleSheet was made for: after the theme changes (`bumpTheme`) the next read rebuilds it with the new colours. The app
+ * then re-renders itself in place (see Boot), so the new look appears at once with nothing reloaded.
  */
 let version = 0;
 const listeners = new Set<() => void>();

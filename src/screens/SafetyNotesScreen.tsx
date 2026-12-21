@@ -61,7 +61,8 @@ export default function SafetyNotesScreen() {
             onPress={() =>
               Linking.openURL(`https://maps.google.com/?q=${item.latitude},${item.longitude}`).catch(() => {})
             }
-            style={styles.locPill}>
+            style={styles.locPill}
+          >
             <Icon name="mapPin" size={12} color={colors.primaryBright} />
             <Txt variant="caption" tone="accent">
               View location
@@ -85,8 +86,8 @@ export default function SafetyNotesScreen() {
               Safety Notes
             </Txt>
             <Txt variant="body" tone="secondary" style={styles.intro}>
-              Warnings and tips left by people who passed through here. Notes travel
-              phone to phone and fade after 30 days.
+              Warnings and tips left by people who passed through here. Notes travel phone to phone and fade after 30
+              days.
             </Txt>
           </View>
         }
@@ -129,35 +130,27 @@ export default function SafetyNotesScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  list: {padding: spacing.xl, paddingBottom: spacing.xxxl},
-  screenTitle: {marginTop: spacing.sm, marginBottom: spacing.md},
-  intro: {marginBottom: spacing.lg},
-  note: {marginBottom: spacing.md},
-  noteMeta: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.md},
-  locPill: {flexDirection: 'row', alignItems: 'center', gap: 4},
-  empty: {alignItems: 'center', paddingVertical: spacing.xl},
-  emptySub: {marginTop: spacing.xs},
-  backdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end'},
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.xl,
-    paddingBottom: spacing.xxl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  sheetSub: {marginTop: spacing.xs, marginBottom: spacing.lg},
-  input: {
-    minHeight: 100,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    color: colors.text,
-    textAlignVertical: 'top',
-    ...typography.body,
-  },
-  counter: {textAlign: 'right', marginTop: spacing.xs, marginBottom: spacing.sm},
-  err: {marginBottom: spacing.sm},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    list: {padding: spacing.xl, paddingBottom: spacing.xxxl},
+    screenTitle: {marginTop: spacing.sm, marginBottom: spacing.md},
+    intro: {marginBottom: spacing.lg},
+    note: {marginBottom: spacing.md},
+    noteMeta: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.md},
+    locPill: {flexDirection: 'row', alignItems: 'center', gap: 4},
+    empty: {alignItems: 'center', paddingVertical: spacing.xl},
+    emptySub: {marginTop: spacing.xs},
+    sheetSub: {marginTop: spacing.xs, marginBottom: spacing.lg},
+    input: {
+      minHeight: 100,
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.md,
+      padding: spacing.lg,
+      color: colors.text,
+      textAlignVertical: 'top',
+      ...typography.body,
+    },
+    counter: {textAlign: 'right', marginTop: spacing.xs, marginBottom: spacing.sm},
+    err: {marginBottom: spacing.sm},
+  }),
+);

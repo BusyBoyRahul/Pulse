@@ -1,7 +1,18 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Animated as RNAnimated, FlatList, Image, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions} from 'react-native';
-import Animated, {FadeIn} from 'react-native-reanimated';
+import {
+  Animated as RNAnimated,
+  FlatList,
+  Image,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import Animated, {FadeIn, SlideInDown, SlideOutDown} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, elevation, radius, spacing} from '@/theme/theme';
 import {GalleryItem, StorageRoot, formatDuration, mediaFiles} from '@/services/mediaFiles';
@@ -48,14 +59,15 @@ const GAP = 2;
 const COLS = 3;
 const TABS_H = 72;
 
-/**
- * What you can add to a message, as part of the screen: it opens under the message box in place of the keyboard.
- * The top is a grid of your newest photos and videos (tap several, then Next), the camera is the first square, and
- * the row along the bottom switches between Gallery, Files and Poll. No pop-up, no dimming.
- */
+/** One tappable place in the Files tab: icon, name and a short note. */
 function PlaceRow({icon, label, note, onPress}: {icon: IconName; label: string; note: string; onPress: () => void}) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({pressed}) => [styles.fileRow, pressed && {backgroundColor: colors.surfaceHover}]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({pressed}) => [styles.fileRow, pressed && {backgroundColor: colors.surfaceHover}]}
+    >
       <IconTile icon={icon} size={44} color={colors.primary} />
       <View style={styles.fileText}>
         <Txt variant="bodyStrong">{label}</Txt>
@@ -68,7 +80,26 @@ function PlaceRow({icon, label, note, onPress}: {icon: IconName; label: string; 
   );
 }
 
-export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onClose, contacts, onContacts, room, onCamera, onGallery, onSystemPicker, onFiles, onPoll, onFull}: Props) {
+/**
+ * What you can add to a message: opens under the message box in place of the keyboard, no pop-up. A grid of your newest
+ * photos and videos (camera first; tap several, then Next), and a row along the bottom for Gallery, Files, Contact and Poll.
+ */
+export function AttachPanel({
+  height,
+  maxHeight,
+  expanded,
+  onExpandedChange,
+  onClose,
+  contacts,
+  onContacts,
+  room,
+  onCamera,
+  onGallery,
+  onSystemPicker,
+  onFiles,
+  onPoll,
+  onFull,
+}: Props) {
   const insets = useSafeAreaInsets();
   const {width} = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('gallery');
@@ -79,7 +110,6 @@ export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onCl
   const [who, setWho] = useState<string[]>([]);
   const [q, setQ] = useState('');
 
-  // ---- the puller ----
   const hAnim = useRef(new RNAnimated.Value(expanded ? maxHeight : height)).current;
   const cur = useRef(expanded ? maxHeight : height);
   const start = useRef(0);
@@ -108,7 +138,11 @@ export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onCl
       return L.onExpandedChange(false);
     }
     // not far enough: spring back to where it was
-    RNAnimated.timing(hAnim, {toValue: L.expanded ? L.maxHeight : L.height, duration: 160, useNativeDriver: false}).start();
+    RNAnimated.timing(hAnim, {
+      toValue: L.expanded ? L.maxHeight : L.height,
+      duration: 160,
+      useNativeDriver: false,
+    }).start();
   };
   const drag = (dy: number) => {
     const L = live.current;
@@ -138,7 +172,8 @@ export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onCl
   const bodyPan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_e, g) => !live.current.expanded && g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+        onMoveShouldSetPanResponderCapture: (_e, g) =>
+          !live.current.expanded && g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
         onPanResponderGrant: () => {
           start.current = cur.current;
         },
@@ -188,7 +223,12 @@ export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onCl
   const renderCell = ({item: cell}: {item: Cell}) => {
     if (cell.kind === 'camera') {
       return (
-        <Pressable onPress={onCamera} accessibilityRole="button" accessibilityLabel="Take a photo" style={({pressed}) => [styles.cell, styles.camera, {width: size, height: size}, pressed && {opacity: 0.8}]}>
+        <Pressable
+          onPress={onCamera}
+          accessibilityRole="button"
+          accessibilityLabel="Take a photo"
+          style={({pressed}) => [styles.cell, styles.camera, {width: size, height: size}, pressed && {opacity: 0.8}]}
+        >
           <Icon name="camera" size={30} color={colors.textSecondary} />
           <Txt variant="caption" tone="secondary">
             Camera
@@ -200,8 +240,19 @@ export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onCl
     const n = chosen.indexOf(g.id);
     const on = n >= 0;
     return (
-      <Pressable onPress={() => toggle(g.id)} accessibilityRole="button" accessibilityLabel={(g.kind === 'video' ? 'Video' : 'Photo') + (on ? ', selected' : '')} accessibilityState={{selected: on}} style={[styles.cell, {width: size, height: size}]}>
-        <Image source={{uri: g.uri}} style={[StyleSheet.absoluteFill, on && {opacity: 0.7}]} resizeMode="cover" resizeMethod="resize" />
+      <Pressable
+        onPress={() => toggle(g.id)}
+        accessibilityRole="button"
+        accessibilityLabel={(g.kind === 'video' ? 'Video' : 'Photo') + (on ? ', selected' : '')}
+        accessibilityState={{selected: on}}
+        style={[styles.cell, {width: size, height: size}]}
+      >
+        <Image
+          source={{uri: g.uri}}
+          style={[StyleSheet.absoluteFill, on && {opacity: 0.7}]}
+          resizeMode="cover"
+          resizeMethod="resize"
+        />
         {g.kind === 'video' ? (
           <View style={styles.dur}>
             <Icon name="video" size={12} color="#FFFFFF" />
@@ -232,190 +283,317 @@ export function AttachPanel({height, maxHeight, expanded, onExpandedChange, onCl
   ];
 
   return (
-    <Animated.View entering={FadeIn.duration(160)}>
-    <RNAnimated.View style={[styles.panel, {height: hAnim, paddingBottom: insets.bottom}]}>
-      <View style={styles.handleZone} {...handlePan.panHandlers} accessibilityRole="button" accessibilityLabel={expanded ? 'Collapse' : 'Pull up for more'}>
-        <View style={styles.grabber} />
-      </View>
-      <View style={styles.body} {...(expanded ? {} : bodyPan.panHandlers)}>
-        {tab === 'gallery' ? (
-          access === 'ok' ? (
+    <Animated.View entering={SlideInDown.springify().damping(20).stiffness(220)} exiting={SlideOutDown.duration(170)}>
+      <RNAnimated.View style={[styles.panel, {height: hAnim, paddingBottom: insets.bottom}]}>
+        <View
+          style={styles.handleZone}
+          {...handlePan.panHandlers}
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? 'Collapse' : 'Pull up for more'}
+        >
+          <View style={styles.grabber} />
+        </View>
+        <View style={styles.body} {...(expanded ? {} : bodyPan.panHandlers)}>
+          {tab === 'gallery' ? (
+            access === 'ok' ? (
+              <>
+                <FlatList
+                  data={cells}
+                  renderItem={renderCell}
+                  keyExtractor={c => (c.kind === 'camera' ? 'camera' : c.item.id)}
+                  numColumns={COLS}
+                  columnWrapperStyle={{gap: GAP}}
+                  ItemSeparatorComponent={() => <View style={{height: GAP}} />}
+                  showsVerticalScrollIndicator={false}
+                  scrollEnabled={expanded}
+                  initialNumToRender={15}
+                  windowSize={5}
+                />
+                {chosen.length > 0 ? (
+                  <Animated.View entering={FadeIn.duration(120)} style={styles.next} pointerEvents="box-none">
+                    <Pressable
+                      onPress={() =>
+                        onGallery(chosen.map(id => items.find(i => i.id === id)).filter((i): i is GalleryItem => !!i))
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`Next with ${chosen.length} selected`}
+                      style={({pressed}) => [styles.nextBtn, pressed && {opacity: 0.85}]}
+                    >
+                      <Txt variant="bodyStrong" style={styles.nextTxt}>
+                        Next · {chosen.length}
+                      </Txt>
+                    </Pressable>
+                  </Animated.View>
+                ) : null}
+              </>
+            ) : access === 'checking' ? null : (
+              <View style={styles.center}>
+                <IconTile icon="image" size={48} color={colors.primary} />
+                <Txt variant="subtitle" center>
+                  Photo access is off
+                </Txt>
+                <Txt variant="caption" tone="secondary" center style={styles.centerNote}>
+                  Use Android’s own picker to add photos.
+                </Txt>
+                <View style={styles.centerRow}>
+                  <Pressable
+                    onPress={onSystemPicker}
+                    accessibilityRole="button"
+                    style={({pressed}) => [styles.pill, styles.pillOn, pressed && {opacity: 0.85}]}
+                  >
+                    <Txt variant="bodyStrong" style={styles.nextTxt}>
+                      Photo picker
+                    </Txt>
+                  </Pressable>
+                </View>
+              </View>
+            )
+          ) : tab === 'contact' ? (
             <>
-              <FlatList
-                data={cells}
-                renderItem={renderCell}
-                keyExtractor={c => (c.kind === 'camera' ? 'camera' : c.item.id)}
-                numColumns={COLS}
-                columnWrapperStyle={{gap: GAP}}
-                ItemSeparatorComponent={() => <View style={{height: GAP}} />}
-                showsVerticalScrollIndicator={false}
-                scrollEnabled={expanded}
-                initialNumToRender={15}
-                windowSize={5}
-              />
-              {chosen.length > 0 ? (
+              <View style={styles.search}>
+                <Icon name="search" size={16} color={colors.textMuted} />
+                <TextInput
+                  value={q}
+                  onChangeText={setQ}
+                  placeholder="Search your contacts"
+                  placeholderTextColor={colors.textMuted}
+                  selectionColor={colors.primary}
+                  style={styles.searchInput}
+                />
+              </View>
+              {contacts.length === 0 ? (
+                <View style={styles.center}>
+                  <IconTile icon="users" size={48} color={colors.primary} />
+                  <Txt variant="subtitle" center>
+                    No contacts to share yet
+                  </Txt>
+                  <Txt variant="caption" tone="secondary" center style={styles.centerNote}>
+                    People you connect with in Pulse show up here.
+                  </Txt>
+                </View>
+              ) : (
+                <FlatList
+                  data={shown}
+                  keyExtractor={p => p.key}
+                  keyboardShouldPersistTaps="handled"
+                  scrollEnabled={expanded}
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{paddingBottom: who.length ? 72 : 8}}
+                  renderItem={({item: p}) => {
+                    const on = who.includes(p.key);
+                    return (
+                      <Pressable
+                        onPress={() => toggleWho(p.key)}
+                        accessibilityRole="button"
+                        accessibilityLabel={p.name}
+                        accessibilityState={{selected: on}}
+                        style={({pressed}) => [styles.fileRow, pressed && {backgroundColor: colors.surfaceHover}]}
+                      >
+                        <Avatar name={p.name} seed={p.key} size={44} />
+                        <View style={styles.fileText}>
+                          <Txt variant="bodyStrong" numberOfLines={1}>
+                            {p.name}
+                          </Txt>
+                        </View>
+                        <View style={[styles.check, on && styles.checkOn]}>
+                          {on ? <Icon name="check" size={14} color="#FFFFFF" strokeWidth={3} /> : null}
+                        </View>
+                      </Pressable>
+                    );
+                  }}
+                />
+              )}
+              {who.length > 0 ? (
                 <Animated.View entering={FadeIn.duration(120)} style={styles.next} pointerEvents="box-none">
                   <Pressable
-                    onPress={() => onGallery(chosen.map(id => items.find(i => i.id === id)).filter((i): i is GalleryItem => !!i))}
+                    onPress={() => {
+                      onContacts(contacts.filter(p => who.includes(p.key)));
+                      setWho([]);
+                    }}
                     accessibilityRole="button"
-                    accessibilityLabel={`Next with ${chosen.length} selected`}
-                    style={({pressed}) => [styles.nextBtn, pressed && {opacity: 0.85}]}>
+                    accessibilityLabel={`Send ${who.length} contact${who.length === 1 ? '' : 's'}`}
+                    style={({pressed}) => [styles.nextBtn, pressed && {opacity: 0.85}]}
+                  >
                     <Txt variant="bodyStrong" style={styles.nextTxt}>
-                      Next · {chosen.length}
+                      Send · {who.length}
                     </Txt>
                   </Pressable>
                 </Animated.View>
               ) : null}
             </>
-          ) : access === 'checking' ? null : (
-            <View style={styles.center}>
-              <IconTile icon="image" size={48} color={colors.primary} />
-              <Txt variant="subtitle" center>
-                Photo access is off
+          ) : (
+            <ScrollView style={styles.files} scrollEnabled={expanded} showsVerticalScrollIndicator={false}>
+              <Txt variant="label" tone="secondary" style={styles.groupLabel}>
+                STORAGE
               </Txt>
-              <Txt variant="caption" tone="secondary" center style={styles.centerNote}>
-                Use Android’s own picker to add photos.
+              {roots
+                .filter(r => r.kind === 'volume')
+                .map(r => (
+                  <PlaceRow
+                    key={r.key}
+                    icon="storage"
+                    label={r.label}
+                    note="Browse everything on it"
+                    onPress={() => onFiles(r.key)}
+                  />
+                ))}
+              <Txt variant="label" tone="secondary" style={styles.groupLabel}>
+                FOLDERS
               </Txt>
-              <View style={styles.centerRow}>
-                <Pressable onPress={onSystemPicker} accessibilityRole="button" style={({pressed}) => [styles.pill, styles.pillOn, pressed && {opacity: 0.85}]}>
-                  <Txt variant="bodyStrong" style={styles.nextTxt}>
-                    Photo picker
-                  </Txt>
-                </Pressable>
-              </View>
-            </View>
-          )
-        ) : tab === 'contact' ? (
-          <>
-            <View style={styles.search}>
-              <Icon name="search" size={16} color={colors.textMuted} />
-              <TextInput value={q} onChangeText={setQ} placeholder="Search your contacts" placeholderTextColor={colors.textMuted} selectionColor={colors.primary} style={styles.searchInput} />
-            </View>
-            {contacts.length === 0 ? (
-              <View style={styles.center}>
-                <IconTile icon="users" size={48} color={colors.primary} />
-                <Txt variant="subtitle" center>
-                  No contacts to share yet
-                </Txt>
-                <Txt variant="caption" tone="secondary" center style={styles.centerNote}>
-                  People you connect with in Pulse show up here.
-                </Txt>
-              </View>
-            ) : (
-              <FlatList
-                data={shown}
-                keyExtractor={p => p.key}
-                keyboardShouldPersistTaps="handled"
-                scrollEnabled={expanded}
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{paddingBottom: who.length ? 72 : 8}}
-                renderItem={({item: p}) => {
-                  const on = who.includes(p.key);
-                  return (
-                    <Pressable onPress={() => toggleWho(p.key)} accessibilityRole="button" accessibilityLabel={p.name} accessibilityState={{selected: on}} style={({pressed}) => [styles.fileRow, pressed && {backgroundColor: colors.surfaceHover}]}>
-                      <Avatar name={p.name} seed={p.key} size={44} />
-                      <View style={styles.fileText}>
-                        <Txt variant="bodyStrong" numberOfLines={1}>
-                          {p.name}
-                        </Txt>
-                      </View>
-                      <View style={[styles.check, on && styles.checkOn]}>{on ? <Icon name="check" size={14} color="#FFFFFF" strokeWidth={3} /> : null}</View>
-                    </Pressable>
-                  );
-                }}
+              {roots
+                .filter(r => r.kind === 'folder')
+                .map(r => (
+                  <PlaceRow
+                    key={r.key}
+                    icon="folder"
+                    label={r.label}
+                    note="Open this folder"
+                    onPress={() => onFiles(r.key)}
+                  />
+                ))}
+              <PlaceRow
+                icon="folder"
+                label="Other places"
+                note="Google Drive and other apps"
+                onPress={() => onFiles(undefined)}
               />
-            )}
-            {who.length > 0 ? (
-              <Animated.View entering={FadeIn.duration(120)} style={styles.next} pointerEvents="box-none">
-                <Pressable
-                  onPress={() => {
-                    onContacts(contacts.filter(p => who.includes(p.key)));
-                    setWho([]);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Send ${who.length} contact${who.length === 1 ? '' : 's'}`}
-                  style={({pressed}) => [styles.nextBtn, pressed && {opacity: 0.85}]}>
-                  <Txt variant="bodyStrong" style={styles.nextTxt}>
-                    Send · {who.length}
-                  </Txt>
-                </Pressable>
-              </Animated.View>
-            ) : null}
-          </>
-        ) : (
-          <ScrollView style={styles.files} scrollEnabled={expanded} showsVerticalScrollIndicator={false}>
-            <Txt variant="label" tone="secondary" style={styles.groupLabel}>
-              STORAGE
-            </Txt>
-            {roots.filter(r => r.kind === 'volume').map(r => (
-              <PlaceRow key={r.key} icon="storage" label={r.label} note="Browse everything on it" onPress={() => onFiles(r.key)} />
-            ))}
-            <Txt variant="label" tone="secondary" style={styles.groupLabel}>
-              FOLDERS
-            </Txt>
-            {roots.filter(r => r.kind === 'folder').map(r => (
-              <PlaceRow key={r.key} icon="folder" label={r.label} note="Open this folder" onPress={() => onFiles(r.key)} />
-            ))}
-            <PlaceRow icon="folder" label="Other places" note="Google Drive and other apps" onPress={() => onFiles(undefined)} />
-          </ScrollView>
-        )}
-      </View>
+            </ScrollView>
+          )}
+        </View>
 
-      <View style={styles.tabs}>
-        {tabs.map(t => {
-          const active = t.id === tab;
-          return (
-            <Pressable
-              key={t.id}
-              onPress={() => (t.id === 'poll' ? onPoll() : setTab(t.id))}
-              accessibilityRole="button"
-              accessibilityLabel={t.label}
-              accessibilityState={{selected: active}}
-              style={({pressed}) => [styles.tab, active && styles.tabOn, pressed && {opacity: 0.8}]}>
-              <Icon name={t.icon} size={22} color={active ? colors.primary : colors.textSecondary} />
-              <Txt variant="caption" style={{color: active ? colors.primary : colors.textSecondary}}>
-                {t.label}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </View>
-    </RNAnimated.View>
+        <View style={styles.tabs}>
+          {tabs.map(t => {
+            const active = t.id === tab;
+            return (
+              <Pressable
+                key={t.id}
+                onPress={() => (t.id === 'poll' ? onPoll() : setTab(t.id))}
+                accessibilityRole="button"
+                accessibilityLabel={t.label}
+                accessibilityState={{selected: active}}
+                style={({pressed}) => [styles.tab, active && styles.tabOn, pressed && {opacity: 0.8}]}
+              >
+                <Icon name={t.icon} size={22} color={active ? colors.primary : colors.textSecondary} />
+                <Txt variant="caption" style={{color: active ? colors.primary : colors.textSecondary}}>
+                  {t.label}
+                </Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+      </RNAnimated.View>
     </Animated.View>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  panel: {backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border},
-  handleZone: {height: 24, alignItems: 'center', justifyContent: 'center'},
-  grabber: {width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border},
-  body: {flex: 1},
-  search: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginVertical: spacing.sm, height: 42, paddingHorizontal: spacing.md, borderRadius: 21, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  searchInput: {flex: 1, color: colors.text, fontSize: 15, padding: 0},
-  check: {width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.border},
-  checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  cell: {overflow: 'hidden', backgroundColor: colors.surfaceRaised},
-  camera: {alignItems: 'center', justifyContent: 'center', gap: 6},
-  dur: {position: 'absolute', left: 6, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.5)'},
-  durTxt: {color: '#FFFFFF', fontSize: 11, lineHeight: 14},
-  tick: {position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.18)'},
-  tickOn: {backgroundColor: colors.primary, borderColor: '#FFFFFF'},
-  tickTxt: {color: '#FFFFFF', fontSize: 12, lineHeight: 15},
-  next: {position: 'absolute', left: 0, right: 0, bottom: spacing.md, alignItems: 'center'},
-  nextBtn: {height: 44, paddingHorizontal: spacing.xl, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, ...elevation.floating},
-  nextTxt: {color: colors.onPrimary},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl},
-  centerNote: {maxWidth: 300},
-  centerRow: {flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm},
-  pill: {height: 42, paddingHorizontal: spacing.xl, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  pillOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  files: {flex: 1},
-  groupLabel: {paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs},
-  fileRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, height: 64},
-  fileText: {flex: 1},
-  tabs: {flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', height: TABS_H, paddingHorizontal: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border},
-  tab: {minWidth: 70, alignItems: 'center', gap: 2, paddingVertical: 6, paddingHorizontal: spacing.md, borderRadius: radius.lg},
-  tabOn: {backgroundColor: colors.primaryDim},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    panel: {backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border},
+    handleZone: {height: 24, alignItems: 'center', justifyContent: 'center'},
+    grabber: {width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border},
+    body: {flex: 1},
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginHorizontal: spacing.lg,
+      marginVertical: spacing.sm,
+      height: 42,
+      paddingHorizontal: spacing.md,
+      borderRadius: 21,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchInput: {flex: 1, color: colors.text, fontSize: 15, padding: 0},
+    check: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    cell: {overflow: 'hidden', backgroundColor: colors.surfaceRaised},
+    camera: {alignItems: 'center', justifyContent: 'center', gap: 6},
+    dur: {
+      position: 'absolute',
+      left: 6,
+      bottom: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 7,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    durTxt: {color: '#FFFFFF', fontSize: 11, lineHeight: 14},
+    tick: {
+      position: 'absolute',
+      top: 6,
+      right: 6,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: '#FFFFFF',
+      backgroundColor: 'rgba(0,0,0,0.18)',
+    },
+    tickOn: {backgroundColor: colors.primary, borderColor: '#FFFFFF'},
+    tickTxt: {color: '#FFFFFF', fontSize: 12, lineHeight: 15},
+    next: {position: 'absolute', left: 0, right: 0, bottom: spacing.md, alignItems: 'center'},
+    nextBtn: {
+      height: 44,
+      paddingHorizontal: spacing.xl,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+      ...elevation.floating,
+    },
+    nextTxt: {color: colors.onPrimary},
+    center: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl},
+    centerNote: {maxWidth: 300},
+    centerRow: {flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm},
+    pill: {
+      height: 42,
+      paddingHorizontal: spacing.xl,
+      borderRadius: 21,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    pillOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    files: {flex: 1},
+    groupLabel: {paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs},
+    fileRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, height: 64},
+    fileText: {flex: 1},
+    tabs: {
+      flexDirection: 'row',
+      justifyContent: 'space-around',
+      alignItems: 'center',
+      height: TABS_H,
+      paddingHorizontal: spacing.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    tab: {
+      minWidth: 70,
+      alignItems: 'center',
+      gap: 2,
+      paddingVertical: 6,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.lg,
+    },
+    tabOn: {backgroundColor: colors.primaryDim},
+  }),
+);
 
 export default AttachPanel;

@@ -13,7 +13,6 @@ import {
 import type {MeshTransport, TransportState} from './transport/types';
 
 type PacketHandler = (packet: MeshPacket, from: string) => void;
-export type RelayEvent = {type: MeshPacketType; hops: number; at: number};
 
 /** Packet types worth holding on to for someone who isn't in range yet.
  *  PRESENCE (stale in seconds) and CALL (real-time audio) are never carried. */
@@ -35,7 +34,6 @@ type Carried = {id: string; packet: MeshPacket; wireLen: number; storedAt: numbe
 export class MeshEngine {
   private seen = new SeenCache();
   private handlers = new Map<MeshPacketType, Set<PacketHandler>>();
-  private relayHandlers = new Set<(e: RelayEvent) => void>();
   private unsubs: Array<() => void> = [];
 
   private carry = new Map<string, Carried>();
@@ -44,7 +42,10 @@ export class MeshEngine {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lastFlushAt = 0;
 
-  constructor(private transport: MeshTransport, private selfKey: string) {}
+  constructor(
+    private transport: MeshTransport,
+    private selfKey: string,
+  ) {}
 
   async start(): Promise<void> {
     this.unsubs.push(this.transport.onWire((wire, from) => this.ingest(wire, from)));
@@ -75,13 +76,6 @@ export class MeshEngine {
     return this.transport.onDevices(handler);
   }
 
-  /** Called whenever THIS phone forwards someone else's packet (UI flair only —
-   *  the engine reports just the packet type and hop count, never content). */
-  onRelay(handler: (e: RelayEvent) => void): () => void {
-    this.relayHandlers.add(handler);
-    return () => this.relayHandlers.delete(handler);
-  }
-
   /** Subscribe to inbound packets of a given type addressed to this node. */
   subscribe(type: MeshPacketType, handler: PacketHandler): () => void {
     let set = this.handlers.get(type);
@@ -100,17 +94,6 @@ export class MeshEngine {
     this.carryPacket(packet); // our own messages are carried too, for when we move
     await this.transport.broadcast(encodePacket(packet));
     return packet;
-  }
-
-  /** Re-inject a packet we're carrying (e.g. queued SOS) without changing id. */
-  async rebroadcast(packet: MeshPacket): Promise<void> {
-    await this.transport.broadcast(encodePacket(packet));
-  }
-
-  /** Mark an id as already-seen (used when we sent a packet over the LAN
-   *  instead of the mesh, so its BLE echo won't be double-processed). */
-  markSeen(id: string): void {
-    this.seen.markIfNew(id);
   }
 
   /** Ingest a packet that arrived over an ALTERNATE transport (LAN / Wi-Fi
@@ -134,8 +117,6 @@ export class MeshEngine {
     return this.carry.size;
   }
 
-  // -------------------------------------------------------------------------
-
   private ingest(wire: string, from: string): void {
     const packet = decodePacket(wire);
     if (!packet) {
@@ -156,15 +137,12 @@ export class MeshEngine {
       const out = prepareRelay(packet);
       void this.transport.broadcast(encodePacket(out), from);
       this.carryPacket(packet); // keep the as-received copy for later hand-over
-      this.relayHandlers.forEach(h => h({type: packet.type, hops: out.hops ?? 1, at: Date.now()}));
     }
   }
 
   private dispatch(packet: MeshPacket, from: string): void {
     this.handlers.get(packet.type)?.forEach(h => h(packet, from));
   }
-
-  // ---- store-and-forward --------------------------------------------------
 
   private carryPacket(packet: MeshPacket): void {
     if (!CARRY_TYPES.has(packet.type) || packet.ttl <= 0 || this.carry.has(packet.id)) {

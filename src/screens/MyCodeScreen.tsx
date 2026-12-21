@@ -3,7 +3,18 @@ import React, {useEffect, useState} from 'react';
 import {Share, StyleSheet, ToastAndroid, View} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 
-import {Screen, Txt, Card, Button, QrCode, Reveal, SettingGroup, SettingLabel, SettingRow, TextField} from '@/components';
+import {
+  Screen,
+  Txt,
+  Card,
+  Button,
+  QrCode,
+  Reveal,
+  SettingGroup,
+  SettingLabel,
+  SettingRow,
+  TextField,
+} from '@/components';
 import {spacing} from '@/theme/theme';
 import {getIdentity} from '@/services/identity';
 import {makeLink} from '@/services/inviteLink';
@@ -71,18 +82,18 @@ export default function MyCodeScreen() {
     !empty && !valid
       ? 'Use 3–20 letters, numbers or _ (no spaces).'
       : check === 'taken'
-      ? `@${clean} is taken. Choose another.`
-      : empty && lost
-      ? `@${lost} was taken by someone who claimed it first. Choose another.`
-      : null;
+        ? `@${clean} is taken. Choose another.`
+        : empty && lost
+          ? `@${lost} was taken by someone who claimed it first. Choose another.`
+          : null;
   const handleHint =
     check === 'checking'
       ? 'Checking…'
       : check === 'free'
-      ? '✓ Available'
-      : check === 'unknown'
-      ? 'Can’t check offline. If someone older has it, you’ll be told.'
-      : 'Letters, numbers and _ only.';
+        ? '✓ Available'
+        : check === 'unknown'
+          ? 'Can’t check offline. If someone older has it, you’ll be told.'
+          : 'Letters, numbers and _ only.';
 
   return (
     <Screen scroll edges={['left', 'right']} bottomClear={false}>
@@ -102,7 +113,10 @@ export default function MyCodeScreen() {
       </Txt>
 
       <View style={styles.buttons}>
-        <Button label="Share my link" onPress={() => void Share.share({message: `Connect with me on Pulse: ${link}`})} />
+        <Button
+          label="Share my link"
+          onPress={() => void Share.share({message: `Connect with me on Pulse: ${link}`})}
+        />
         <Button
           label="Copy link"
           variant="secondary"
@@ -115,11 +129,18 @@ export default function MyCodeScreen() {
 
       <SettingLabel>WHO CAN FIND ME</SettingLabel>
       <SettingGroup>
-        <SettingRow icon="at" title="By @username" subtitle="Anyone who types your username can find you" toggle={{value: app.findByUsername, onChange: v => setApp({findByUsername: v})}} />
+        <SettingRow
+          icon="at"
+          title="By @username"
+          subtitle="Anyone who types your username can find you"
+          toggle={{value: app.findByUsername, onChange: v => setApp({findByUsername: v})}}
+        />
         <SettingRow
           icon="phone"
           title="By phone number"
-          subtitle={phoneVerified ? 'Friends who have your number can find you' : 'Confirm your phone number first (You tab)'}
+          subtitle={
+            phoneVerified ? 'Friends who have your number can find you' : 'Confirm your phone number first (You tab)'
+          }
           disabled={!phoneVerified}
           toggle={{value: app.findByNumber && phoneVerified, onChange: v => setApp({findByNumber: v})}}
         />
@@ -128,9 +149,24 @@ export default function MyCodeScreen() {
       {app.findByUsername ? (
         <Reveal kind="fade">
           <Card style={styles.handleCard}>
-            <TextField label="Your username" placeholder="maya_q" value={handle} onChangeText={setHandle} autoCapitalize="none" autoCorrect={false} error={handleErr ?? undefined} hint={handleHint} />
+            <TextField
+              label="Your username"
+              placeholder="maya_q"
+              value={handle}
+              onChangeText={setHandle}
+              autoCapitalize="none"
+              autoCorrect={false}
+              error={handleErr ?? undefined}
+              hint={handleHint}
+            />
             {canSave || canRemove ? (
-              <Button label={canRemove ? 'Remove username' : `Save @${clean}`} variant={canRemove ? 'secondary' : 'primary'} size="sm" fullWidth={false} onPress={save} />
+              <Button
+                label={canRemove ? 'Remove username' : `Save @${clean}`}
+                variant={canRemove ? 'secondary' : 'primary'}
+                size="sm"
+                fullWidth={false}
+                onPress={save}
+              />
             ) : null}
           </Card>
         </Reveal>
@@ -143,10 +179,12 @@ export default function MyCodeScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  qrWrap: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.lg},
-  hint: {marginTop: spacing.sm, paddingHorizontal: spacing.lg},
-  buttons: {gap: spacing.sm, marginTop: spacing.xl},
-  handleCard: {marginTop: spacing.md},
-  note: {marginTop: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    qrWrap: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.lg},
+    hint: {marginTop: spacing.sm, paddingHorizontal: spacing.lg},
+    buttons: {gap: spacing.sm, marginTop: spacing.xl},
+    handleCard: {marginTop: spacing.md},
+    note: {marginTop: spacing.lg},
+  }),
+);

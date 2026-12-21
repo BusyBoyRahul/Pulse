@@ -20,7 +20,12 @@ export function CodeInput({value, onChange, length = 6, shake = 0, autoFocus = t
   const x = useSharedValue(0);
   useEffect(() => {
     if (shake > 0) {
-      x.value = withSequence(withTiming(-10, {duration: 50}), withTiming(10, {duration: 80}), withTiming(-8, {duration: 70}), withTiming(0, {duration: 60}));
+      x.value = withSequence(
+        withTiming(-10, {duration: 50}),
+        withTiming(10, {duration: 80}),
+        withTiming(-8, {duration: 70}),
+        withTiming(0, {duration: 60}),
+      );
     }
   }, [shake, x]);
   const anim = useAnimatedStyle(() => ({transform: [{translateX: x.value}]}));
@@ -56,13 +61,24 @@ export function CodeInput({value, onChange, length = 6, shake = 0, autoFocus = t
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  row: {flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm},
-  box: {flex: 1, height: 62, borderRadius: radius.md, backgroundColor: colors.glass, borderWidth: 1.5, borderColor: colors.glassBorder, alignItems: 'center', justifyContent: 'center'},
-  boxActive: {borderColor: colors.primary},
-  boxFilled: {backgroundColor: colors.primaryDim},
-  digit: {textAlign: 'center'},
-  hidden: {position: 'absolute', opacity: 0, width: 1, height: 1},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    row: {flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm},
+    box: {
+      flex: 1,
+      height: 62,
+      borderRadius: radius.md,
+      backgroundColor: colors.glass,
+      borderWidth: 1.5,
+      borderColor: colors.glassBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boxActive: {borderColor: colors.primary},
+    boxFilled: {backgroundColor: colors.primaryDim},
+    digit: {textAlign: 'center'},
+    hidden: {position: 'absolute', opacity: 0, width: 1, height: 1},
+  }),
+);
 
 export default CodeInput;

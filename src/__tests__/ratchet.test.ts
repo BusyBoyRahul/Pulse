@@ -13,7 +13,10 @@ import {
   MAX_SKIP,
 } from '@/services/ratchet';
 
-const hex = (u: Uint8Array) => Array.from(u).map(b => b.toString(16).padStart(2, '0')).join('');
+const hex = (u: Uint8Array) =>
+  Array.from(u)
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
 const same = (x: Uint8Array, y: Uint8Array) => hex(x) === hex(y);
 
 const id = () => {
@@ -27,8 +30,20 @@ function pair() {
   const bob = id();
   const ekA = newEphemeral();
   const ekB = newEphemeral();
-  const skA = handshakeSecret({role: 'init', myIdentitySecret: alice.sec, theirIdentityPublic: bob.pub, myEphemeral: ekA, theirEphemeralPublic: ekB.pub});
-  const skB = handshakeSecret({role: 'resp', myIdentitySecret: bob.sec, theirIdentityPublic: alice.pub, myEphemeral: ekB, theirEphemeralPublic: ekA.pub});
+  const skA = handshakeSecret({
+    role: 'init',
+    myIdentitySecret: alice.sec,
+    theirIdentityPublic: bob.pub,
+    myEphemeral: ekA,
+    theirEphemeralPublic: ekB.pub,
+  });
+  const skB = handshakeSecret({
+    role: 'resp',
+    myIdentitySecret: bob.sec,
+    theirIdentityPublic: alice.pub,
+    myEphemeral: ekB,
+    theirEphemeralPublic: ekA.pub,
+  });
   return {alice, bob, skA, skB, a: initInitiator(skA, ekB.pub), b: initResponder(skB, ekB)};
 }
 
@@ -67,8 +82,20 @@ describe('handshake', () => {
     const mallory = id();
     const ekA = newEphemeral();
     const ekB = newEphemeral();
-    const real = handshakeSecret({role: 'init', myIdentitySecret: alice.sec, theirIdentityPublic: bob.pub, myEphemeral: ekA, theirEphemeralPublic: ekB.pub});
-    const fake = handshakeSecret({role: 'resp', myIdentitySecret: mallory.sec, theirIdentityPublic: alice.pub, myEphemeral: ekB, theirEphemeralPublic: ekA.pub});
+    const real = handshakeSecret({
+      role: 'init',
+      myIdentitySecret: alice.sec,
+      theirIdentityPublic: bob.pub,
+      myEphemeral: ekA,
+      theirEphemeralPublic: ekB.pub,
+    });
+    const fake = handshakeSecret({
+      role: 'resp',
+      myIdentitySecret: mallory.sec,
+      theirIdentityPublic: alice.pub,
+      myEphemeral: ekB,
+      theirEphemeralPublic: ekA.pub,
+    });
     expect(same(real, fake)).toBe(false);
   });
 });

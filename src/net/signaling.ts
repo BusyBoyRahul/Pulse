@@ -18,7 +18,11 @@ export type Identity = {publicKey: string; secretKey: string};
 const MAX_AGE_S = 120;
 
 export const mailboxTag = (pulseKey: string): string =>
-  naclUtil.encodeBase64(sha256(naclUtil.decodeUTF8(`pulse-box|${pulseKey}`)).slice(0, 16)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  naclUtil
+    .encodeBase64(sha256(naclUtil.decodeUTF8(`pulse-box|${pulseKey}`)).slice(0, 16))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 
 type Handler = (from: string, payload: Record<string, unknown>) => void;
 
@@ -26,7 +30,10 @@ export class Signaling {
   private handlers = new Set<Handler>();
   private stopSub: (() => void) | null = null;
 
-  constructor(private pool: RelayPool, private me: () => Identity) {}
+  constructor(
+    private pool: RelayPool,
+    private me: () => Identity,
+  ) {}
 
   start(): void {
     if (this.stopSub) {

@@ -49,19 +49,19 @@ contactsRouter.post(
   asyncHandler(async (req: AuthedRequest, res) => {
     const {name, phoneNumber} = contactSchema.parse(req.body);
 
-    const count = await query<RowDataPacket[]>(
-      'SELECT COUNT(*) AS n FROM trusted_contacts WHERE user_id = ?',
-      [req.userId],
-    );
+    const count = await query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM trusted_contacts WHERE user_id = ?', [
+      req.userId,
+    ]);
     if ((count[0]?.n as number) >= MAX_CONTACTS) {
       throw new HttpError(409, `You can add up to ${MAX_CONTACTS} trusted contacts.`);
     }
 
     try {
-      const result = await execute(
-        'INSERT INTO trusted_contacts (user_id, name, phone_number) VALUES (?, ?, ?)',
-        [req.userId, name, phoneNumber],
-      );
+      const result = await execute('INSERT INTO trusted_contacts (user_id, name, phone_number) VALUES (?, ?, ?)', [
+        req.userId,
+        name,
+        phoneNumber,
+      ]);
       res.status(201).json({contact: {serverId: result.insertId, name, phoneNumber}});
     } catch (err) {
       if ((err as {code?: string}).code === 'ER_DUP_ENTRY') {
@@ -80,10 +80,7 @@ contactsRouter.delete(
     if (!Number.isInteger(id)) {
       throw new HttpError(400, 'Invalid contact id.');
     }
-    const result = await execute(
-      'DELETE FROM trusted_contacts WHERE id = ? AND user_id = ?',
-      [id, req.userId],
-    );
+    const result = await execute('DELETE FROM trusted_contacts WHERE id = ? AND user_id = ?', [id, req.userId]);
     if (result.affectedRows === 0) {
       throw new HttpError(404, 'Contact not found.');
     }

@@ -97,8 +97,10 @@ export function LockGate() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  cover: {...StyleSheet.absoluteFillObject, backgroundColor: colors.bg, zIndex: 100000, elevation: 100},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    cover: {...StyleSheet.absoluteFillObject, backgroundColor: colors.bg, zIndex: 100000, elevation: 100},
+  }),
+);
 
 export default LockGate;

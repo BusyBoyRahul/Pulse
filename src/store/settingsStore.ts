@@ -37,7 +37,7 @@ export type AppSettings = {
   statusAudience: 'all' | 'except' | 'only';
   acceptRequests: boolean; // let new people send connect requests
   meshOn: boolean; // the Bluetooth / Wi-Fi mesh switch on the Nearby tab (off until the person turns it on)
-  /** Set once the mesh switch has been put to "off" for this account (it used to start on by itself and turn Wi-Fi on). */
+  /** Set once the mesh switch has been reset to "off" for this account (one-time migration, see migrate). */
   meshDefault: boolean;
   /** Rule: when the phone's Wi-Fi turns on, switch the mesh on too. Off unless the person chooses it (some people never want the mesh). */
   meshAutoOnWifi: boolean;
@@ -106,8 +106,8 @@ const APP_KEY = 'settings.app';
 
 /** Older versions only had "share my photo" on/off: keep what the person chose. */
 function migrate(merged: AppSettings, saved: Partial<AppSettings>): AppSettings {
-  // The mesh used to start by itself (and Android turned Wi-Fi/Bluetooth on for it). It is off now until the person switches it on
-  // on the Nearby tab: accounts made before this move to "off" once; anything chosen afterwards is kept.
+  // The mesh stays off until the person switches it on in the Nearby tab: accounts made before that rule move to "off" once;
+  // anything chosen afterwards is kept.
   if (saved.meshDefault === undefined) {
     merged = {...merged, meshOn: false, meshDefault: true};
   }
@@ -139,8 +139,7 @@ type SettingsState = {
  *
  * Relaying is ALWAYS silent — a phone passing an SOS along shows nothing. This
  * store only governs the opt-in "Community Responder" experience, where a user
- * chooses to be shown a redacted "someone nearby may need help" alert. Off by
- * default.
+ * chooses to be shown a redacted "someone nearby may need help" alert.
  */
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   // Nearby-SOS alerts default ON: the whole point of an SOS is that phones
@@ -150,9 +149,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   app: DEFAULT_APP_SETTINGS,
 
   hydrate: () => {
+    const saved = getJSON<Partial<AppSettings>>(APP_KEY, {});
     set({
       responderMode: storage.getBoolean(StorageKeys.responderMode) ?? true,
-      app: migrate({...DEFAULT_APP_SETTINGS, ...getJSON<Partial<AppSettings>>(APP_KEY, {})}, getJSON<Partial<AppSettings>>(APP_KEY, {})),
+      app: migrate({...DEFAULT_APP_SETTINGS, ...saved}, saved),
     });
   },
 

@@ -1,7 +1,4 @@
-/**
- * Intentionally empty. The app uses a plain, flat background: the soft colour glows that used to sit behind
- * every screen looked dirty. Kept as a component so screens that mention it still compile.
- */
+/** Draws nothing: the app uses a plain, flat background. Screens still mention it, so it stays as a component. */
 export function Aurora(_props: {strength?: number}) {
   return null;
 }

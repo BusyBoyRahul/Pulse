@@ -1,7 +1,4 @@
-/**
- * Applies schema.sql to the configured database. Idempotent — every statement
- * uses IF NOT EXISTS. Run with: npm run migrate
- */
+/** Applies schema.sql to the configured database (safe to re-run). Run with: npm run migrate */
 import fs from 'fs';
 import path from 'path';
 import mysql from 'mysql2/promise';

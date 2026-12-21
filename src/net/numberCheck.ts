@@ -29,7 +29,10 @@ export class NumberCheck {
   private lastAsk = new Map<string, number>();
   private off: (() => void) | null = null;
 
-  constructor(private sig: Signaling, private sms: SmsLike) {}
+  constructor(
+    private sig: Signaling,
+    private sms: SmsLike,
+  ) {}
 
   /** Start answering other people's checks of MY number. */
   start(): void {

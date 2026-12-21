@@ -212,7 +212,11 @@ describe('proving a number belongs to a key, with a text message and no server',
         const list = sims.get(myNumber) ?? [];
         list.push(onCode);
         sims.set(myNumber, list);
-        return () => sims.set(myNumber, (sims.get(myNumber) ?? []).filter(l => l !== onCode));
+        return () =>
+          sims.set(
+            myNumber,
+            (sims.get(myNumber) ?? []).filter(l => l !== onCode),
+          );
       },
     });
     return {smsFor, sent};
@@ -295,6 +299,8 @@ describe('connecting with someone over the internet before you are linked', () =
     // …and now they can chat, still with no Bluetooth/Wi-Fi.
     await A.chat.getState().sendText(B.pub, 'direct', 'we are connected!');
     await tick(20_000);
-    expect(((B.chat.getState().byConversation[A.pub] ?? []) as {text?: string}[]).some(m => m.text === 'we are connected!')).toBe(true);
+    expect(
+      ((B.chat.getState().byConversation[A.pub] ?? []) as {text?: string}[]).some(m => m.text === 'we are connected!'),
+    ).toBe(true);
   });
 });

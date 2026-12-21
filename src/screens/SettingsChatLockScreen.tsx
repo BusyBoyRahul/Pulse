@@ -33,18 +33,52 @@ export default function SettingsChatLockScreen() {
       <SettingGroup>
         {chatLock ? (
           <>
-            <SettingRow icon="chat" title="Locked chats" value={lockedCount ? String(lockedCount) : 'None'} subtitle="Select a chat in the list, then ⋮ › Lock chat" noChevron />
-            <SettingRow icon="eyeOff" title="Hide locked chats" subtitle="Type your chat code in chat search to open them" toggle={{value: chatLock.hidden, onChange: v => lock.setHidden(v)}} />
-            {bioAvailable ? <SettingRow icon="fingerprint" title="Use fingerprint or face" toggle={{value: chatLock.biometric, onChange: v => lock.setBiometric('chat', v)}} /> : null}
+            <SettingRow
+              icon="chat"
+              title="Locked chats"
+              value={lockedCount ? String(lockedCount) : 'None'}
+              subtitle="Select a chat in the list, then ⋮ › Lock chat"
+              noChevron
+            />
+            <SettingRow
+              icon="eyeOff"
+              title="Hide locked chats"
+              subtitle="Type your chat code in chat search to open them"
+              toggle={{value: chatLock.hidden, onChange: v => lock.setHidden(v)}}
+            />
+            {bioAvailable ? (
+              <SettingRow
+                icon="fingerprint"
+                title="Use fingerprint or face"
+                toggle={{value: chatLock.biometric, onChange: v => lock.setBiometric('chat', v)}}
+              />
+            ) : null}
             <SettingRow icon="key" title="Change chat code" onPress={() => setFlow('change')} />
-            <SettingRow icon="trash" title="Remove chat lock" subtitle="Moves every locked chat back to your list" danger onPress={() => setFlow('remove')} />
+            <SettingRow
+              icon="trash"
+              title="Remove chat lock"
+              subtitle="Moves every locked chat back to your list"
+              danger
+              onPress={() => setFlow('remove')}
+            />
           </>
         ) : (
-          <SettingRow icon="lock" title="Set a chat code" subtitle="One code for all your locked chats" onPress={() => setFlow('set')} />
+          <SettingRow
+            icon="lock"
+            title="Set a chat code"
+            subtitle="One code for all your locked chats"
+            onPress={() => setFlow('set')}
+          />
         )}
       </SettingGroup>
 
-      <PinFlow visible={!!flow} kind="chat" mode={flow ?? 'set'} onClose={() => setFlow(null)} onDone={() => setFlow(null)} />
+      <PinFlow
+        visible={!!flow}
+        kind="chat"
+        mode={flow ?? 'set'}
+        onClose={() => setFlow(null)}
+        onDone={() => setFlow(null)}
+      />
     </Screen>
   );
 }

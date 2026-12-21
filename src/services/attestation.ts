@@ -21,7 +21,11 @@ export type Verified = {phoneHash: string; publicKey: string; at: number};
  * Check a certificate. Returns what it proves, or null if it is forged, damaged,
  * or about a different key than `expectedPublicKey` (when given).
  */
-export function verifyAttestation(attestation: string, serverPublicKey: string, expectedPublicKey?: string): Verified | null {
+export function verifyAttestation(
+  attestation: string,
+  serverPublicKey: string,
+  expectedPublicKey?: string,
+): Verified | null {
   try {
     const outer = JSON.parse(encodeUTF8(decodeBase64(attestation))) as {p: string; s: string};
     const payload = decodeBase64(outer.p);

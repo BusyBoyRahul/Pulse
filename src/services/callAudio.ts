@@ -26,7 +26,8 @@ export const callAudio = {
     return !!Native;
   },
 
-  start: (keyB64: string, direction: 0 | 1) => (Native ? Native.start(keyB64, direction) : Promise.reject(new Error('unavailable'))),
+  start: (keyB64: string, direction: 0 | 1) =>
+    Native ? Native.start(keyB64, direction) : Promise.reject(new Error('unavailable')),
   stop: () => (Native ? Native.stop().catch(() => false) : Promise.resolve(false)),
   setMuted: (on: boolean) => Native?.setMuted(on),
   setSpeaker: (on: boolean) => Native?.setSpeaker(on),
@@ -41,7 +42,9 @@ export const callAudio = {
     if (!Native) {
       return () => {};
     }
-    const sub = new NativeEventEmitter(NativeModules.CallAudio).addListener('CallFrame', (e: {frame: string}) => cb(e.frame));
+    const sub = new NativeEventEmitter(NativeModules.CallAudio).addListener('CallFrame', (e: {frame: string}) =>
+      cb(e.frame),
+    );
     return () => sub.remove();
   },
 

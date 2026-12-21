@@ -20,7 +20,10 @@ const phoneSchema = z
 const otpRequestSchema = z.object({phone: phoneSchema});
 const otpVerifySchema = z.object({
   phone: phoneSchema,
-  code: z.string().trim().regex(/^\d{4,8}$/, 'Enter the code you received.'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{4,8}$/, 'Enter the code you received.'),
   displayName: z.string().trim().max(100).optional(),
   meshPublicKey: z.string().trim().max(64).optional(),
 });
@@ -50,10 +53,7 @@ authRouter.post(
       throw new HttpError(429, 'Too many code requests. Try again in a few minutes.');
     }
 
-    await execute('INSERT INTO otp_requests (phone_number, ip) VALUES (?, ?)', [
-      phone,
-      req.ip ?? null,
-    ]);
+    await execute('INSERT INTO otp_requests (phone_number, ip) VALUES (?, ?)', [phone, req.ip ?? null]);
     await twilioService.sendOtp(phone);
 
     res.json({ok: true, devMode: !twilioService.live});
@@ -72,7 +72,6 @@ authRouter.post(
       throw new HttpError(401, 'That code is incorrect or expired.');
     }
 
-    // Upsert the user by phone number.
     await execute(
       `INSERT INTO users (phone_number, display_name, mesh_public_key)
        VALUES (?, ?, ?)
@@ -82,10 +81,9 @@ authRouter.post(
       [phone, displayName ?? null, meshPublicKey ?? null],
     );
 
-    const rows = await query<UserRow[]>(
-      'SELECT id, phone_number, display_name FROM users WHERE phone_number = ?',
-      [phone],
-    );
+    const rows = await query<UserRow[]>('SELECT id, phone_number, display_name FROM users WHERE phone_number = ?', [
+      phone,
+    ]);
     const user = rows[0];
     if (!user) {
       throw new HttpError(500, 'Could not create account.');
@@ -107,10 +105,7 @@ authRouter.get(
   '/me',
   requireAuth,
   asyncHandler(async (req: AuthedRequest, res) => {
-    const rows = await query<UserRow[]>(
-      'SELECT id, phone_number, display_name FROM users WHERE id = ?',
-      [req.userId],
-    );
+    const rows = await query<UserRow[]>('SELECT id, phone_number, display_name FROM users WHERE id = ?', [req.userId]);
     const user = rows[0];
     if (!user) {
       throw new HttpError(404, 'Account not found.');

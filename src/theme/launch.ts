@@ -1,7 +1,6 @@
 /**
  * Start-up hand-over. Pulse shows ONE blue screen with the logo from the first frame; when the first real screen has been
- * drawn underneath, the app calls `launchReady()` and the blue screen fades away. (It used to be drawn three times by
- * three different pieces of code, which is why the logo seemed to appear twice.)
+ * drawn underneath, the app calls `launchReady()` and the blue screen fades away.
  */
 let ready = false;
 const listeners = new Set<() => void>();

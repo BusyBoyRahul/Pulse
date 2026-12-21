@@ -36,7 +36,10 @@ class Radio implements MeshTransport {
   state: TransportState = 'active';
   wire = new Set<(w: string, f: string) => void>();
   dev = new Set<(d: NearbyDevice[]) => void>();
-  constructor(readonly id: string, private bus: Bus) {}
+  constructor(
+    readonly id: string,
+    private bus: Bus,
+  ) {}
   async start() {}
   async stop() {}
   async broadcast(w: string, except?: string) {
@@ -179,6 +182,23 @@ export function makePhone(id: string, bus: Bus, net?: NetHubs) {
         nameOf: (k: string) => k.slice(0, 6),
         onIncoming: () => undefined,
       });
+      // group calls: the members of a group I have joined may ring me
+      const {attachGroupCalls} = require('@/net/groupCall');
+      const groupsStore = require('@/store/groupsStore').useGroupsStore;
+      attachGroupCalls({
+        sig: internet.sig,
+        rtc: net.rtc,
+        me: () => getIdentity().publicKey,
+        iceServers: () => [],
+        membersOf: (gid: string) => {
+          const g = groupsStore.getState().get(gid);
+          return g && g.joined.includes(getIdentity().publicKey) ? g.joined : null;
+        },
+        groupName: (gid: string) => groupsStore.getState().get(gid)?.name ?? 'Group',
+        nameOf: (k: string) => k.slice(0, 6),
+        busy: () => false,
+        onIncoming: () => undefined,
+      });
     }
     const engine = getMeshEngine(transport);
     const session = require('@/store/sessionStore').useSessionStore;
@@ -195,6 +215,7 @@ export function makePhone(id: string, bus: Bus, net?: NetHubs) {
       callLog: require('@/services/callLog'),
       logStore: require('@/store/callLogStore').useCallLogStore,
       icall: net ? require('@/net/internetCall').useInternetCallStore : undefined,
+      gcall: net ? require('@/net/groupCall').useGroupCallStore : undefined,
       pub: getIdentity().publicKey as string,
       chat: require('@/store/chatStore').useChatStore,
       pairing: require('@/store/pairingStore').usePairingStore,
@@ -210,4 +231,3 @@ export function makePhone(id: string, bus: Bus, net?: NetHubs) {
   });
   return api;
 }
-

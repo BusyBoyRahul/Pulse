@@ -5,10 +5,11 @@ import type {CallPeer, Chan, IceServer, Media, Peer, Rtc} from './rtcLinks';
  * Loaded only when first used, so phones/tests that never touch the internet
  * do not pay for it.
  */
-const GATHER_MS = 1500; // wait for connection candidates at most this long (it used to be 3.5 s of every new link)
+const GATHER_MS = 1500; // wait for connection candidates at most this long
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyPc = any;
+type StateCb = (s: 'connected' | 'failed' | 'closed') => void;
 
 function waitForCandidates(pc: AnyPc): Promise<void> {
   return new Promise(resolve => {
@@ -29,6 +30,27 @@ function waitForCandidates(pc: AnyPc): Promise<void> {
     const timer = setTimeout(done, GATHER_MS); // good enough: send what we found
     pc.addEventListener('icegatheringstatechange', onChange);
   });
+}
+
+/** Reports the connection state to the callback given to the returned function. */
+function watchState(pc: AnyPc): (cb: StateCb) => void {
+  let stateCb: StateCb | null = null;
+  pc.addEventListener('connectionstatechange', () => {
+    const s = pc.connectionState;
+    if (s === 'connected' || s === 'failed' || s === 'closed') {
+      stateCb?.(s);
+    }
+  });
+  return cb => {
+    stateCb = cb;
+  };
+}
+
+/** Set the offer or answer just created as ours, wait for the connection candidates, and return the result as text. */
+async function describeLocal(pc: AnyPc, description: unknown): Promise<string> {
+  await pc.setLocalDescription(description);
+  await waitForCandidates(pc);
+  return JSON.stringify(pc.localDescription);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -85,14 +107,8 @@ export function createReactNativeRtc(): Rtc {
     },
     createCallPeer(iceServers: IceServer[]): CallPeer {
       const pc: AnyPc = new webrtc.RTCPeerConnection({iceServers, iceCandidatePoolSize: 2});
-      let stateCb: ((s: 'connected' | 'failed' | 'closed') => void) | null = null;
       let remoteCb: ((m: Media) => void) | null = null;
-      pc.addEventListener('connectionstatechange', () => {
-        const s = pc.connectionState;
-        if (s === 'connected' || s === 'failed' || s === 'closed') {
-          stateCb?.(s);
-        }
-      });
+      const onState = watchState(pc);
       pc.addEventListener('track', (e: {streams: unknown[]}) => {
         if (e.streams?.[0]) {
           remoteCb?.(wrapMedia(e.streams[0]));
@@ -107,58 +123,35 @@ export function createReactNativeRtc(): Rtc {
           remoteCb = cb;
         },
         async makeOffer() {
-          const offer = await pc.createOffer({offerToReceiveAudio: true, offerToReceiveVideo: true});
-          await pc.setLocalDescription(offer);
-          await waitForCandidates(pc);
-          return JSON.stringify(pc.localDescription);
+          return describeLocal(pc, await pc.createOffer({offerToReceiveAudio: true, offerToReceiveVideo: true}));
         },
         async acceptOffer(sdp: string) {
           await pc.setRemoteDescription(new webrtc.RTCSessionDescription(JSON.parse(sdp)));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          await waitForCandidates(pc);
-          return JSON.stringify(pc.localDescription);
+          return describeLocal(pc, await pc.createAnswer());
         },
         async acceptAnswer(sdp: string) {
           await pc.setRemoteDescription(new webrtc.RTCSessionDescription(JSON.parse(sdp)));
         },
-        onState: cb => {
-          stateCb = cb;
-        },
+        onState,
         close: () => pc.close(),
       };
     },
     createPeer(iceServers: IceServer[]): Peer {
       const pc: AnyPc = new webrtc.RTCPeerConnection({iceServers, iceCandidatePoolSize: 2});
-      let stateCb: ((s: 'connected' | 'failed' | 'closed') => void) | null = null;
-      pc.addEventListener('connectionstatechange', () => {
-        const s = pc.connectionState;
-        if (s === 'connected' || s === 'failed' || s === 'closed') {
-          stateCb?.(s);
-        }
-      });
       return {
         createChannel: () => wrapChannel(pc.createDataChannel('pulse', {ordered: true})),
         onChannel: cb => pc.addEventListener('datachannel', (e: {channel: unknown}) => cb(wrapChannel(e.channel))),
         async makeOffer() {
-          const offer = await pc.createOffer({});
-          await pc.setLocalDescription(offer);
-          await waitForCandidates(pc);
-          return JSON.stringify(pc.localDescription);
+          return describeLocal(pc, await pc.createOffer({}));
         },
         async acceptOffer(sdp: string) {
           await pc.setRemoteDescription(new webrtc.RTCSessionDescription(JSON.parse(sdp)));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          await waitForCandidates(pc);
-          return JSON.stringify(pc.localDescription);
+          return describeLocal(pc, await pc.createAnswer());
         },
         async acceptAnswer(sdp: string) {
           await pc.setRemoteDescription(new webrtc.RTCSessionDescription(JSON.parse(sdp)));
         },
-        onState: cb => {
-          stateCb = cb;
-        },
+        onState: watchState(pc),
         close: () => pc.close(),
       };
     },

@@ -1,14 +1,59 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useMemo, useState} from 'react';
-import {BackHandler, FlatList, Modal, Pressable, ScrollView, StyleSheet, TextInput, View} from 'react-native';
+import {
+  BackHandler,
+  FlatList,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  ToastAndroid,
+  View,
+} from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
-import Animated, {FadeInDown, interpolate, LinearTransition, SharedValue, runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  ZoomIn,
+  interpolate,
+  LinearTransition,
+  SharedValue,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Txt, Card, Avatar, GroupAvatar, Icon, IconName, IconTile, Rim, IconButton, Button, Pressy, Reveal, Sheet, LabelSheet, ChatUnlock, useChatLock, ProfileButton, LabelsSheet, HeroScene, Popover, PopoverItem, PopoverDivider} from '@/components';
+import {
+  Screen,
+  Txt,
+  Card,
+  Chip,
+  Avatar,
+  GroupAvatar,
+  Icon,
+  IconName,
+  IconTile,
+  Rim,
+  IconButton,
+  Button,
+  Pressy,
+  Reveal,
+  Sheet,
+  LabelSheet,
+  ChatUnlock,
+  useChatLock,
+  ProfileButton,
+  LabelsSheet,
+  HeroScene,
+  Popover,
+  PopoverItem,
+  PopoverDivider,
+} from '@/components';
 import {alpha, colors, radius, spacing, typography} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
@@ -30,7 +75,8 @@ import {alertDialog} from '@/components/Dialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-type Filter = {kind: 'all' | 'unread' | 'favorites' | 'groups' | 'secret' | 'archived' | 'locked'} | {kind: 'label'; label: string};
+type Filter =
+  {kind: 'all' | 'unread' | 'favorites' | 'groups' | 'secret' | 'archived' | 'locked'} | {kind: 'label'; label: string};
 
 type Item = {
   id: string;
@@ -137,10 +183,41 @@ function PinnedRow({pos, drag, children}: {pos: number; drag: Drag; children: Re
   );
 }
 
-/** The pin icon of a pinned chat is its handle: hold it, then drag the chat up or down to put it where you want. */
-function PinHandle({pos, count, drag, onDrop}: {pos: number; count: number; drag: Drag; onDrop: (from: number, to: number) => void}) {
-  const pan = Gesture.Pan()
-    .activateAfterLongPress(200)
+/** Six dots: the "drag me" mark. */
+function Grip() {
+  return (
+    <View style={styles.grip}>
+      {[0, 1, 2].map(r => (
+        <View key={r} style={styles.gripRow}>
+          <View style={styles.gripDot} />
+          <View style={styles.gripDot} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The handle of a pinned chat. Normally the pin icon: hold it, then drag. While chats are being selected it becomes a grip
+ * (`grip`) that drags at once, and a tap on it still selects the row (`onTap`).
+ */
+function PinHandle({
+  pos,
+  count,
+  drag,
+  onDrop,
+  grip,
+  onTap,
+}: {
+  pos: number;
+  count: number;
+  drag: Drag;
+  onDrop: (from: number, to: number) => void;
+  grip?: boolean;
+  onTap?: () => void;
+}) {
+  const base = Gesture.Pan();
+  const pan = (grip ? base.activeOffsetY([-6, 6]).failOffsetX([-28, 28]) : base.activateAfterLongPress(200))
     .onStart(() => {
       drag.idx.value = pos;
       drag.target.value = pos;
@@ -159,11 +236,26 @@ function PinHandle({pos, count, drag, onDrop}: {pos: number; count: number; drag
         drag.target.value = -1;
       });
     });
+  const tap = Gesture.Tap().onEnd((_e, ok) => {
+    if (ok && onTap) {
+      runOnJS(onTap)();
+    }
+  });
   return (
-    <GestureDetector gesture={pan}>
-      <View style={styles.pinHandle} accessibilityLabel="Pinned. Hold and drag to change its place">
-        <Icon name="pin" size={16} color={colors.textMuted} />
-      </View>
+    <GestureDetector gesture={grip ? Gesture.Exclusive(pan, tap) : pan}>
+      {grip ? (
+        <Animated.View
+          entering={ZoomIn.duration(180)}
+          style={styles.gripHit}
+          accessibilityLabel="Drag to change this chat's place among the pinned chats"
+        >
+          <Grip />
+        </Animated.View>
+      ) : (
+        <View style={styles.pinHandle} accessibilityLabel="Pinned. Hold and drag to change its place">
+          <Icon name="pin" size={16} color={colors.textMuted} />
+        </View>
+      )}
     </GestureDetector>
   );
 }
@@ -222,7 +314,14 @@ export default function ChatListScreen() {
   }, [selected.length]);
 
   const all = useMemo<Item[]>(() => {
-    const build = (id: string, kind: 'direct' | 'group', title: string, avatar: string | undefined, fallbackTs: number, peerKey?: string): Item => {
+    const build = (
+      id: string,
+      kind: 'direct' | 'group',
+      title: string,
+      avatar: string | undefined,
+      fallbackTs: number,
+      peerKey?: string,
+    ): Item => {
       const list = byConversation[id] ?? [];
       const last = list[list.length - 1];
       const p = prefs[id];
@@ -245,14 +344,21 @@ export default function ChatListScreen() {
         label: p?.label,
         disappearing: !!p?.disappear,
         online,
-        where: online ? (hops > 0 ? `Online · via ${hops} relay${hops === 1 ? '' : 's'}` : 'Online · in range') : 'Out of range',
+        where: online
+          ? hops > 0
+            ? `Online · via ${hops} relay${hops === 1 ? '' : 's'}`
+            : 'Online · in range'
+          : 'Out of range',
         locked: hasChatLock && !!p?.locked,
         typing:
           kind === 'direct'
             ? (typingMap[id] ?? 0) > Date.now()
-            : kind === 'group' && !!groups.find(g => g.id === id)?.members.some(k => (typingMap[`${id}:${k}`] ?? 0) > Date.now()),
+            : kind === 'group' &&
+              !!groups.find(g => g.id === id)?.members.some(k => (typingMap[`${id}:${k}`] ?? 0) > Date.now()),
         self: id === meKey,
-        mentioned: kind === 'group' && list.some(m => !m.mine && m.timestamp > lastRead && !!m.text && mentions(m.text, myName ?? '')),
+        mentioned:
+          kind === 'group' &&
+          list.some(m => !m.mine && m.timestamp > lastRead && !!m.text && mentions(m.text, myName ?? '')),
         secret: !!peerKey,
         archived: !!p?.archived,
       };
@@ -262,46 +368,78 @@ export default function ChatListScreen() {
       build(meKey, 'direct', `${myName || 'You'} (You)`, myAvatar ?? undefined, 0),
       ...groups.map(g => build(g.id, 'group', g.name, g.pic, g.createdAt)), // (for a group, "avatar" is its picture, raw base64)
       ...Object.values(secretChats).map(c =>
-        build(c.id, 'direct', prefs[c.peerKey]?.nickname || c.name, peers[c.peerKey]?.avatar ?? profiles[c.peerKey]?.avatar, c.createdAt, c.peerKey),
+        build(
+          c.id,
+          'direct',
+          prefs[c.peerKey]?.nickname || c.name,
+          peers[c.peerKey]?.avatar ?? profiles[c.peerKey]?.avatar,
+          c.createdAt,
+          c.peerKey,
+        ),
       ),
       ...paired
         .filter(p => !prefs[p.publicKey]?.blocked)
         .map(p =>
-          build(p.publicKey, 'direct', prefs[p.publicKey]?.nickname || p.name, peers[p.publicKey]?.avatar ?? profiles[p.publicKey]?.avatar, p.pairedAt),
+          build(
+            p.publicKey,
+            'direct',
+            prefs[p.publicKey]?.nickname || p.name,
+            peers[p.publicKey]?.avatar ?? profiles[p.publicKey]?.avatar,
+            p.pairedAt,
+          ),
         ),
     ];
-  }, [groups, paired, secretChats, byConversation, prefs, peers, profiles, typingMap, hasChatLock, myName, myAvatar, meKey]);
+  }, [
+    groups,
+    paired,
+    secretChats,
+    byConversation,
+    prefs,
+    peers,
+    profiles,
+    typingMap,
+    hasChatLock,
+    myName,
+    myAvatar,
+    meKey,
+  ]);
 
   const unreadChats = all.filter(i => i.unread > 0 && !i.locked).length;
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
     const textOf = (i: Item) => (i.lastMsg?.type === 'text' ? stripFormatting(i.lastMsg.text ?? '') : '').toLowerCase();
-    return all
-      // Locked chats live only in their own folder; they never show in the main list, filters or search.
-      .filter(i => (filter.kind === 'locked' ? i.locked : !i.locked))
-      .filter(i => (filter.kind === 'archived' ? i.archived : filter.kind === 'locked' || !i.archived))
-      .filter(i =>
-        filter.kind === 'unread'
-          ? i.unread > 0
-          : filter.kind === 'favorites'
-          ? i.favorite
-          : filter.kind === 'groups'
-          ? i.kind === 'group'
-          : filter.kind === 'secret'
-          ? i.secret
-          : filter.kind === 'label'
-          ? i.label === filter.label
-          : true,
-      )
-      .filter(i => !q || i.title.toLowerCase().includes(q) || textOf(i).includes(q))
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.pinned ? b.pinnedAt - a.pinnedAt || b.last - a.last : b.last - a.last));
+    return (
+      all
+        // Locked chats live only in their own folder; they never show in the main list, filters or search.
+        .filter(i => (filter.kind === 'locked' ? i.locked : !i.locked))
+        .filter(i => (filter.kind === 'archived' ? i.archived : filter.kind === 'locked' || !i.archived))
+        .filter(i =>
+          filter.kind === 'unread'
+            ? i.unread > 0
+            : filter.kind === 'favorites'
+              ? i.favorite
+              : filter.kind === 'groups'
+                ? i.kind === 'group'
+                : filter.kind === 'secret'
+                  ? i.secret
+                  : filter.kind === 'label'
+                    ? i.label === filter.label
+                    : true,
+        )
+        .filter(i => !q || i.title.toLowerCase().includes(q) || textOf(i).includes(q))
+        .sort(
+          (a, b) =>
+            Number(b.pinned) - Number(a.pinned) ||
+            (a.pinned ? b.pinnedAt - a.pinnedAt || b.last - a.last : b.last - a.last),
+        )
+    );
   }, [all, filter, query]);
 
-  const go = (i: Item) => nav.navigate('Conversation', {conversationId: i.id, kind: i.kind, title: i.title});
-  const open = go;
+  const open = (i: Item) => nav.navigate('Conversation', {conversationId: i.id, kind: i.kind, title: i.title});
   // The Locked chats folder asks for the chat code first (until the app has been away for a while).
-  const openLockedFolder = () => (useLockStore.getState().chatsUnlocked ? setFilter({kind: 'locked'}) : setUnlocking(true));
+  const openLockedFolder = () =>
+    useLockStore.getState().chatsUnlocked ? setFilter({kind: 'locked'}) : setUnlocking(true);
   // Locked chats close again the moment the app relocks.
   useEffect(() => {
     if (filter.kind === 'locked' && !chatsUnlocked) {
@@ -322,11 +460,10 @@ export default function ChatListScreen() {
     i.kind === 'group'
       ? nav.navigate('GroupInfo', {groupId: i.id})
       : i.self
-      ? nav.navigate('EditProfile')
-      : nav.navigate('Contact', {publicKey: i.secret ? secretChats[i.id]?.peerKey ?? i.id : i.id});
+        ? nav.navigate('EditProfile')
+        : nav.navigate('Contact', {publicKey: i.secret ? (secretChats[i.id]?.peerKey ?? i.id) : i.id});
   const toggle = (id: string) => setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
 
-  // ---- multi-select actions -------------------------------------------------------
   const api = usePrefsStore.getState();
   const chosen = all.filter(i => selected.includes(i.id));
   const done = () => setSelected([]);
@@ -381,11 +518,23 @@ export default function ChatListScreen() {
     );
 
   const allPinned = chosen.length > 0 && chosen.every(i => i.pinned);
-  // Move the one selected pinned chat up or down among the pinned chats.
   const pinnedList = items.filter(i => i.pinned);
+  // The first time chats are selected while two or more are pinned, say where the sorting handle is.
+  const canSortPinned = pinnedList.length > 1;
+  useEffect(() => {
+    if (selecting && canSortPinned && !storage.getBoolean(StorageKeys.pinSortHintSeen)) {
+      storage.set(StorageKeys.pinSortHintSeen, true);
+      ToastAndroid.show('Drag the dots on a pinned chat to sort', ToastAndroid.LONG);
+    }
+  }, [selecting, canSortPinned]);
   const pinnedRef = React.useRef<string[]>([]);
   pinnedRef.current = pinnedList.map(i => i.id);
-  const drag: Drag = {idx: useSharedValue(-1), y: useSharedValue(0), target: useSharedValue(-1), rowH: useSharedValue(92)};
+  const drag: Drag = {
+    idx: useSharedValue(-1),
+    y: useSharedValue(0),
+    target: useSharedValue(-1),
+    rowH: useSharedValue(92),
+  };
   const dropPinned = (from: number, to: number) => {
     if (from === to) {
       return;
@@ -398,26 +547,35 @@ export default function ChatListScreen() {
   };
   const allFav = chosen.length > 0 && chosen.every(i => i.favorite);
   const allMuted = chosen.length > 0 && chosen.every(i => i.muted);
-  const sharedLabel = chosen.length > 0 && chosen.every(i => i.label && i.label === chosen[0].label) ? chosen[0].label : null;
+  const sharedLabel =
+    chosen.length > 0 && chosen.every(i => i.label && i.label === chosen[0].label) ? chosen[0].label : null;
 
   /** What to show when a list is empty: one line, and the button that fixes it. */
   const empty: {icon: IconName; title: string; action?: {label: string; go: () => void}} = query
     ? {icon: 'search', title: 'No chats found'}
     : filter.kind === 'unread'
-    ? {icon: 'check', title: 'You’re all caught up'}
-    : filter.kind === 'favorites'
-    ? {icon: 'star', title: 'No favorites yet'}
-    : filter.kind === 'groups'
-    ? {icon: 'users', title: 'No groups yet', action: {label: 'New group', go: () => nav.navigate('CreateGroup')}}
-    : filter.kind === 'secret'
-    ? {icon: 'lock', title: 'No secret chats', action: {label: 'New secret chat', go: () => nav.navigate('NewSecretChat')}}
-    : filter.kind === 'archived'
-    ? {icon: 'archive', title: 'Nothing archived'}
-    : filter.kind === 'locked'
-    ? {icon: 'lock', title: 'No locked chats'}
-    : filter.kind === 'label'
-    ? {icon: 'tag', title: 'No chats with this label'}
-    : {icon: 'chat', title: 'No chats yet', action: {label: 'Find people', go: () => nav.navigate('FindPeople')}};
+      ? {icon: 'check', title: 'You’re all caught up'}
+      : filter.kind === 'favorites'
+        ? {icon: 'star', title: 'No favorites yet'}
+        : filter.kind === 'groups'
+          ? {icon: 'users', title: 'No groups yet', action: {label: 'New group', go: () => nav.navigate('CreateGroup')}}
+          : filter.kind === 'secret'
+            ? {
+                icon: 'lock',
+                title: 'No secret chats',
+                action: {label: 'New secret chat', go: () => nav.navigate('NewSecretChat')},
+              }
+            : filter.kind === 'archived'
+              ? {icon: 'archive', title: 'Nothing archived'}
+              : filter.kind === 'locked'
+                ? {icon: 'lock', title: 'No locked chats'}
+                : filter.kind === 'label'
+                  ? {icon: 'tag', title: 'No chats with this label'}
+                  : {
+                      icon: 'chat',
+                      title: 'No chats yet',
+                      action: {label: 'Find people', go: () => nav.navigate('FindPeople')},
+                    };
 
   // Brand-new: nobody to talk to yet. Say hello and offer the two ways to start.
   const firstRun = !welcomeGone && paired.length === 0 && groups.length === 0 && Object.keys(secretChats).length === 0;
@@ -450,106 +608,143 @@ export default function ChatListScreen() {
   const renderRow = ({item: i, index}: {item: Item; index: number}) => {
     const on = selected.includes(i.id);
     const rowEl = (
-      <Animated.View entering={index < 10 ? FadeInDown.delay(index * 40).duration(300) : undefined} layout={LinearTransition.duration(220)}>
-      <ReanimatedSwipeable
-        containerStyle={styles.swipeBox}
-        enabled={!selecting}
-        friction={2}
-        overshootLeft={false}
-        overshootRight={false}
-        renderLeftActions={progress => (
-          <SwipeAction progress={progress} icon="pin" label={i.pinned ? 'Unpin' : 'Pin'} />
-        )}
-        renderRightActions={progress => (
-          <SwipeAction progress={progress} icon="archive" label={i.archived ? 'Unarchive' : 'Archive'} />
-        )}
-        onSwipeableOpen={(direction, swipeable) => {
-          if (direction === 'left') {
-            usePrefsStore.getState().patch(i.id, {pinned: !i.pinned});
-          } else {
-            usePrefsStore.getState().patch(i.id, {archived: !i.archived});
-          }
-          swipeable.close();
-        }}>
-      <Pressable
-        key={i.id}
-        onPress={() => (selecting ? toggle(i.id) : open(i))}
-        onLongPress={() => toggle(i.id)}
-        delayLongPress={300}
-        accessibilityLabel={`${i.title}${i.unread ? `, ${i.unread} unread` : ''}`}
-        style={styles.rowPress}>
-        <Card solid flat style={styles.chatRow}>
-          {/* Selected: the whole row, edge to edge, takes the accent colour. It is drawn behind the row, so nothing moves. */}
-          {on ? <View style={styles.rowSelBg} pointerEvents="none" /> : null}
+      <Animated.View
+        entering={index < 10 ? FadeInDown.delay(index * 40).duration(300) : undefined}
+        layout={LinearTransition.duration(220)}
+      >
+        <ReanimatedSwipeable
+          containerStyle={styles.swipeBox}
+          enabled={!selecting}
+          friction={2}
+          overshootLeft={false}
+          overshootRight={false}
+          renderLeftActions={progress => (
+            <SwipeAction progress={progress} icon="pin" label={i.pinned ? 'Unpin' : 'Pin'} />
+          )}
+          renderRightActions={progress => (
+            <SwipeAction progress={progress} icon="archive" label={i.archived ? 'Unarchive' : 'Archive'} />
+          )}
+          onSwipeableOpen={(direction, swipeable) => {
+            if (direction === 'left') {
+              usePrefsStore.getState().patch(i.id, {pinned: !i.pinned});
+            } else {
+              usePrefsStore.getState().patch(i.id, {archived: !i.archived});
+            }
+            swipeable.close();
+          }}
+        >
+          <Pressable
+            key={i.id}
+            onPress={() => (selecting ? toggle(i.id) : open(i))}
+            onLongPress={() => toggle(i.id)}
+            delayLongPress={300}
+            accessibilityLabel={`${i.title}${i.unread ? `, ${i.unread} unread` : ''}`}
+            style={styles.rowPress}
+          >
+            <Card solid flat style={styles.chatRow}>
+              {/* Selected: the whole row, edge to edge, takes the accent colour. It is drawn behind the row, so nothing moves. */}
+              {on ? <View style={styles.rowSelBg} pointerEvents="none" /> : null}
 
-          <Pressable style={styles.avatarWrap} onPress={() => (selecting ? toggle(i.id) : openInfo(i))} hitSlop={6} accessibilityLabel={`${i.title} profile`}>
-            {i.kind === 'group' ? (
-              <View style={[styles.iconAvatar, {marginRight: 0}]}>
-                <GroupAvatar pic={i.avatar} size={44} />
-              </View>
-            ) : (
-              <Avatar name={i.self ? myName || 'You' : i.title} seed={i.id} uri={i.avatar} size={44} ring={i.online} />
-            )}
-            {on ? (
-              // The picture stays as it is; a small tick sits on its corner.
-              <View style={styles.tick}>
-                <Icon name="check" size={12} color={colors.onPrimary} strokeWidth={3.5} />
-              </View>
-            ) : i.disappearing ? (
-              <View style={styles.timerBadge}>
-                <Icon name="clock" size={11} color={colors.text} />
-              </View>
-            ) : i.kind === 'direct' ? (
-              <View style={[styles.onlineDot, {backgroundColor: i.online ? colors.meshOnline : colors.textMuted}]} />
-            ) : null}
-          </Pressable>
-          <View style={styles.rowText}>
-            <View style={styles.titleRow}>
-              <Txt variant="bodyStrong" numberOfLines={1} style={styles.title}>
-                {i.title}
-              </Txt>
-              {i.secret ? <Icon name="lock" size={12} color={colors.primaryBright} /> : null}
-              {i.muted ? <Icon name="bellOff" size={12} color={colors.textMuted} /> : null}
-            </View>
-            <Preview item={i} />
-            {i.label ? (
-              <View style={styles.labelPill}>
-                <Txt variant="label" tone="secondary" style={styles.labelTxt}>
-                  {i.label.toUpperCase()}
-                </Txt>
-              </View>
-            ) : null}
-          </View>
-          <View style={styles.meta}>
-            <Txt variant="label" tone={i.unread && !i.muted ? 'primary' : 'muted'} style={styles.time}>
-              {stamp(i.last)}
-            </Txt>
-            {i.unread > 0 ? (
-              <View style={styles.badgeRow}>
-                {i.mentioned ? (
-                  <View style={styles.atBadge} accessibilityLabel="You were mentioned">
-                    <Icon name="at" size={13} color={colors.onPrimary} strokeWidth={2.6} />
+              <Pressable
+                style={styles.avatarWrap}
+                onPress={() => (selecting ? toggle(i.id) : openInfo(i))}
+                hitSlop={6}
+                accessibilityLabel={`${i.title} profile`}
+              >
+                {i.kind === 'group' ? (
+                  <View style={[styles.iconAvatar, {marginRight: 0}]}>
+                    <GroupAvatar pic={i.avatar} size={44} />
+                  </View>
+                ) : (
+                  <Avatar
+                    name={i.self ? myName || 'You' : i.title}
+                    seed={i.id}
+                    uri={i.avatar}
+                    size={44}
+                    ring={i.online}
+                  />
+                )}
+                {on ? (
+                  // The picture stays as it is; a small tick sits on its corner.
+                  <View style={styles.tick}>
+                    <Icon name="check" size={12} color={colors.onPrimary} strokeWidth={3.5} />
+                  </View>
+                ) : i.disappearing ? (
+                  <View style={styles.timerBadge}>
+                    <Icon name="clock" size={11} color={colors.text} />
+                  </View>
+                ) : i.kind === 'direct' ? (
+                  <View
+                    style={[styles.onlineDot, {backgroundColor: i.online ? colors.meshOnline : colors.textMuted}]}
+                  />
+                ) : null}
+              </Pressable>
+              <View style={styles.rowText}>
+                <View style={styles.titleRow}>
+                  <Txt variant="bodyStrong" numberOfLines={1} style={styles.title}>
+                    {i.title}
+                  </Txt>
+                  {i.secret ? <Icon name="lock" size={12} color={colors.primaryBright} /> : null}
+                  {i.muted ? <Icon name="bellOff" size={12} color={colors.textMuted} /> : null}
+                </View>
+                <Preview item={i} />
+                {i.label ? (
+                  <View style={styles.labelPill}>
+                    <Txt variant="label" tone="secondary" style={styles.labelTxt}>
+                      {i.label.toUpperCase()}
+                    </Txt>
                   </View>
                 ) : null}
-                <View style={[styles.badge, i.muted && !i.mentioned && styles.badgeMuted]}>
-                  <Txt variant="label" style={[styles.badgeTxt, i.muted && !i.mentioned && {color: colors.text}]}>
-                    {i.unread > 99 ? '99+' : i.unread}
-                  </Txt>
-                </View>
               </View>
-            ) : i.pinned ? (
-              pinnedList.length > 1 && !selecting ? (
-                <PinHandle pos={pinnedList.findIndex(p => p.id === i.id)} count={pinnedList.length} drag={drag} onDrop={dropPinned} />
+              {selecting && i.pinned && pinnedList.length > 1 ? (
+                <PinHandle
+                  grip
+                  pos={pinnedList.findIndex(p => p.id === i.id)}
+                  count={pinnedList.length}
+                  drag={drag}
+                  onDrop={dropPinned}
+                  onTap={() => toggle(i.id)}
+                />
               ) : (
-                <Icon name="pin" size={16} color={colors.textMuted} />
-              )
-            ) : (
-              <View style={styles.badgeSpace} />
-            )}
-          </View>
-        </Card>
-      </Pressable>
-      </ReanimatedSwipeable>
+                <View style={styles.meta}>
+                  <Txt variant="label" tone={i.unread && !i.muted ? 'primary' : 'muted'} style={styles.time}>
+                    {stamp(i.last)}
+                  </Txt>
+                  {i.unread > 0 ? (
+                    <View style={styles.badgeRow}>
+                      {i.mentioned ? (
+                        <View style={styles.atBadge} accessibilityLabel="You were mentioned">
+                          <Icon name="at" size={13} color={colors.onPrimary} strokeWidth={2.6} />
+                        </View>
+                      ) : null}
+                      <Animated.View
+                        entering={ZoomIn.springify().damping(12)}
+                        style={[styles.badge, i.muted && !i.mentioned && styles.badgeMuted]}
+                      >
+                        <Txt variant="label" style={[styles.badgeTxt, i.muted && !i.mentioned && {color: colors.text}]}>
+                          {i.unread > 99 ? '99+' : i.unread}
+                        </Txt>
+                      </Animated.View>
+                    </View>
+                  ) : i.pinned ? (
+                    pinnedList.length > 1 ? (
+                      <PinHandle
+                        pos={pinnedList.findIndex(p => p.id === i.id)}
+                        count={pinnedList.length}
+                        drag={drag}
+                        onDrop={dropPinned}
+                      />
+                    ) : (
+                      <Icon name="pin" size={16} color={colors.textMuted} />
+                    )
+                  ) : (
+                    <View style={styles.badgeSpace} />
+                  )}
+                </View>
+              )}
+            </Card>
+          </Pressable>
+        </ReanimatedSwipeable>
       </Animated.View>
     );
     // Pinned chats can be dragged into a new order (hold the pin icon), so they carry the drag animation.
@@ -575,7 +770,11 @@ export default function ChatListScreen() {
           {/* the main four as icons; the rest are in the ⋮ menu */}
           <View style={styles.selActions}>
             <SelAction icon="pin" label={allPinned ? 'Unpin' : 'Pin'} on={allPinned} onPress={doPin} />
-            <SelAction icon={allMuted ? 'bell' : 'bellOff'} label={allMuted ? 'Unmute' : 'Mute'} onPress={() => (allMuted ? doMute(null) : setMuteOpen(true))} />
+            <SelAction
+              icon={allMuted ? 'bell' : 'bellOff'}
+              label={allMuted ? 'Unmute' : 'Mute'}
+              onPress={() => (allMuted ? doMute(null) : setMuteOpen(true))}
+            />
             <SelAction icon="tag" label="Label" onPress={() => setAssignOpen(true)} />
             <SelAction icon="trash" label="Clear" onPress={doClear} />
             <IconButton icon="more" label="More actions" size="sm" onPress={() => setSelMenuOpen(true)} />
@@ -600,7 +799,8 @@ export default function ChatListScreen() {
                 onPress={() => {
                   setQuery('');
                   setSearching(false);
-                }}>
+                }}
+              >
                 <Icon name="x" size={18} color={colors.textSecondary} />
               </Pressable>
             </View>
@@ -620,30 +820,44 @@ export default function ChatListScreen() {
       )}
 
       {/* filter tabs (they stay while selecting, so the list never shifts) */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={[styles.chipScroll, selecting && styles.chipsOff]} pointerEvents={selecting ? 'none' : 'auto'}>
-          {CHIPS.map(c => {
-            const on = filter.kind === c.kind;
-            return (
-              <Pressable key={c.kind} onPress={() => setFilter({kind: c.kind})} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{selected: on}}>
-                <Txt variant="bodyStrong" style={[styles.chipTxt, on && styles.chipTxtOn]}>
-                  {c.label}
-                  {c.kind === 'unread' && unreadChats > 0 ? ` ${unreadChats}` : ''}
-                </Txt>
-              </Pressable>
-            );
-          })}
-          {filter.kind === 'label' ? (
-            <Pressable style={[styles.chip, styles.chipOn]} onPress={() => setFilter({kind: 'all'})} accessibilityState={{selected: true}}>
-              <Icon name="tag" size={13} color={colors.onPrimary} />
-              <Txt variant="bodyStrong" style={[styles.chipTxt, styles.chipTxtOn]}>
-                {filter.label}
-              </Txt>
-            </Pressable>
-          ) : null}
-          <Pressable style={[styles.chip, styles.chipMore]} onPress={() => setLabelsOpen(true)} accessibilityLabel="Labels">
-            <Icon name="chevronDown" size={16} color={colors.text} />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chips}
+        style={[styles.chipScroll, selecting && styles.chipsOff]}
+        pointerEvents={selecting ? 'none' : 'auto'}
+      >
+        {CHIPS.map(c => {
+          const on = filter.kind === c.kind;
+          return (
+            <Chip
+              key={c.kind}
+              on={on}
+              onPress={() => setFilter({kind: c.kind})}
+              label={c.label + (c.kind === 'unread' && unreadChats > 0 ? ` ${unreadChats}` : '')}
+            />
+          );
+        })}
+        {filter.kind === 'label' ? (
+          <Pressable
+            style={[styles.chip, styles.chipOn]}
+            onPress={() => setFilter({kind: 'all'})}
+            accessibilityState={{selected: true}}
+          >
+            <Icon name="tag" size={13} color={colors.onPrimary} />
+            <Txt variant="bodyStrong" style={[styles.chipTxt, styles.chipTxtOn]}>
+              {filter.label}
+            </Txt>
           </Pressable>
-        </ScrollView>
+        ) : null}
+        <Pressable
+          style={[styles.chip, styles.chipMore]}
+          onPress={() => setLabelsOpen(true)}
+          accessibilityLabel="Labels"
+        >
+          <Icon name="chevronDown" size={16} color={colors.text} />
+        </Pressable>
+      </ScrollView>
 
       <FlatList
         ref={listRef}
@@ -655,7 +869,11 @@ export default function ChatListScreen() {
         renderItem={renderRow}
         showsVerticalScrollIndicator={false}
         // Tall enough to scroll the Archived row out of sight even when there are only a few chats.
-        contentContainerStyle={[styles.content, {paddingBottom: insets.bottom + 170}, showArchRow && archH > 0 ? {minHeight: listH + archH} : null]}
+        contentContainerStyle={[
+          styles.content,
+          {paddingBottom: insets.bottom + 170},
+          showArchRow && archH > 0 ? {minHeight: listH + archH} : null,
+        ]}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={12}
         maxToRenderPerBatch={8}
@@ -691,7 +909,12 @@ export default function ChatListScreen() {
               </Reveal>
             ) : null}
             {filter.kind === 'archived' || filter.kind === 'locked' ? (
-              <Pressy onPress={() => setFilter({kind: 'all'})} accessibilityRole="button" accessibilityLabel="Back to chats" scaleTo={0.985}>
+              <Pressy
+                onPress={() => setFilter({kind: 'all'})}
+                accessibilityRole="button"
+                accessibilityLabel="Back to chats"
+                scaleTo={0.985}
+              >
                 <Card flat style={styles.row}>
                   <Icon name="chevronLeft" size={20} color={colors.text} />
                   <Txt variant="bodyStrong" style={styles.archBack}>
@@ -701,24 +924,34 @@ export default function ChatListScreen() {
               </Pressy>
             ) : showArchRow ? (
               <View onLayout={e => setArchH(Math.round(e.nativeEvent.layout.height))}>
-              <Pressy onPress={() => setFilter({kind: 'archived'})} accessibilityRole="button" accessibilityLabel={`Archived chats, ${archivedCount}`} scaleTo={0.985}>
-                <Card flat style={styles.row}>
-                  <View style={styles.iconAvatar}>
-                    <IconTile icon="archive" size={44} color={colors.primary} />
-                  </View>
-                  <Txt variant="bodyStrong" style={styles.archBack}>
-                    Archived
-                  </Txt>
-                  <Txt variant="caption" tone="muted">
-                    {archivedCount}
-                  </Txt>
-                </Card>
-              </Pressy>
+                <Pressy
+                  onPress={() => setFilter({kind: 'archived'})}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Archived chats, ${archivedCount}`}
+                  scaleTo={0.985}
+                >
+                  <Card flat style={styles.row}>
+                    <View style={styles.iconAvatar}>
+                      <IconTile icon="archive" size={44} color={colors.primary} />
+                    </View>
+                    <Txt variant="bodyStrong" style={styles.archBack}>
+                      Archived
+                    </Txt>
+                    <Txt variant="caption" tone="muted">
+                      {archivedCount}
+                    </Txt>
+                  </Card>
+                </Pressy>
               </View>
             ) : null}
             {/* One folder for every locked chat. Hidden (no row) when "Hide locked chats" is on: type the code in search. */}
             {filter.kind === 'all' && lockedCount > 0 && !hideLocked && !query ? (
-              <Pressy onPress={openLockedFolder} accessibilityRole="button" accessibilityLabel={`Locked chats, ${lockedCount}`} scaleTo={0.985}>
+              <Pressy
+                onPress={openLockedFolder}
+                accessibilityRole="button"
+                accessibilityLabel={`Locked chats, ${lockedCount}`}
+                scaleTo={0.985}
+              >
                 <Card flat style={styles.row}>
                   <View style={styles.iconAvatar}>
                     <IconTile icon="lock" size={44} color={colors.primary} />
@@ -732,75 +965,90 @@ export default function ChatListScreen() {
                 </Card>
               </Pressy>
             ) : null}
-        {pendingInvites.length > 0 ? (
-          <>
-            <Txt variant="label" tone="muted" style={styles.section}>
-              GROUP INVITES
-            </Txt>
-            {pendingInvites.map(inv => (
-              <Card key={inv.id} flat style={styles.row}>
-                <View style={styles.iconAvatar}>
-                  <GroupAvatar pic={inv.pic} size={44} />
-                </View>
-                <View style={styles.rowText}>
-                  <Txt variant="bodyStrong">{inv.name}</Txt>
-                  <Txt variant="caption" tone="muted" numberOfLines={1}>
-                    {inv.byName} invited you · {inv.members.length} people
-                  </Txt>
-                  {inv.desc ? (
-                    <Txt variant="caption" tone="secondary" numberOfLines={2}>
-                      {inv.desc}
-                    </Txt>
-                  ) : null}
-                </View>
-                <View style={styles.inviteBtns}>
-                  <Button label="Decline" variant="secondary" size="sm" fullWidth={false} onPress={() => decline(inv.id)} />
-                  <Button label="Accept" size="sm" fullWidth={false} onPress={() => accept(inv.id)} />
-                </View>
-              </Card>
-            ))}
-          </>
-        ) : null}
+            {pendingInvites.length > 0 ? (
+              <>
+                <Txt variant="label" tone="muted" style={styles.section}>
+                  GROUP INVITES
+                </Txt>
+                {pendingInvites.map(inv => (
+                  <Card key={inv.id} flat style={styles.row}>
+                    <View style={styles.iconAvatar}>
+                      <GroupAvatar pic={inv.pic} size={44} />
+                    </View>
+                    <View style={styles.rowText}>
+                      <Txt variant="bodyStrong">{inv.name}</Txt>
+                      <Txt variant="caption" tone="muted" numberOfLines={1}>
+                        {inv.byName} invited you · {inv.members.length} people
+                      </Txt>
+                      {inv.desc ? (
+                        <Txt variant="caption" tone="secondary" numberOfLines={2}>
+                          {inv.desc}
+                        </Txt>
+                      ) : null}
+                    </View>
+                    <View style={styles.inviteBtns}>
+                      <Button
+                        label="Decline"
+                        variant="secondary"
+                        size="sm"
+                        fullWidth={false}
+                        onPress={() => decline(inv.id)}
+                      />
+                      <Button label="Accept" size="sm" fullWidth={false} onPress={() => accept(inv.id)} />
+                    </View>
+                  </Card>
+                ))}
+              </>
+            ) : null}
 
-        {secretInvites.length > 0 ? (
-          <>
-            <Txt variant="label" tone="muted" style={styles.section}>
-              SECRET CHAT REQUESTS
-            </Txt>
-            {secretInvites.map(inv => (
-              <Reveal key={inv.id}>
-                <Card flat style={styles.row} glowing>
-                  <View style={styles.iconAvatar}>
-                    <IconTile icon="lock" size={44} color={colors.primary} />
-                  </View>
-                  <View style={styles.rowText}>
-                    <Txt variant="bodyStrong" numberOfLines={1}>
-                      {prefs[inv.peerKey]?.nickname || inv.name}
-                    </Txt>
-                    <Txt variant="caption" tone="muted" numberOfLines={2}>
-                      wants a secret chat · messages vanish after {secretTimerText(inv.t)}
-                    </Txt>
-                  </View>
-                  <View style={styles.inviteBtns}>
-                    <Button label="Decline" variant="secondary" size="sm" fullWidth={false} onPress={() => useSecretStore.getState().decline(inv.id)} />
-                    <Button
-                      label="Accept"
-                      size="sm"
-                      fullWidth={false}
-                      onPress={() => {
-                        const id = useSecretStore.getState().accept(inv.id);
-                        if (id) {
-                          nav.navigate('Conversation', {conversationId: id, kind: 'direct', title: prefs[inv.peerKey]?.nickname || inv.name});
-                        }
-                      }}
-                    />
-                  </View>
-                </Card>
-              </Reveal>
-            ))}
-          </>
-        ) : null}
-
+            {secretInvites.length > 0 ? (
+              <>
+                <Txt variant="label" tone="muted" style={styles.section}>
+                  SECRET CHAT REQUESTS
+                </Txt>
+                {secretInvites.map(inv => (
+                  <Reveal key={inv.id}>
+                    <Card flat style={styles.row} glowing>
+                      <View style={styles.iconAvatar}>
+                        <IconTile icon="lock" size={44} color={colors.primary} />
+                      </View>
+                      <View style={styles.rowText}>
+                        <Txt variant="bodyStrong" numberOfLines={1}>
+                          {prefs[inv.peerKey]?.nickname || inv.name}
+                        </Txt>
+                        <Txt variant="caption" tone="muted" numberOfLines={2}>
+                          wants a secret chat · messages vanish after {secretTimerText(inv.t)}
+                        </Txt>
+                      </View>
+                      <View style={styles.inviteBtns}>
+                        <Button
+                          label="Decline"
+                          variant="secondary"
+                          size="sm"
+                          fullWidth={false}
+                          onPress={() => useSecretStore.getState().decline(inv.id)}
+                        />
+                        <Button
+                          label="Accept"
+                          size="sm"
+                          fullWidth={false}
+                          onPress={() => {
+                            const id = useSecretStore.getState().accept(inv.id);
+                            if (id) {
+                              nav.navigate('Conversation', {
+                                conversationId: id,
+                                kind: 'direct',
+                                title: prefs[inv.peerKey]?.nickname || inv.name,
+                              });
+                            }
+                          }}
+                        />
+                      </View>
+                    </Card>
+                  </Reveal>
+                ))}
+              </>
+            ) : null}
           </>
         }
         ListEmptyComponent={
@@ -809,7 +1057,9 @@ export default function ChatListScreen() {
             <Txt variant="subtitle" center style={styles.emptyTitle}>
               {empty.title}
             </Txt>
-            {empty.action ? <Button label={empty.action.label} size="sm" fullWidth={false} onPress={empty.action.go} /> : null}
+            {empty.action ? (
+              <Button label={empty.action.label} size="sm" fullWidth={false} onPress={empty.action.go} />
+            ) : null}
           </Card>
         }
       />
@@ -819,32 +1069,109 @@ export default function ChatListScreen() {
         accessibilityRole="button"
         accessibilityLabel="New chat"
         scaleTo={0.92}
-        style={[styles.fab, {bottom: insets.bottom + 100}]}>
+        entering={ZoomIn.delay(300).springify().damping(12)}
+        style={[styles.fab, {bottom: insets.bottom + 100}]}
+      >
         <Rim size={58} />
         <Icon name="chatPlus" size={26} color={colors.onPrimary} />
       </Pressy>
 
-      {/* ⋮ menu while chats are selected */}
       <Popover visible={selMenuOpen} onClose={() => setSelMenuOpen(false)} align="right">
-        <PopoverItem icon="selectAll" label="Select all" onPress={() => { setSelMenuOpen(false); setSelected(items.map(i => i.id)); }} />
-        <PopoverItem icon="checkAll" label="Mark as read" onPress={() => { setSelMenuOpen(false); doRead(); }} />
-        <PopoverItem icon="star" label={allFav ? 'Remove favorite' : 'Favorite'} onPress={() => { setSelMenuOpen(false); doFavorite(); }} />
-        <PopoverItem icon="archive" label={allArchived ? 'Unarchive' : 'Archive'} onPress={() => { setSelMenuOpen(false); doArchive(); }} />
-        <PopoverItem icon="lock" label={lockCtl.locked ? 'Unlock chat' : 'Lock chat'} onPress={() => { setSelMenuOpen(false); lockCtl.toggle(); }} />
+        <PopoverItem
+          icon="selectAll"
+          label="Select all"
+          onPress={() => {
+            setSelMenuOpen(false);
+            setSelected(items.map(i => i.id));
+          }}
+        />
+        <PopoverItem
+          icon="checkAll"
+          label="Mark as read"
+          onPress={() => {
+            setSelMenuOpen(false);
+            doRead();
+          }}
+        />
+        <PopoverItem
+          icon="star"
+          label={allFav ? 'Remove favorite' : 'Favorite'}
+          onPress={() => {
+            setSelMenuOpen(false);
+            doFavorite();
+          }}
+        />
+        <PopoverItem
+          icon="archive"
+          label={allArchived ? 'Unarchive' : 'Archive'}
+          onPress={() => {
+            setSelMenuOpen(false);
+            doArchive();
+          }}
+        />
+        <PopoverItem
+          icon="lock"
+          label={lockCtl.locked ? 'Unlock chat' : 'Lock chat'}
+          onPress={() => {
+            setSelMenuOpen(false);
+            lockCtl.toggle();
+          }}
+        />
       </Popover>
 
-      {/* ⋮ menu */}
       <Popover visible={menuOpen} onClose={() => setMenuOpen(false)} align="right">
-        <PopoverItem icon="users" label="New group" onPress={() => { setMenuOpen(false); nav.navigate('CreateGroup'); }} />
-        <PopoverItem icon="lock" label="New secret chat" onPress={() => { setMenuOpen(false); nav.navigate('NewSecretChat'); }} />
-        <PopoverItem icon="userPlus" label="Find people" onPress={() => { setMenuOpen(false); nav.navigate('FindPeople'); }} />
+        <PopoverItem
+          icon="users"
+          label="New group"
+          onPress={() => {
+            setMenuOpen(false);
+            nav.navigate('CreateGroup');
+          }}
+        />
+        <PopoverItem
+          icon="lock"
+          label="New secret chat"
+          onPress={() => {
+            setMenuOpen(false);
+            nav.navigate('NewSecretChat');
+          }}
+        />
+        <PopoverItem
+          icon="userPlus"
+          label="Find people"
+          onPress={() => {
+            setMenuOpen(false);
+            nav.navigate('FindPeople');
+          }}
+        />
         <PopoverDivider />
-        <PopoverItem icon="archive" label="Archived chats" value={archivedCount ? String(archivedCount) : undefined} onPress={() => { setMenuOpen(false); setFilter({kind: 'archived'}); }} />
-        <PopoverItem icon="star" label="Starred messages" onPress={() => { setMenuOpen(false); nav.navigate('Starred'); }} />
-        <PopoverItem icon="settings" label="Settings" onPress={() => { setMenuOpen(false); nav.navigate('Settings'); }} />
+        <PopoverItem
+          icon="archive"
+          label="Archived chats"
+          value={archivedCount ? String(archivedCount) : undefined}
+          onPress={() => {
+            setMenuOpen(false);
+            setFilter({kind: 'archived'});
+          }}
+        />
+        <PopoverItem
+          icon="star"
+          label="Starred messages"
+          onPress={() => {
+            setMenuOpen(false);
+            nav.navigate('Starred');
+          }}
+        />
+        <PopoverItem
+          icon="settings"
+          label="Settings"
+          onPress={() => {
+            setMenuOpen(false);
+            nav.navigate('Settings');
+          }}
+        />
       </Popover>
 
-      {/* labels: open one, make a new one, rename, delete */}
       <LabelsSheet
         visible={labelsOpen}
         onClose={() => setLabelsOpen(false)}
@@ -871,7 +1198,6 @@ export default function ChatListScreen() {
 
       {lockCtl.modal}
 
-      {/* Chat-code screen for the Locked chats folder */}
       <Modal visible={unlocking} animationType="slide" onRequestClose={() => setUnlocking(false)} statusBarTranslucent>
         {unlocking ? (
           <ChatUnlock
@@ -936,37 +1262,42 @@ function Preview({item}: {item: Item}) {
         ? 'eye'
         : 'image'
       : m.type === 'poll'
-      ? 'note'
-      : m.type === 'contact'
-      ? 'user'
-      : m.type === 'file'
-      ? f?.kind === 'voice' || f?.kind === 'audio'
-        ? 'mic'
-        : f?.kind === 'video'
-        ? 'video'
-        : 'file'
-      : null;
+        ? 'note'
+        : m.type === 'contact'
+          ? 'user'
+          : m.type === 'file'
+            ? f?.kind === 'voice' || f?.kind === 'audio'
+              ? 'mic'
+              : f?.kind === 'video'
+                ? 'video'
+                : 'file'
+            : null;
   const text =
     m.type === 'image'
       ? m.viewOnce
         ? 'View-once photo'
         : 'Photo'
       : m.type === 'poll'
-      ? 'Poll'
-      : m.type === 'contact'
-      ? `Contact · ${m.contact?.name ?? ''}`
-      : m.type === 'file'
-      ? f?.kind === 'voice'
-        ? `Voice message ${formatDuration(f.dur)}`
-        : f?.kind === 'video'
-        ? 'Video'
-        : f?.name ?? 'File'
-      : stripFormatting(m.text ?? '');
+        ? 'Poll'
+        : m.type === 'contact'
+          ? `Contact · ${m.contact?.name ?? ''}`
+          : m.type === 'file'
+            ? f?.kind === 'voice'
+              ? `Voice message ${formatDuration(f.dur)}`
+              : f?.kind === 'video'
+                ? 'Video'
+                : (f?.name ?? 'File')
+            : stripFormatting(m.text ?? '');
   return (
     <View style={styles.previewRow}>
       {m.mine && !item.self && m.status !== 'failed' && m.status !== 'sending' ? (
         <View style={styles.ticks}>
-          <Icon name={m.status === 'delivered' || seen ? 'checkAll' : 'check'} size={15} color={seen ? '#22C55E' : colors.textMuted} strokeWidth={2.4} />
+          <Icon
+            name={m.status === 'delivered' || seen ? 'checkAll' : 'check'}
+            size={15}
+            color={seen ? '#22C55E' : colors.textMuted}
+            strokeWidth={2.4}
+          />
         </View>
       ) : null}
       {item.kind === 'group' ? (
@@ -975,107 +1306,206 @@ function Preview({item}: {item: Item}) {
         </Txt>
       ) : null}
       {icon ? <Icon name={icon} size={14} color={colors.textMuted} /> : null}
-      <Txt variant="caption" tone={tone} numberOfLines={1} style={[styles.previewTxt, item.unread ? styles.unreadText : undefined]}>
+      <Txt
+        variant="caption"
+        tone={tone}
+        numberOfLines={1}
+        style={[styles.previewTxt, item.unread ? styles.unreadText : undefined]}
+      >
         {text}
       </Txt>
     </View>
   );
 }
 
-function SelAction({icon, label, onPress, on, danger}: {icon: IconName; label: string; onPress: () => void; on?: boolean; danger?: boolean}) {
-  return <IconButton icon={icon} label={label} size="sm" active={on} tone={danger ? 'danger' : 'filled'} onPress={onPress} />;
+function SelAction({icon, label, onPress, on}: {icon: IconName; label: string; onPress: () => void; on?: boolean}) {
+  return <IconButton icon={icon} label={label} size="sm" active={on} tone="filled" onPress={onPress} />;
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    // Same height as the normal header (44px buttons + padding), so selecting never moves anything below it.
-    minHeight: 64,
-  },
-  who: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  welcome: {gap: spacing.sm, marginBottom: spacing.lg},
-  welcomeClose: {position: 'absolute', top: spacing.xs, right: spacing.xs, zIndex: 2},
-  welcomeBtns: {gap: spacing.xs, marginTop: spacing.sm},
-  topActions: {flexDirection: 'row', alignItems: 'center', gap: spacing.lg},
-  searchBox: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceRaised, borderRadius: radius.pill, paddingHorizontal: spacing.lg, height: 44},
-  searchInput: {flex: 1, color: colors.text, ...typography.body, padding: 0},
-  selCount: {marginLeft: spacing.sm, minWidth: 18},
-  selActions: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  selSpacer: {flex: 1},
-  fab: {position: 'absolute', right: spacing.lg, width: 58, height: 58, borderRadius: 29, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: colors.primary, elevation: 4},
-  archBack: {flex: 1, marginLeft: spacing.md},
-  swipe: {width: 96, alignItems: 'center', justifyContent: 'center'},
-  swipeInner: {alignItems: 'center', gap: 4},
-  chipScroll: {flexGrow: 0, flexShrink: 0},
-  // flex: 1 (basis 0) so the list takes the rest of the screen and never pushes the filter tabs smaller.
-  list: {flex: 1},
-  // The filter tabs are switched off (dimmed, untouchable) while chats are being selected.
-  chipsOff: {opacity: 0.4},
-  // A roomy touch target around the pin icon, since it is the drag handle of a pinned chat.
-  pinHandle: {padding: 10, margin: -10},
-  chips: {paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.sm, alignItems: 'center'},
-  chip: {flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: 'transparent'},
-  chipOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  chipMore: {paddingHorizontal: spacing.md},
-  chipTxt: {fontSize: 14, color: colors.textSecondary},
-  chipTxtOn: {color: colors.onPrimary},
-  // No extra space above the first row: the filter tabs already have their own gap, and each row has its own padding.
-  content: {paddingHorizontal: spacing.lg, paddingTop: 0, paddingBottom: spacing.xxxl},
-  section: {marginTop: spacing.lg, marginBottom: spacing.sm},
-  // A chat row is 72 px tall (a 48 px photo with 12 px above and below), with no extra gap between rows.
-  rowPress: {marginBottom: 0},
-  chatRow: {flexDirection: 'row', alignItems: 'center', paddingVertical: 12},
-  row: {flexDirection: 'row', alignItems: 'center'},
-  rowSelBg: {position: 'absolute', left: -spacing.lg, right: -spacing.lg, top: 0, bottom: 0, backgroundColor: alpha(colors.primary, 0.14)},
-  swipeBox: {overflow: 'visible'},
-  iconAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  rowText: {flex: 1, marginRight: spacing.sm},
-  titleRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  title: {flexShrink: 1},
-  previewRow: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  previewTxt: {flexShrink: 1},
-  ticks: {marginRight: 4},
-  unreadText: {fontWeight: '700'},
-  typingTxt: {color: colors.text, fontStyle: 'italic'},
-  labelPill: {alignSelf: 'flex-start', marginTop: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.textMuted, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 2},
-  labelTxt: {fontSize: 10, lineHeight: 14, letterSpacing: 0.8},
-  avatarWrap: {marginRight: spacing.md},
-  onlineDot: {
-    position: 'absolute',
-    right: -1,
-    bottom: 0,
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    borderWidth: 2.5,
-    borderColor: colors.surface,
-  },
-  timerBadge: {position: 'absolute', right: -3, bottom: -2, width: 19, height: 19, borderRadius: 10, backgroundColor: colors.surfaceHover, borderWidth: 2, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center'},
-  tick: {position: 'absolute', right: -3, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center'},
-  meta: {alignItems: 'flex-end', gap: 6, minWidth: 44},
-  time: {fontSize: 11},
-  badge: {minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center'},
-  badgeMuted: {backgroundColor: colors.surfaceHover},
-  badgeRow: {flexDirection: 'row', alignItems: 'center', gap: 4},
-  atBadge: {width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center'},
-  badgeTxt: {color: colors.onPrimary, fontSize: 11, lineHeight: 14},
-  badgeSpace: {height: 22},
-  empty: {alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm, marginTop: spacing.lg},
-  emptyTitle: {marginTop: spacing.xs},
-  inviteBtns: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
-  labelRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  labelMain: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md},
-  muteRow: {paddingVertical: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    topBar: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
+      // Same height as the normal header (44px buttons + padding), so selecting never moves anything below it.
+      minHeight: 64,
+    },
+    who: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+    welcome: {gap: spacing.sm, marginBottom: spacing.lg},
+    welcomeClose: {position: 'absolute', top: spacing.xs, right: spacing.xs, zIndex: 2},
+    welcomeBtns: {gap: spacing.xs, marginTop: spacing.sm},
+    topActions: {flexDirection: 'row', alignItems: 'center', gap: spacing.lg},
+    searchBox: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.lg,
+      height: 44,
+    },
+    searchInput: {flex: 1, color: colors.text, ...typography.body, padding: 0},
+    selCount: {marginLeft: spacing.sm, minWidth: 18},
+    selActions: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+    selSpacer: {flex: 1},
+    fab: {
+      position: 'absolute',
+      right: spacing.lg,
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: colors.primary,
+      elevation: 4,
+    },
+    archBack: {flex: 1, marginLeft: spacing.md},
+    swipe: {width: 96, alignItems: 'center', justifyContent: 'center'},
+    swipeInner: {alignItems: 'center', gap: 4},
+    chipScroll: {flexGrow: 0, flexShrink: 0},
+    // flex: 1 (basis 0) so the list takes the rest of the screen and never pushes the filter tabs smaller.
+    list: {flex: 1},
+    // The filter tabs are switched off (dimmed, untouchable) while chats are being selected.
+    chipsOff: {opacity: 0.4},
+    // A roomy touch target around the pin icon, since it is the drag handle of a pinned chat.
+    pinHandle: {padding: 10, margin: -10},
+    gripHit: {
+      minWidth: 44,
+      alignSelf: 'stretch',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      paddingLeft: spacing.md,
+    },
+    grip: {gap: 4},
+    gripRow: {flexDirection: 'row', gap: 4},
+    gripDot: {width: 4, height: 4, borderRadius: 2, backgroundColor: colors.textMuted},
+    chips: {paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.sm, alignItems: 'center'},
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      height: 36,
+      paddingHorizontal: 14,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: 'transparent',
+    },
+    chipOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    chipMore: {paddingHorizontal: spacing.md},
+    chipTxt: {fontSize: 14, color: colors.textSecondary},
+    chipTxtOn: {color: colors.onPrimary},
+    // No extra space above the first row: the filter tabs already have their own gap, and each row has its own padding.
+    content: {paddingHorizontal: spacing.lg, paddingTop: 0, paddingBottom: spacing.xxxl},
+    section: {marginTop: spacing.lg, marginBottom: spacing.sm},
+    // A chat row is 72 px tall (a 48 px photo with 12 px above and below), with no extra gap between rows.
+    rowPress: {marginBottom: 0},
+    chatRow: {flexDirection: 'row', alignItems: 'center', paddingVertical: 12},
+    row: {flexDirection: 'row', alignItems: 'center'},
+    rowSelBg: {
+      position: 'absolute',
+      left: -spacing.lg,
+      right: -spacing.lg,
+      top: 0,
+      bottom: 0,
+      backgroundColor: alpha(colors.primary, 0.14),
+    },
+    swipeBox: {overflow: 'visible'},
+    iconAvatar: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.md,
+    },
+    rowText: {flex: 1, marginRight: spacing.sm},
+    titleRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+    title: {flexShrink: 1},
+    previewRow: {flexDirection: 'row', alignItems: 'center', gap: 5},
+    previewTxt: {flexShrink: 1},
+    ticks: {marginRight: 4},
+    unreadText: {fontWeight: '700'},
+    typingTxt: {color: colors.text, fontStyle: 'italic'},
+    labelPill: {
+      alignSelf: 'flex-start',
+      marginTop: 5,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.textMuted,
+      borderRadius: radius.pill,
+      paddingHorizontal: 9,
+      paddingVertical: 2,
+    },
+    labelTxt: {fontSize: 10, lineHeight: 14, letterSpacing: 0.8},
+    avatarWrap: {marginRight: spacing.md},
+    onlineDot: {
+      position: 'absolute',
+      right: -1,
+      bottom: 0,
+      width: 13,
+      height: 13,
+      borderRadius: 7,
+      borderWidth: 2.5,
+      borderColor: colors.surface,
+    },
+    timerBadge: {
+      position: 'absolute',
+      right: -3,
+      bottom: -2,
+      width: 19,
+      height: 19,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceHover,
+      borderWidth: 2,
+      borderColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tick: {
+      position: 'absolute',
+      right: -3,
+      bottom: -2,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    meta: {alignItems: 'flex-end', gap: 6, minWidth: 44},
+    time: {fontSize: 11},
+    badge: {
+      minWidth: 22,
+      height: 22,
+      borderRadius: 11,
+      paddingHorizontal: 6,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badgeMuted: {backgroundColor: colors.surfaceHover},
+    badgeRow: {flexDirection: 'row', alignItems: 'center', gap: 4},
+    atBadge: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badgeTxt: {color: colors.onPrimary, fontSize: 11, lineHeight: 14},
+    badgeSpace: {height: 22},
+    empty: {alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm, marginTop: spacing.lg},
+    emptyTitle: {marginTop: spacing.xs},
+    inviteBtns: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+    muteRow: {paddingVertical: spacing.md},
+  }),
+);

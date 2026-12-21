@@ -41,7 +41,13 @@ describe('call history', () => {
     const c = C.logStore.getState().calls;
     expect(a).toHaveLength(1);
     expect(c).toHaveLength(1);
-    expect(a[0]).toMatchObject({peerKey: C.pub, direction: 'outgoing', outcome: 'answered', video: true, via: 'internet'});
+    expect(a[0]).toMatchObject({
+      peerKey: C.pub,
+      direction: 'outgoing',
+      outcome: 'answered',
+      video: true,
+      via: 'internet',
+    });
     expect(c[0]).toMatchObject({peerKey: A.pub, direction: 'incoming', outcome: 'answered', video: true});
     expect(a[0].durationMs).toBeGreaterThan(60_000);
   });

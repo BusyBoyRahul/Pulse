@@ -26,6 +26,16 @@ const toStr = (buf: unknown): string => {
   }
 };
 
+// react-native-udp's socket is an EventEmitter at runtime but its types omit
+// `.on`; use a loose shape for the parts we call.
+type UdpLike = {
+  on: (ev: string, cb: (...a: any[]) => void) => void;
+  bind: (port: number, cb?: () => void) => void;
+  send: (msg: string, off: number, len: number, port: number, addr: string, cb?: () => void) => void;
+  setBroadcast: (on: boolean) => void;
+  close: () => void;
+};
+
 /**
  * Wi-Fi (LAN) direct transport — NO server involved.
  *
@@ -38,16 +48,6 @@ const toStr = (buf: unknown): string => {
  * Note: some Wi-Fi networks block client-to-client traffic ("AP isolation"),
  * in which case discovery won't succeed and the app uses Bluetooth instead.
  */
-// react-native-udp's socket is an EventEmitter at runtime but its types omit
-// `.on`; use a loose shape for the parts we call.
-type UdpLike = {
-  on: (ev: string, cb: (...a: any[]) => void) => void;
-  bind: (port: number, cb?: () => void) => void;
-  send: (msg: string, off: number, len: number, port: number, addr: string, cb?: () => void) => void;
-  setBroadcast: (on: boolean) => void;
-  close: () => void;
-};
-
 class LanManager {
   private peers = new Map<string, LanPeer>();
   private udp: UdpLike | null = null;
@@ -110,7 +110,7 @@ class LanManager {
     }
   }
 
-  // --- TCP server: receive frames and feed them into the mesh engine --------
+  /** Receive frames over TCP and feed them into the mesh engine. */
   private startTcpServer(): void {
     this.server = TcpSocket.createServer(socket => {
       let buffer = '';
@@ -149,7 +149,7 @@ class LanManager {
     }
   }
 
-  // --- UDP discovery: broadcast presence + track peers ----------------------
+  /** UDP discovery: broadcast presence and track peers. */
   private startDiscovery(): void {
     const socket = dgram.createSocket({type: 'udp4', reusePort: true}) as unknown as UdpLike;
     this.udp = socket;
@@ -198,7 +198,6 @@ class LanManager {
     } catch {
       /* transient */
     }
-    // Prune stale peers.
     const cutoff = Date.now() - PEER_TTL_MS;
     for (const [k, v] of this.peers) {
       if (v.lastSeen < cutoff) {

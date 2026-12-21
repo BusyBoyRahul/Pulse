@@ -49,15 +49,23 @@ export function Screen({
   const inner = <View style={[padded && styles.padded, styles.grow, style]}>{children}</View>;
 
   return (
-    <SafeAreaView style={[styles.safe, !edges.includes('top') && headerH > 0 ? {paddingTop: headerH} : null]} edges={edges}>
-      <StatusBar barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+    <SafeAreaView
+      style={[styles.safe, !edges.includes('top') && headerH > 0 ? {paddingTop: headerH} : null]}
+      edges={edges}
+    >
+      <StatusBar
+        barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor="transparent"
+        translucent
+      />
       {aurora ? <Aurora /> : null}
       {scroll ? (
         <ScrollView
           style={styles.grow}
           contentContainerStyle={[styles.scrollContent, {paddingBottom: bottom + spacing.lg}]}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+        >
           {inner}
         </ScrollView>
       ) : (
@@ -70,15 +78,17 @@ export function Screen({
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  safe: {flex: 1, backgroundColor: colors.bg},
-  grow: {flex: 1},
-  padded: {paddingHorizontal: spacing.xl},
-  scrollContent: {flexGrow: 1},
-  footer: {
-    paddingTop: spacing.lg,
-  },
-  footerPad: {paddingHorizontal: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    safe: {flex: 1, backgroundColor: colors.bg},
+    grow: {flex: 1},
+    padded: {paddingHorizontal: spacing.xl},
+    scrollContent: {flexGrow: 1},
+    footer: {
+      paddingTop: spacing.lg,
+    },
+    footerPad: {paddingHorizontal: spacing.xl},
+  }),
+);
 
 export default Screen;

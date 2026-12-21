@@ -39,7 +39,14 @@ export function Button({
   const isDisabled = disabled || loading;
   const small = size === 'sm';
   const height = small ? 40 : variant === 'ghost' ? 44 : 52;
-  const fg = variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.onDanger : variant === 'secondary' ? colors.text : colors.primaryBright;
+  const fg =
+    variant === 'primary'
+      ? colors.onPrimary
+      : variant === 'danger'
+        ? colors.onDanger
+        : variant === 'secondary'
+          ? colors.text
+          : colors.primaryBright;
 
   return (
     <Pressy
@@ -58,7 +65,8 @@ export function Button({
         fullWidth ? styles.fullWidth : {paddingHorizontal: small ? spacing.lg : spacing.xl},
         isDisabled && styles.disabled,
         style,
-      ]}>
+      ]}
+    >
       {loading ? (
         <ActivityIndicator color={fg} />
       ) : (
@@ -73,15 +81,17 @@ export function Button({
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  base: {alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl},
-  fullWidth: {alignSelf: 'stretch'},
-  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
-  icon: {marginRight: spacing.sm},
-  label: {...typography.subtitle, fontWeight: '700'},
-  labelSmall: {fontSize: 14, lineHeight: 20, fontWeight: '700'},
-  outline: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.glassBorder},
-  disabled: {opacity: 0.42},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    base: {alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl},
+    fullWidth: {alignSelf: 'stretch'},
+    row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
+    icon: {marginRight: spacing.sm},
+    label: {...typography.subtitle, fontWeight: '700'},
+    labelSmall: {fontSize: 14, lineHeight: 20, fontWeight: '700'},
+    outline: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.glassBorder},
+    disabled: {opacity: 0.42},
+  }),
+);
 
 export default Button;

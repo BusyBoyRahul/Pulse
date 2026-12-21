@@ -41,7 +41,13 @@ export type ConvPrefs = {
   archived?: boolean;
 };
 
-export type KnownProfile = {avatar?: string; bio?: string; name?: string; seenAt?: number; /** I checked, with a text message, that they own the number they claim. */ numberOk?: boolean};
+export type KnownProfile = {
+  avatar?: string;
+  bio?: string;
+  name?: string;
+  seenAt?: number;
+  /** I checked, with a text message, that they own the number they claim. */ numberOk?: boolean;
+};
 
 const PREFS_KEY = 'chat.prefs';
 const PROFILES_KEY = 'chat.profiles';
@@ -138,7 +144,9 @@ export const usePrefsStore = create<PrefsState>((set, get) => ({
   },
 
   patchMany: (ids, p) => {
-    ids.forEach((id, n) => get().patch(id, p.pinned === true && !get().prefs[id]?.pinned ? {...p, pinnedAt: Date.now() - n} : p));
+    ids.forEach((id, n) =>
+      get().patch(id, p.pinned === true && !get().prefs[id]?.pinned ? {...p, pinnedAt: Date.now() - n} : p),
+    );
   },
 
   patch: (id, p) => {
@@ -171,7 +179,8 @@ export const usePrefsStore = create<PrefsState>((set, get) => ({
 
   mute: (id, durationMs) => {
     get().patch(id, {
-      mutedUntil: durationMs === null ? undefined : durationMs === MUTE_FOREVER ? MUTE_FOREVER : Date.now() + durationMs,
+      mutedUntil:
+        durationMs === null ? undefined : durationMs === MUTE_FOREVER ? MUTE_FOREVER : Date.now() + durationMs,
     });
   },
 

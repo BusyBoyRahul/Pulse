@@ -122,10 +122,6 @@ export class LinkManager {
     return !!this.links.get(peerKey)?.chan?.open;
   }
 
-  openPeers(): string[] {
-    return [...this.links.values()].filter(l => l.chan?.open).map(l => l.peerKey);
-  }
-
   /** Send now if the link is open; otherwise start one and send when it is ready. */
   send(peerKey: string, wire: string): 'sent' | 'queued' | 'unreachable' {
     const l = this.links.get(peerKey);
@@ -164,8 +160,6 @@ export class LinkManager {
     l.queue.push({wire, at: now});
   }
 
-  // ---- initiator ----------------------------------------------------------------------------------
-
   private connect(peerKey: string): Link | null {
     const peer = this.rtc.createPeer(this.iceServers());
     const link: Link = {peerKey, peer, chan: null, initiator: true, sid: randomId(), startedAt: Date.now(), queue: []};
@@ -192,8 +186,6 @@ export class LinkManager {
     return link;
   }
 
-  // ---- signals ----------------------------------------------------------------------------------------
-
   private async onSignal(from: string, p: Record<string, unknown>): Promise<void> {
     if (!this.allow(from)) {
       return;
@@ -214,7 +206,15 @@ export class LinkManager {
         this.drop(mine); // they restarted: replace the old link
       }
       const peer = this.rtc.createPeer(this.iceServers());
-      const link: Link = {peerKey: from, peer, chan: null, initiator: false, sid, startedAt: Date.now(), queue: carried};
+      const link: Link = {
+        peerKey: from,
+        peer,
+        chan: null,
+        initiator: false,
+        sid,
+        startedAt: Date.now(),
+        queue: carried,
+      };
       this.links.set(from, link);
       this.watch(link);
       peer.onChannel(c => this.attach(link, c));
@@ -242,8 +242,6 @@ export class LinkManager {
       }
     }
   }
-
-  // ---- plumbing ---------------------------------------------------------------------------------------------
 
   private watch(link: Link) {
     link.peer.onState(s => {

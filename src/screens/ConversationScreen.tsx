@@ -26,7 +26,46 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import {useFocusEffect, useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useHeaderHeight} from '@react-navigation/elements';
-import {Screen, Txt, Icon, IconName, IconButton, Sheet, Avatar, GroupAvatar, ImageViewer, RichText, DisappearSheet, ChatUnlock, useChatLock, Wallpaper, PopoverItem, Popover, Pressy, IconTile, Rim, AttachPanel, MediaComposer, PollCreator, PollView, PhotoEditor, AlbumGrid, HeaderSearchField} from '@/components';
+import Reanimated, {
+  FadeInUp,
+  FadeOutUp,
+  FadeInDown,
+  FadeOutDown,
+  FadeOut,
+  ZoomIn,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import {
+  Screen,
+  Txt,
+  Icon,
+  IconName,
+  IconButton,
+  Sheet,
+  Avatar,
+  GroupAvatar,
+  ImageViewer,
+  RichText,
+  DisappearSheet,
+  ChatUnlock,
+  useChatLock,
+  Wallpaper,
+  PopoverItem,
+  Popover,
+  Pressy,
+  IconTile,
+  Rim,
+  AttachPanel,
+  MediaComposer,
+  PollCreator,
+  PollView,
+  PhotoEditor,
+  AlbumGrid,
+  HeaderSearchField,
+} from '@/components';
 import {alpha, colors, elevation, radius, spacing, typography, shadowTone} from '@/theme/theme';
 import {useChatStore} from '@/store/chatStore';
 import {useSettingsStore} from '@/store/settingsStore';
@@ -40,7 +79,8 @@ import {useSessionStore} from '@/store/sessionStore';
 import {usePairingStore} from '@/store/pairingStore';
 import {useSecretStore, SECRET_TIMERS, secretTimerText} from '@/store/secretStore';
 import {useNetStore} from '@/net/netStore';
-import {placeCall} from '@/net/callRouter';
+import {placeCall, placeGroupCall} from '@/net/callRouter';
+import {useGroupCallStore, groupCallMax} from '@/net/groupCall';
 import {usePrefsStore, muteLabel, MUTE_FOREVER} from '@/store/prefsStore';
 import {useCallLogStore, CallEntry} from '@/store/callLogStore';
 import {pickChatPhotos, takeChatPhoto, MAX_PHOTO_BYTES} from '@/services/imagePicker';
@@ -61,9 +101,42 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const MORE_EMOJIS = [
-  '😀', '😁', '😅', '🤣', '😊', '😍', '😘', '😎', '🤔', '😴', '😭', '😡',
-  '🥳', '🤯', '😬', '🙄', '👏', '🙌', '👌', '✌️', '🤝', '💪', '🔥', '✨',
-  '🎉', '💯', '❤️‍🔥', '💔', '👀', '✅', '❌', '⚠️', '🆘', '🏥', '📍', '🚗',
+  '😀',
+  '😁',
+  '😅',
+  '🤣',
+  '😊',
+  '😍',
+  '😘',
+  '😎',
+  '🤔',
+  '😴',
+  '😭',
+  '😡',
+  '🥳',
+  '🤯',
+  '😬',
+  '🙄',
+  '👏',
+  '🙌',
+  '👌',
+  '✌️',
+  '🤝',
+  '💪',
+  '🔥',
+  '✨',
+  '🎉',
+  '💯',
+  '❤️‍🔥',
+  '💔',
+  '👀',
+  '✅',
+  '❌',
+  '⚠️',
+  '🆘',
+  '🏥',
+  '📍',
+  '🚗',
 ];
 const GROUP_WINDOW = 4 * 60 * 1000;
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -79,7 +152,14 @@ type Row =
   | {kind: 'call'; id: string; entry: CallEntry}
   /** Something that happened in a group: “Maya added Rahul”, “Sam left”… */
   | {kind: 'note'; id: string; text: string}
-  | {kind: 'msg'; id: string; msg: ChatMessage; grouped: boolean; showSender: boolean; /** Photos sent together, first to last (the row stands for all of them). */ album?: ChatMessage[]};
+  | {
+      kind: 'msg';
+      id: string;
+      msg: ChatMessage;
+      grouped: boolean;
+      showSender: boolean;
+      /** Photos sent together, first to last (the row stands for all of them). */ album?: ChatMessage[];
+    };
 
 /** What a photo / file inside a bubble must do so it behaves like the rest of the bubble: long-press opens the menu, and a tap selects it while selecting. */
 type Press = {selecting: boolean; toggle: () => void; longPress: () => void};
@@ -109,9 +189,17 @@ function aggregate(emojis: string[]): [string, number][] {
 }
 export function previewOf(m: ChatMessage): string {
   if (m.type === 'file') {
-    return m.file?.kind === 'voice' ? 'Voice message' : m.file?.kind === 'video' ? 'Video' : m.file?.name ?? 'File';
+    return m.file?.kind === 'voice' ? 'Voice message' : m.file?.kind === 'video' ? 'Video' : (m.file?.name ?? 'File');
   }
-  return m.type === 'image' ? (m.viewOnce ? 'View-once photo' : 'Photo') : m.type === 'poll' ? 'Poll' : m.type === 'contact' ? 'Contact' : stripFormatting(m.text ?? '');
+  return m.type === 'image'
+    ? m.viewOnce
+      ? 'View-once photo'
+      : 'Photo'
+    : m.type === 'poll'
+      ? 'Poll'
+      : m.type === 'contact'
+        ? 'Contact'
+        : stripFormatting(m.text ?? '');
 }
 const disappearLabel = (ms?: number) =>
   !ms ? 'Off' : ms <= 24 * 3600_000 ? '24 hours' : ms <= 7 * 24 * 3600_000 ? '7 days' : '90 days';
@@ -133,7 +221,12 @@ type FileCtxValue = {
   /** Notes to self have no delivery ticks. */
   hideTicks: boolean;
 };
-const FileCtx = React.createContext<FileCtxValue>({player: {path: '', state: 'stopped', pos: 0, dur: 0}, onPlay: () => {}, onOpen: () => {}, hideTicks: false});
+const FileCtx = React.createContext<FileCtxValue>({
+  player: {path: '', state: 'stopped', pos: 0, dur: 0},
+  onPlay: () => {},
+  onOpen: () => {},
+  hideTicks: false,
+});
 
 export default function ConversationScreen() {
   const nav = useNavigation<Nav>();
@@ -144,7 +237,8 @@ export default function ConversationScreen() {
   const messages = useChatStore(s => s.byConversation[conversationId] ?? []);
   const reactions = useChatStore(s => s.reactions);
   const votes = useChatStore(s => s.votes);
-  const {sendText, sendImage, sendPoll, sendContact, sendFile, sendVoice, react, vote, markSeen} = useChatStore.getState();
+  const {sendText, sendImage, sendPoll, sendContact, sendFile, sendVoice, react, vote, markSeen} =
+    useChatStore.getState();
   const devices = useMeshStore(s => s.devices);
   // A secret chat is its own conversation, but it is with one person: that person's key is what the radio sees.
   const secret = useSecretStore(s => s.chats[conversationId]);
@@ -158,16 +252,48 @@ export default function ConversationScreen() {
   const group = useGroupsStore(s => (kind === 'group' ? s.groups.find(g => g.id === conversationId) : undefined));
   const paired = usePairingStore(s => s.paired);
   const groups = useGroupsStore(s => s.groups);
-  const title = kind === 'direct' ? prefs?.nickname?.trim() || params.title : kind === 'group' ? group?.name ?? params.title : params.title;
+  const title =
+    kind === 'direct'
+      ? prefs?.nickname?.trim() || params.title
+      : kind === 'group'
+        ? (group?.name ?? params.title)
+        : params.title;
   const blocked = !!prefs?.blocked;
   // Notes to self: a chat with yourself that never leaves this phone.
   const isSelf = kind === 'direct' && conversationId === getIdentity().publicKey;
   // No chat without a connection: a direct chat needs you to have paired with them.
   const connected = kind !== 'direct' || isSelf || paired.some(p => p.publicKey === peerKey);
+  // Group calls: someone to call (another member who has joined), and a call that is going on in this group right now.
+  const canGroupCall =
+    kind === 'group' &&
+    !!group &&
+    !blocked &&
+    group.joined.includes(getIdentity().publicKey) &&
+    group.members.length > 1;
+  const openCall = useGroupCallStore(s => (kind === 'group' ? s.open[conversationId] : undefined));
+  const inThisCall = useGroupCallStore(
+    s => s.gid === conversationId && (s.phase === 'outgoing' || s.phase === 'active' || s.phase === 'incoming'),
+  );
+  const [callTick, setCallTick] = useState(Date.now());
+  useEffect(() => {
+    if (!openCall) {
+      return;
+    }
+    const t = setInterval(() => setCallTick(Date.now()), 10_000);
+    return () => clearInterval(t);
+  }, [openCall]);
+  const liveCall =
+    openCall && callTick - openCall.seenAt < 60_000 && Date.now() - openCall.seenAt < 60_000 && !inThisCall
+      ? openCall
+      : null;
   const muted = usePrefsStore.getState().isMuted(conversationId);
   const typingNow = useChatStore(s => kind === 'direct' && (s.typing[conversationId] ?? 0) > Date.now());
   /** Who is typing in this group right now (their keys, joined with "|"). */
-  const groupTypers = useChatStore(s => (kind === 'group' && group ? group.members.filter(k => (s.typing[`${conversationId}:${k}`] ?? 0) > Date.now()).join('|') : ''));
+  const groupTypers = useChatStore(s =>
+    kind === 'group' && group
+      ? group.members.filter(k => (s.typing[`${conversationId}:${k}`] ?? 0) > Date.now()).join('|')
+      : '',
+  );
   const wallpaper = useSettingsStore(s => s.app.wallpaper);
   const wpOpacity = useSettingsStore(s => s.app.wallpaperOpacity);
   const wpBlur = useSettingsStore(s => s.app.wallpaperBlur);
@@ -193,7 +319,19 @@ export default function ConversationScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   // Which pin the bar shows (0 = the newest); it starts again at the newest whenever the number of pins changes.
   const [pinPos, setPinPos] = useState<{len: number; idx: number}>({len: 0, idx: 0});
-  const [pinMenu, setPinMenu] = useState(false);
+  // Coming back from the pinned messages screen with a message to go to: wait for the screen to settle, go there, then forget it.
+  const jumpTo = params.jumpTo;
+  useEffect(() => {
+    if (!jumpTo) {
+      return;
+    }
+    const t = setTimeout(() => {
+      jumpToId(jumpTo);
+      nav.setParams({jumpTo: undefined});
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpTo]);
   // The message that was just jumped to: it gets a flashing outline so you can see exactly which one it is.
   const [flashId, setFlashId] = useState<string | null>(null);
   const flashTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -248,8 +386,8 @@ export default function ConversationScreen() {
     ? secret.status === 'waiting'
       ? 'waiting…'
       : secret.status === 'securing'
-      ? 'securing…'
-      : `secret · ${secretTimerText(prefs?.disappear ?? 0)}`
+        ? 'securing…'
+        : `secret · ${secretTimerText(prefs?.disappear ?? 0)}`
     : '';
   // Under a group's name: who is in it, "You, Rahul, Sam".
   const groupLine = group
@@ -262,36 +400,63 @@ export default function ConversationScreen() {
     : '';
   // "Rahul is typing…", "Rahul, Sam are typing…", "3 people are typing…"
   const typerNames = groupTypers
-    ? groupTypers.split('|').map(k => usePrefsStore.getState().nameFor(k, paired.find(p => p.publicKey === k)?.name || 'Someone').split(' ')[0])
+    ? groupTypers.split('|').map(
+        k =>
+          usePrefsStore
+            .getState()
+            .nameFor(k, paired.find(p => p.publicKey === k)?.name || 'Someone')
+            .split(' ')[0],
+      )
     : [];
-  const typersText = typerNames.length === 1 ? `${typerNames[0]} is typing…` : typerNames.length === 2 ? `${typerNames[0]}, ${typerNames[1]} are typing…` : `${typerNames.length} people are typing…`;
-  const statusText =
-    secret
-      ? secretStatus
-      : isSelf
+  const typersText =
+    typerNames.length === 1
+      ? `${typerNames[0]} is typing…`
+      : typerNames.length === 2
+        ? `${typerNames[0]}, ${typerNames[1]} are typing…`
+        : `${typerNames.length} people are typing…`;
+  const statusText = secret
+    ? secretStatus
+    : isSelf
       ? 'just you'
       : typingNow
-      ? 'typing…'
-      : kind === 'nearby'
-      ? `${devices.length} in range`
-      : kind === 'group'
-      ? groupTypers
-        ? typersText
-        : groupLine
-      : blocked
-      ? 'blocked'
-      : online || viaInternet
-      ? 'online'
-      : 'offline';
+        ? 'typing…'
+        : kind === 'nearby'
+          ? `${devices.length} in range`
+          : kind === 'group'
+            ? groupTypers
+              ? typersText
+              : groupLine
+            : blocked
+              ? 'blocked'
+              : online || viaInternet
+                ? 'online'
+                : 'offline';
   // A tiny icon says how they are reached, so the words can stay one word long.
-  const statusIcon: IconName | null =
-    secret ? 'lock' : isSelf || typingNow || !!groupTypers || blocked ? null : kind === 'nearby' ? 'radar' : kind === 'group' ? 'users' : online ? 'radar' : viaInternet ? 'globe' : kind === 'direct' ? 'clock' : null;
+  const statusIcon: IconName | null = secret
+    ? 'lock'
+    : isSelf || typingNow || !!groupTypers || blocked
+      ? null
+      : kind === 'nearby'
+        ? 'radar'
+        : kind === 'group'
+          ? 'users'
+          : online
+            ? 'radar'
+            : viaInternet
+              ? 'globe'
+              : kind === 'direct'
+                ? 'clock'
+                : null;
   const rightButtons = kind === 'direct' && !blocked && connected && !isSelf ? 3 : 1;
   // Keep the name and status clear of the back arrow and the buttons on the right.
   const headerMaxW = Math.max(120, screenW - 56 - rightButtons * 44 - 28);
 
   const openInfo = () =>
-    kind === 'group' ? nav.navigate('GroupInfo', {groupId: conversationId}) : isSelf ? nav.navigate('EditProfile') : nav.navigate('Contact', {publicKey: peerKey});
+    kind === 'group'
+      ? nav.navigate('GroupInfo', {groupId: conversationId})
+      : isSelf
+        ? nav.navigate('EditProfile')
+        : nav.navigate('Contact', {publicKey: peerKey});
   const exitSelecting = () => {
     setSelecting(false);
     setSelected([]);
@@ -299,19 +464,21 @@ export default function ConversationScreen() {
   /** Everything that moves with this message: the whole album for a photo in one, otherwise just the message. */
   const albumMembers = (m: ChatMessage): ChatMessage[] =>
     m.type === 'image' && m.album && !m.viewOnce
-      ? messages.filter(x => x.type === 'image' && x.album && albumKey(x) === albumKey(m)).sort((a, b) => (a.album?.i ?? 0) - (b.album?.i ?? 0))
+      ? messages
+          .filter(x => x.type === 'image' && x.album && albumKey(x) === albumKey(m))
+          .sort((a, b) => (a.album?.i ?? 0) - (b.album?.i ?? 0))
       : [m];
   const selectedMsgs = messages.filter(m => selected.includes(m.id));
   /** The one message (or one album) that is selected, if it is exactly one: reply, react, edit, info work on it. */
   const singleMsg: ChatMessage | null =
     selectedMsgs.length === 1
       ? selectedMsgs[0]
-      : selectedMsgs.length > 1 && selectedMsgs.every(m => m.type === 'image' && !!m.album && albumKey(m) === albumKey(selectedMsgs[0]))
-      ? selectedMsgs[0]
-      : null;
+      : selectedMsgs.length > 1 &&
+          selectedMsgs.every(m => m.type === 'image' && !!m.album && albumKey(m) === albumKey(selectedMsgs[0]))
+        ? selectedMsgs[0]
+        : null;
   const [selMoreOpen, setSelMoreOpen] = useState(false);
 
-  // ---- header ---------------------------------------------------------------
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!searching || !q) {
@@ -361,21 +528,40 @@ export default function ConversationScreen() {
                 }}
                 hitSlop={8}
                 style={styles.hdrBtn}
-                accessibilityLabel="Reply">
+                accessibilityLabel="Reply"
+              >
                 <Icon name="reply" size={19} color={colors.text} />
               </Pressable>
             ) : null}
             {secret ? null : (
-              <Pressable onPress={copySelected} disabled={selected.length === 0} hitSlop={8} style={[styles.hdrBtn, selected.length === 0 && styles.off]} accessibilityLabel="Copy">
+              <Pressable
+                onPress={copySelected}
+                disabled={selected.length === 0}
+                hitSlop={8}
+                style={[styles.hdrBtn, selected.length === 0 && styles.off]}
+                accessibilityLabel="Copy"
+              >
                 <Icon name="copy" size={19} color={colors.text} />
               </Pressable>
             )}
             {secret ? null : (
-              <Pressable onPress={() => setForwardOf(selectedMsgs)} disabled={selected.length === 0} hitSlop={8} style={[styles.hdrBtn, selected.length === 0 && styles.off]} accessibilityLabel="Forward">
+              <Pressable
+                onPress={() => setForwardOf(selectedMsgs)}
+                disabled={selected.length === 0}
+                hitSlop={8}
+                style={[styles.hdrBtn, selected.length === 0 && styles.off]}
+                accessibilityLabel="Forward"
+              >
                 <Icon name="forward" size={19} color={colors.text} />
               </Pressable>
             )}
-            <Pressable onPress={() => askDelete(selectedMsgs)} disabled={selected.length === 0} hitSlop={8} style={[styles.hdrBtn, selected.length === 0 && styles.off]} accessibilityLabel="Delete">
+            <Pressable
+              onPress={() => askDelete(selectedMsgs)}
+              disabled={selected.length === 0}
+              hitSlop={8}
+              style={[styles.hdrBtn, selected.length === 0 && styles.off]}
+              accessibilityLabel="Delete"
+            >
               <Icon name="trash" size={19} color={colors.text} />
             </Pressable>
             <Pressable onPress={() => setSelMoreOpen(true)} hitSlop={8} style={styles.hdrBtn} accessibilityLabel="More">
@@ -391,7 +577,14 @@ export default function ConversationScreen() {
       nav.setOptions({
         headerBackVisible: undefined,
         headerLeft: undefined,
-        headerTitle: () => <HeaderSearchField value={query} onChange={setQuery} placeholder="Search in this chat" note={query.trim() ? `${visible.length} found` : undefined} />,
+        headerTitle: () => (
+          <HeaderSearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Search in this chat"
+            note={query.trim() ? `${visible.length} found` : undefined}
+          />
+        ),
         headerRight: () => (
           <IconButton
             icon="x"
@@ -410,34 +603,80 @@ export default function ConversationScreen() {
       headerLeft: undefined,
       headerRight: () => (
         <View style={styles.hdrRow}>
+          {canGroupCall ? (
+            <Pressable
+              onPress={() => placeGroupCall(conversationId, false)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Group voice call in ${title}`}
+              style={styles.hdrBtn}
+            >
+              <Icon name="phone" size={18} color={colors.text} />
+            </Pressable>
+          ) : null}
+          {canGroupCall ? (
+            <Pressable
+              onPress={() => placeGroupCall(conversationId, true)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Group video call in ${title}`}
+              style={styles.hdrBtn}
+            >
+              <Icon name="video" size={18} color={colors.text} />
+            </Pressable>
+          ) : null}
           {kind === 'direct' && !blocked && connected && !isSelf ? (
             <Pressable
               onPress={() => placeCall(peerKey, title, false)}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel={`Call ${title}`}
-              style={styles.hdrBtn}>
+              style={styles.hdrBtn}
+            >
               <Icon name="phone" size={18} color={colors.text} />
             </Pressable>
           ) : null}
           {kind === 'direct' && !blocked && connected && !isSelf ? (
-            <Pressable onPress={() => placeCall(peerKey, title, true)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Video call ${title}`} style={styles.hdrBtn}>
+            <Pressable
+              onPress={() => placeCall(peerKey, title, true)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Video call ${title}`}
+              style={styles.hdrBtn}
+            >
               <Icon name="video" size={18} color={colors.text} />
             </Pressable>
           ) : null}
-          <Pressable onPress={() => setMoreOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="More options" style={styles.hdrBtn}>
+          <Pressable
+            onPress={() => setMoreOpen(true)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+            style={styles.hdrBtn}
+          >
             <Icon name="more" size={20} color={colors.text} />
           </Pressable>
         </View>
       ),
       headerTitle: () => (
-        <Pressable onPress={openInfo} style={[styles.headerWrap, {maxWidth: headerMaxW}]} accessibilityRole="button" accessibilityLabel={`${title} profile`}>
+        <Pressable
+          onPress={openInfo}
+          style={[styles.headerWrap, {maxWidth: headerMaxW}]}
+          accessibilityRole="button"
+          accessibilityLabel={`${title} profile`}
+        >
           {kind === 'nearby' ? (
             <IconTile icon="radar" size={38} color={colors.primary} />
           ) : kind === 'group' ? (
             <GroupAvatar pic={group?.pic} size={38} />
           ) : (
-            <Avatar name={title} seed={peerKey} uri={peerAvatar ?? knownAvatar} size={38} dot={secret ? colors.primary : undefined} />
+            <Avatar
+              name={title}
+              seed={peerKey}
+              uri={peerAvatar ?? knownAvatar}
+              size={38}
+              dot={secret ? colors.primary : undefined}
+            />
           )}
           <View style={styles.headerText}>
             <View style={styles.titleRow}>
@@ -447,8 +686,19 @@ export default function ConversationScreen() {
               {muted ? <Icon name="bellOff" size={12} color={colors.textMuted} /> : null}
             </View>
             <View style={styles.statusRow}>
-              {statusIcon ? <Icon name={statusIcon} size={12} color={kind === 'direct' && online ? colors.primaryBright : colors.textMuted} /> : null}
-              <Txt variant="caption" tone={kind === 'direct' && (online || viaInternet) ? 'secondary' : 'muted'} numberOfLines={1} style={{flexShrink: 1}}>
+              {statusIcon ? (
+                <Icon
+                  name={statusIcon}
+                  size={12}
+                  color={kind === 'direct' && online ? colors.primaryBright : colors.textMuted}
+                />
+              ) : null}
+              <Txt
+                variant="caption"
+                tone={kind === 'direct' && (online || viaInternet) ? 'secondary' : 'muted'}
+                numberOfLines={1}
+                style={{flexShrink: 1}}
+              >
                 {statusText}
               </Txt>
             </View>
@@ -457,7 +707,31 @@ export default function ConversationScreen() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nav, title, kind, group?.pic, statusText, statusIcon, headerMaxW, online, conversationId, peerAvatar, knownAvatar, selecting, selected, blocked, muted, messages, connected, lockedOut, isSelf, searching, query, visible.length]);
+  }, [
+    nav,
+    title,
+    kind,
+    canGroupCall,
+    group?.pic,
+    statusText,
+    statusIcon,
+    headerMaxW,
+    online,
+    conversationId,
+    peerAvatar,
+    knownAvatar,
+    selecting,
+    selected,
+    blocked,
+    muted,
+    messages,
+    connected,
+    lockedOut,
+    isSelf,
+    searching,
+    query,
+    visible.length,
+  ]);
 
   // Tell the app which chat is on screen (no notification for it) and load its photos.
   useFocusEffect(
@@ -521,7 +795,9 @@ export default function ConversationScreen() {
   );
 
   useEffect(() => {
-    const sub = Keyboard.addListener('keyboardDidShow', e => setKbHeight(Math.max(260, Math.round(e.endCoordinates.height))));
+    const sub = Keyboard.addListener('keyboardDidShow', e =>
+      setKbHeight(Math.max(260, Math.round(e.endCoordinates.height))),
+    );
     return () => sub.remove();
   }, []);
 
@@ -591,7 +867,15 @@ export default function ConversationScreen() {
   }, [selecting, searching, editing, attachOpen, attachExpanded]);
 
   const allCalls = useCallLogStore(s => s.calls);
-  const callsHere = useMemo(() => (kind === 'direct' && !isSelf ? allCalls.filter(c => c.peerKey === conversationId) : []), [allCalls, kind, isSelf, conversationId]);
+  const callsHere = useMemo(
+    () =>
+      kind === 'group'
+        ? allCalls.filter(c => c.group && c.peerKey === conversationId)
+        : kind === 'direct' && !isSelf
+          ? allCalls.filter(c => !c.group && c.peerKey === conversationId)
+          : [],
+    [allCalls, kind, isSelf, conversationId],
+  );
   const groupNotes = group?.notes;
 
   const rows = useMemo<Row[]>(() => {
@@ -647,18 +931,23 @@ export default function ConversationScreen() {
       }
       const grouped = m.from === lastFrom && m.timestamp - lastTs < GROUP_WINDOW;
       const sorted = members ? [...members].sort((a, b) => (a.album?.i ?? 0) - (b.album?.i ?? 0)) : undefined;
-      out.push({kind: 'msg', id: m.id, msg: sorted ? sorted[0] : m, grouped, showSender: !m.mine && kind !== 'direct' && !grouped, album: sorted});
+      out.push({
+        kind: 'msg',
+        id: m.id,
+        msg: sorted ? sorted[0] : m,
+        grouped,
+        showSender: !m.mine && kind !== 'direct' && !grouped,
+        album: sorted,
+      });
       lastTs = m.timestamp;
       lastFrom = m.from;
     });
     return out;
   }, [visible, kind, callsHere, searching, groupNotes]);
 
-  // The chat list grows upward from the bottom (inverted), so it always opens on the newest message, with no
-  // scrolling to measure or get wrong. It therefore wants the newest message first.
+  // The list is inverted (grows upward from the bottom) so it opens on the newest message; it needs newest first.
   const listRows = useMemo(() => [...rows].reverse(), [rows]);
 
-  // ---- actions --------------------------------------------------------------
   const startReply = (m: ChatMessage) => {
     setReplyTo({name: m.mine ? 'You' : m.fromName, text: previewOf(m)});
   };
@@ -667,7 +956,7 @@ export default function ConversationScreen() {
     const body =
       list.length === 1
         ? list[0].type === 'text'
-          ? list[0].text ?? ''
+          ? (list[0].text ?? '')
           : previewOf(list[0])
         : list.map(m => `[${formatTime(m.timestamp)}] ${m.mine ? 'You' : m.fromName}: ${previewOf(m)}`).join('\n');
     Clipboard.setString(body);
@@ -689,7 +978,10 @@ export default function ConversationScreen() {
       {
         text: 'Delete for me',
         onPress: () => {
-          api.deleteMany(conversationId, list.map(m => m.id));
+          api.deleteMany(
+            conversationId,
+            list.map(m => m.id),
+          );
           exitSelecting();
         },
       },
@@ -755,7 +1047,11 @@ export default function ConversationScreen() {
       setOutbox(o => [...o, ...taken]);
     }
     if (left > 0) {
-      toast(taken.length === 0 && skipped > 0 ? 'Those were too large to send (25 MB for files, 2.5 MB for photos)' : left + ' left out. Up to ' + MAX_OUT + ' at a time, files up to 25 MB');
+      toast(
+        taken.length === 0 && skipped > 0
+          ? 'Those were too large to send (25 MB for files, 2.5 MB for photos)'
+          : left + ' left out. Up to ' + MAX_OUT + ' at a time, files up to 25 MB',
+      );
     }
   };
 
@@ -767,7 +1063,10 @@ export default function ConversationScreen() {
     }
     const r = await pickChatPhotos(room);
     if (r.ok) {
-      addToTray(r.photos.map(p => ({key: String(outKey++), kind: 'photo' as const, base64: p})), r.skipped);
+      addToTray(
+        r.photos.map(p => ({key: String(outKey++), kind: 'photo' as const, base64: p})),
+        r.skipped,
+      );
     } else if (r.reason === 'error') {
       toast('Couldn\u2019t open your photos');
     }
@@ -794,7 +1093,10 @@ export default function ConversationScreen() {
     }
     const r = await mediaFiles.pickMany(mime, room, startAt);
     if (r.ok) {
-      addToTray(r.files.map(file => ({key: String(outKey++), kind: 'file' as const, file})), r.skipped);
+      addToTray(
+        r.files.map(file => ({key: String(outKey++), kind: 'file' as const, file})),
+        r.skipped,
+      );
     } else if (r.reason === 'error') {
       toast('Couldn\u2019t open that file');
     }
@@ -901,8 +1203,7 @@ export default function ConversationScreen() {
   const [locked, setLocked] = useState(false);
   const slide = useRef(new Animated.ValueXY()).current;
   const holdScale = useRef(new Animated.Value(1)).current;
-  // A quick tap on the mic doesn't record. It shows, in pictures, what to do: the mic grows, the lock capsule appears above it
-  // and an arrow to a bin on its left (for people who don't read), plus a short line of words for those who do.
+  // A quick tap on the mic doesn't record: it shows how to (the mic grows, the lock capsule and the bin hint appear).
   const [demo, setDemo] = useState(false);
   const demoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showDemo = () => {
@@ -920,7 +1221,14 @@ export default function ConversationScreen() {
   };
   const recApi = useRef({start: startRecording, finish: finishRecording, cancel: cancelRecording, demo: showDemo});
   recApi.current = {start: startRecording, finish: finishRecording, cancel: cancelRecording, demo: showDemo};
-  const hold = useRef({timer: null as ReturnType<typeof setTimeout> | null, begun: false, locked: false, cancelled: false, starting: null as Promise<void> | null, axis: null as 'x' | 'y' | null});
+  const hold = useRef({
+    timer: null as ReturnType<typeof setTimeout> | null,
+    begun: false,
+    locked: false,
+    cancelled: false,
+    starting: null as Promise<void> | null,
+    axis: null as 'x' | 'y' | null,
+  });
   const micPan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -992,14 +1300,21 @@ export default function ConversationScreen() {
     }
   }, [recording]);
 
-  // How the hold gesture looks: the "slide to cancel" hint fades and follows the finger left; the lock capsule above the
-  // mic appears as the mic grows and shrinks as you slide up; a halo around the mic swells with your voice.
+  // Hold-gesture visuals: the cancel hint follows the finger left, the lock capsule shrinks as you slide up, a halo swells with your voice.
   const halo = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const v = levels[levels.length - 1] ?? 0;
-    Animated.timing(halo, {toValue: recording !== null && !paused ? Math.min(1, Math.sqrt(v / 14000)) : 0, duration: 100, useNativeDriver: false}).start();
+    Animated.timing(halo, {
+      toValue: recording !== null && !paused ? Math.min(1, Math.sqrt(v / 14000)) : 0,
+      duration: 100,
+      useNativeDriver: false,
+    }).start();
   }, [levels, recording, paused, halo]);
-  const binColor = slide.x.interpolate({inputRange: [-100, -55, 0], outputRange: [colors.danger, colors.surfaceHover, colors.surfaceHover], extrapolate: 'clamp'});
+  const binColor = slide.x.interpolate({
+    inputRange: [-100, -55, 0],
+    outputRange: [colors.danger, colors.surfaceHover, colors.surfaceHover],
+    extrapolate: 'clamp',
+  });
   const cancelShift = slide.x.interpolate({inputRange: [-100, 0], outputRange: [-70, 0], extrapolate: 'clamp'});
   const lockIn = holdScale.interpolate({inputRange: [1, 1.45], outputRange: [0, 1], extrapolate: 'clamp'});
   const capsuleH = slide.y.interpolate({inputRange: [-80, 0], outputRange: [46, 96], extrapolate: 'clamp'});
@@ -1039,7 +1354,9 @@ export default function ConversationScreen() {
   };
 
   const saveImage = async (b64: string) => {
-    toast((await mediaFiles.saveImage(b64, `Pulse-${Date.now()}.jpg`)) ? 'Saved to your photos' : 'Couldn’t save the photo');
+    toast(
+      (await mediaFiles.saveImage(b64, `Pulse-${Date.now()}.jpg`)) ? 'Saved to your photos' : 'Couldn’t save the photo',
+    );
   };
 
   /** Every photo of an album in one go. */
@@ -1050,7 +1367,15 @@ export default function ConversationScreen() {
         ok++;
       }
     }
-    toast(ok === list.length ? (ok === 1 ? 'Saved to your photos' : `Saved ${ok} photos`) : ok > 0 ? `Saved ${ok} of ${list.length} photos` : 'Couldn’t save the photos');
+    toast(
+      ok === list.length
+        ? ok === 1
+          ? 'Saved to your photos'
+          : `Saved ${ok} photos`
+        : ok > 0
+          ? `Saved ${ok} of ${list.length} photos`
+          : 'Couldn’t save the photos',
+    );
   };
 
   /** Send everything in the tray, one after another, in the order it was added. */
@@ -1068,14 +1393,21 @@ export default function ConversationScreen() {
     setReplyTo(null);
     // Two or more photos sent together are one album (not when each carries a timer: those are opened one by one).
     const photoCount = items.filter(x => x.kind === 'photo').length;
-    const albumG = photoCount > 1 && timer === 0 ? 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : null;
+    const albumG =
+      photoCount > 1 && timer === 0 ? 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : null;
     let albumI = 0;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const reply = i === 0 ? r : undefined; // only the first one quotes the message being replied to
       const caption = i === 0 && cap ? cap : undefined; // one caption, on the first item, inside the same message
       if (it.kind === 'photo') {
-        await sendImage(conversationId, kind, it.base64, reply, {spoiler, viewOnce: timer !== 0, viewSecs: timer > 0 ? timer : undefined, caption, album: albumG ? {g: albumG, i: albumI++, n: photoCount} : undefined});
+        await sendImage(conversationId, kind, it.base64, reply, {
+          spoiler,
+          viewOnce: timer !== 0,
+          viewSecs: timer > 0 ? timer : undefined,
+          caption,
+          album: albumG ? {g: albumG, i: albumI++, n: photoCount} : undefined,
+        });
       } else {
         await sendFile(conversationId, kind, it.file, {reply, caption});
       }
@@ -1117,7 +1449,10 @@ export default function ConversationScreen() {
   const openAlbum = (members: ChatMessage[], index: number) => {
     const have = members.filter(m => m.image);
     const target = members[index];
-    const at = Math.max(0, have.findIndex(m => m.id === target?.id));
+    const at = Math.max(
+      0,
+      have.findIndex(m => m.id === target?.id),
+    );
     if (have.length === 0) {
       return;
     }
@@ -1136,7 +1471,7 @@ export default function ConversationScreen() {
     }
   };
 
-  const curImage = gallery ? gallery.images[gallery.index] ?? null : viewing;
+  const curImage = gallery ? (gallery.images[gallery.index] ?? null) : viewing;
 
   // A timed photo counts down while it is open, and closes (and is deleted) at zero.
   useEffect(() => {
@@ -1159,13 +1494,17 @@ export default function ConversationScreen() {
 
   // @mentions: while you type "@ra" in a group, the people it could be show above the message box; tap one to finish it.
   const mentionAt = kind === 'group' && group && sel.start === sel.end ? activeMention(text, sel.start) : null;
-  const mentionOptions = mentionAt && group
-    ? group.members
-        .filter(k => k !== getIdentity().publicKey)
-        .map(k => ({key: k, name: usePrefsStore.getState().nameFor(k, paired.find(p => p.publicKey === k)?.name || 'Pulse user')}))
-        .filter(p => firstWord(p.name).toLowerCase().startsWith(mentionAt.query.toLowerCase()))
-        .slice(0, 12)
-    : [];
+  const mentionOptions =
+    mentionAt && group
+      ? group.members
+          .filter(k => k !== getIdentity().publicKey)
+          .map(k => ({
+            key: k,
+            name: usePrefsStore.getState().nameFor(k, paired.find(p => p.publicKey === k)?.name || 'Pulse user'),
+          }))
+          .filter(p => firstWord(p.name).toLowerCase().startsWith(mentionAt.query.toLowerCase()))
+          .slice(0, 12)
+      : [];
   const pickMention = (name: string) => {
     if (!mentionAt) {
       return;
@@ -1242,26 +1581,29 @@ export default function ConversationScreen() {
     }
   };
 
-  // The messages pinned to the top of this chat, oldest first (no limit): a group's (whoever may edit the group can pin and unpin) or a
-  // one-to-one chat's (either person can; not in secret chats or chats whose messages vanish). Each pin is tied to ONE exact message (its id),
-  // so two messages with the same words are never mixed up; the bar and the list show who sent it and when, and photos show a small picture.
+  // Pinned messages, oldest first: a group's (whoever may edit the group can pin) or a one-to-one chat's (not in secret or
+  // disappearing chats). Each pin is tied to one message id, so messages with the same words are never mixed up.
   const myKey = getIdentity().publicKey;
   const pinBase: {mid: string; who: string; text: string}[] =
     kind === 'group' && group
       ? pinsOf(group).map(p => ({mid: p.mid, who: p.from === myKey ? 'You' : p.fromName, text: p.text}))
       : kind === 'direct' && !secret
-      ? (prefs?.pinMsgs ?? []).map(p => ({mid: p.mid, who: p.from === myKey ? 'You' : title, text: p.t}))
-      : [];
+        ? (prefs?.pinMsgs ?? []).map(p => ({mid: p.mid, who: p.from === myKey ? 'You' : title, text: p.t}))
+        : [];
   const pinList = pinBase.map(p => {
     const m = messages.find(x => x.id === p.mid);
-    const thumb = m && !m.viewOnce ? (m.type === 'image' ? m.image : m.type === 'file' ? m.file?.thumb : undefined) : undefined;
+    const thumb =
+      m && !m.viewOnce ? (m.type === 'image' ? m.image : m.type === 'file' ? m.file?.thumb : undefined) : undefined;
     const time = m ? new Date(m.timestamp).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}) : '';
     return {...p, thumb, when: m ? `${dayLabel(m.timestamp)} · ${time}` : ''};
   });
   const pinIds = new Set(pinList.map(p => p.mid));
-  const canPin = kind === 'group' ? !!group && canEditInfoOf(group, myKey) : kind === 'direct' && !secret && !prefs?.disappear;
+  const canPin =
+    kind === 'group' ? !!group && canEditInfoOf(group, myKey) : kind === 'direct' && !secret && !prefs?.disappear;
   const unpinMsg = (mid: string) =>
-    kind === 'group' ? void useGroupsStore.getState().removePin(conversationId, mid) : void useChatStore.getState().unpinMessage(conversationId, kind, mid);
+    kind === 'group'
+      ? void useGroupsStore.getState().removePin(conversationId, mid)
+      : void useChatStore.getState().unpinMessage(conversationId, kind, mid);
   // The bar shows one pin at a time, newest first; tapping it goes to that message and moves on to the next older pin (like Telegram).
   const pinCur = pinList.length && pinPos.len === pinList.length ? Math.min(pinPos.idx, pinList.length - 1) : 0;
   const pinNow = pinList.length ? pinList[pinList.length - 1 - pinCur] : null;
@@ -1277,7 +1619,9 @@ export default function ConversationScreen() {
     const fg = pics.length > 1 ? 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : null;
     let fi = 0;
     for (const m of list) {
-      await useChatStore.getState().forwardMessage(toId, toKind, m, fg && pics.includes(m) ? {g: fg, i: fi++, n: pics.length} : undefined);
+      await useChatStore
+        .getState()
+        .forwardMessage(toId, toKind, m, fg && pics.includes(m) ? {g: fg, i: fi++, n: pics.length} : undefined);
     }
     toast(`Forwarded to ${toTitle}`);
   };
@@ -1338,7 +1682,16 @@ export default function ConversationScreen() {
       );
     }
     if (item.kind === 'call') {
-      return <CallLine entry={item.entry} onCallBack={() => placeCall(item.entry.peerKey, title, item.entry.video)} />;
+      return (
+        <CallLine
+          entry={item.entry}
+          onCallBack={() =>
+            item.entry.group
+              ? placeGroupCall(conversationId, item.entry.video)
+              : placeCall(item.entry.peerKey, title, item.entry.video)
+          }
+        />
+      );
     }
     return (
       <MessageBubble
@@ -1352,7 +1705,9 @@ export default function ConversationScreen() {
               ? {
                   name: item.msg.fromName,
                   seed: item.msg.from,
-                  uri: usePeersStore.getState().peers[item.msg.from]?.avatar ?? usePrefsStore.getState().profiles[item.msg.from]?.avatar,
+                  uri:
+                    usePeersStore.getState().peers[item.msg.from]?.avatar ??
+                    usePrefsStore.getState().profiles[item.msg.from]?.avatar,
                 }
               : null
             : undefined
@@ -1389,7 +1744,8 @@ export default function ConversationScreen() {
     );
   };
 
-  const canEdit = (m: ChatMessage) => m.mine && m.type === 'text' && Date.now() - m.timestamp < EDIT_WINDOW_MS && kind !== 'nearby';
+  const canEdit = (m: ChatMessage) =>
+    m.mine && m.type === 'text' && Date.now() - m.timestamp < EDIT_WINDOW_MS && kind !== 'nearby';
 
   // The ⋮ menu while selecting: what doesn't fit as a header icon. (A secret chat keeps its messages where they are:
   // no star or saving out.)
@@ -1413,7 +1769,14 @@ export default function ConversationScreen() {
       : []),
     // Pin a message to the top of the chat (as many as you like; the earlier ones stay). In a group, whoever may edit the group's info may pin;
     // in a one-to-one chat either person may — but not in secret chats or chats whose messages vanish.
-    ...(singleMsg && !singleMsg.viewOnce && (singleMsg.type === 'text' || singleMsg.type === 'image' || singleMsg.type === 'file' || singleMsg.type === 'poll' || singleMsg.type === 'contact') && canPin
+    ...(singleMsg &&
+    !singleMsg.viewOnce &&
+    (singleMsg.type === 'text' ||
+      singleMsg.type === 'image' ||
+      singleMsg.type === 'file' ||
+      singleMsg.type === 'poll' ||
+      singleMsg.type === 'contact') &&
+    canPin
       ? [
           {
             icon: 'pin' as IconName,
@@ -1431,7 +1794,9 @@ export default function ConversationScreen() {
                         fromName: singleMsg.mine ? useSessionStore.getState().profileName || 'You' : singleMsg.fromName,
                         text,
                       })
-                    : useChatStore.getState().pinMessage(conversationId, kind, {mid: singleMsg.id, mine: singleMsg.mine, text})) === 'ok'
+                    : useChatStore
+                        .getState()
+                        .pinMessage(conversationId, kind, {mid: singleMsg.id, mine: singleMsg.mine, text})) === 'ok'
                 ) {
                   toast('Pinned');
                 }
@@ -1463,7 +1828,9 @@ export default function ConversationScreen() {
             icon: 'download' as IconName,
             label: albumMembers(singleMsg).length > 1 ? 'Save all to gallery' : 'Save to gallery',
             onPress: () => {
-              const imgs = albumMembers(singleMsg).map(x => x.image).filter((s): s is string => !!s);
+              const imgs = albumMembers(singleMsg)
+                .map(x => x.image)
+                .filter((s): s is string => !!s);
               void (imgs.length > 1 ? saveAll(imgs) : saveImage(singleMsg.image!));
               exitSelecting();
             },
@@ -1513,7 +1880,7 @@ export default function ConversationScreen() {
     {icon: 'selectAll', label: 'Select all', onPress: () => setSelected(messages.map(m => m.id))},
   ];
 
-  const reactionList = reactionsFor ? reactions[reactionsFor] ?? [] : [];
+  const reactionList = reactionsFor ? (reactions[reactionsFor] ?? []) : [];
 
   // Nobody can screenshot or screen-record a secret chat, and it is hidden in the app switcher.
   useEffect(() => {
@@ -1526,17 +1893,21 @@ export default function ConversationScreen() {
 
   const endSecret = () => {
     setMoreOpen(false);
-    alertDialog('End this secret chat?', 'Its messages and encryption keys are erased on BOTH phones. This cannot be undone.', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'End chat',
-        style: 'destructive',
-        onPress: () => {
-          useSecretStore.getState().end(conversationId);
-          nav.goBack();
+    alertDialog(
+      'End this secret chat?',
+      'Its messages and encryption keys are erased on BOTH phones. This cannot be undone.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'End chat',
+          style: 'destructive',
+          onPress: () => {
+            useSecretStore.getState().end(conversationId);
+            nav.goBack();
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   if (lockedOut) {
@@ -1547,7 +1918,12 @@ export default function ConversationScreen() {
     );
   }
 
-  const fileCtxValue: FileCtxValue = {player, onPlay: m => void playVoice(m), onOpen: m => void openFile(m), hideTicks: isSelf};
+  const fileCtxValue: FileCtxValue = {
+    player,
+    onPlay: m => void playVoice(m),
+    onOpen: m => void openFile(m),
+    hideTicks: isSelf,
+  };
 
   const attachPanel =
     attachOpen && !editing ? (
@@ -1577,637 +1953,849 @@ export default function ConversationScreen() {
 
   return (
     <FileCtx.Provider value={fileCtxValue}>
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={headerHeight}>
-      <Screen padded={false} edges={['left', 'right']} bottomClear={false} aurora={false}>
-        {/* Subtle chat wallpaper */}
-        <Wallpaper kind={wallpaper} photo={wpPhoto} opacity={wpOpacity} blur={wpBlur} />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={headerHeight}
+      >
+        <Screen padded={false} edges={['left', 'right']} bottomClear={false} aurora={false}>
+          <Wallpaper kind={wallpaper} photo={wpPhoto} opacity={wpOpacity} blur={wpBlur} />
 
-        <FlatList
-          ref={listRef}
-          data={listRows}
-          inverted
-          // Tapping the chat puts the attach panel away, like tapping out of the keyboard.
-          onTouchStart={e => {
-            tapAt.current = {x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, t: Date.now()};
-          }}
-          onTouchEnd={e => {
-            if (attachOpen && Math.abs(e.nativeEvent.pageX - tapAt.current.x) + Math.abs(e.nativeEvent.pageY - tapAt.current.y) < 10 && Date.now() - tapAt.current.t < 300) {
-              setAttachOpen(false);
+          <Reanimated.FlatList
+            ref={listRef}
+            data={listRows}
+            inverted
+            itemLayoutAnimation={LinearTransition.duration(200)}
+            // Tapping the chat puts the attach panel away, like tapping out of the keyboard.
+            onTouchStart={e => {
+              tapAt.current = {x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, t: Date.now()};
+            }}
+            onTouchEnd={e => {
+              if (
+                attachOpen &&
+                Math.abs(e.nativeEvent.pageX - tapAt.current.x) + Math.abs(e.nativeEvent.pageY - tapAt.current.y) <
+                  10 &&
+                Date.now() - tapAt.current.t < 300
+              ) {
+                setAttachOpen(false);
+              }
+            }}
+            keyExtractor={r => r.id}
+            renderItem={renderRow}
+            showsVerticalScrollIndicator={false}
+            // Room for the floating message box (this is the bottom of the chat, because the list is inverted).
+            ListHeaderComponent={<View style={{height: dockH}} />}
+            // The top of the chat: the encryption note is the very first thing, and scrolls away with it.
+            ListFooterComponent={
+              searching ? null : (
+                <View style={styles.encBar}>
+                  <Icon name="lock" size={12} color={kind === 'nearby' ? colors.textMuted : colors.textSecondary} />
+                  <Txt variant="label" tone="muted">
+                    {kind === 'nearby'
+                      ? 'Open room · everyone in range · no internet'
+                      : kind === 'group'
+                        ? 'Encrypted for members only'
+                        : prefs?.disappear
+                          ? `End-to-end encrypted · messages vanish after ${disappearLabel(prefs.disappear)}`
+                          : hops && hops > 0
+                            ? `End-to-end encrypted · relayed by ${relayWord(hops)}`
+                            : 'End-to-end encrypted'}
+                  </Txt>
+                </View>
+              )
             }
-          }}
-          keyExtractor={r => r.id}
-          renderItem={renderRow}
-          showsVerticalScrollIndicator={false}
-          // Room for the floating message box (this is the bottom of the chat, because the list is inverted).
-          ListHeaderComponent={<View style={{height: dockH}} />}
-          // The top of the chat: the encryption note is the very first thing, and scrolls away with it.
-          ListFooterComponent={
-            searching ? null : (
-              <View style={styles.encBar}>
-                          <Icon name="lock" size={12} color={kind === 'nearby' ? colors.textMuted : colors.textSecondary} />
-                          <Txt variant="label" tone="muted">
-                            {kind === 'nearby'
-                              ? 'Open room · everyone in range · no internet'
-                              : kind === 'group'
-                              ? 'Encrypted for members only'
-                              : prefs?.disappear
-                              ? `End-to-end encrypted · messages vanish after ${disappearLabel(prefs.disappear)}`
-                              : hops && hops > 0
-                              ? `End-to-end encrypted · relayed by ${relayWord(hops)}`
-                              : 'End-to-end encrypted'}
-                          </Txt>
-                        </View>
-            )
-          }
-          contentContainerStyle={styles.list}
-          onScrollToIndexFailed={info => {
-            listRef.current?.scrollToOffset({offset: info.averageItemLength * info.index, animated: false});
-            if (jumpTries.current++ < 4) {
-              setTimeout(() => listRef.current?.scrollToIndex({index: info.index, viewPosition: 0.4, animated: true}), 150);
-            }
-          }}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <View style={styles.emptyIcon}>
-                <Icon name={searching ? 'search' : 'chat'} size={26} color={colors.textMuted} />
+            contentContainerStyle={styles.list}
+            onScrollToIndexFailed={info => {
+              listRef.current?.scrollToOffset({offset: info.averageItemLength * info.index, animated: false});
+              if (jumpTries.current++ < 4) {
+                setTimeout(
+                  () => listRef.current?.scrollToIndex({index: info.index, viewPosition: 0.4, animated: true}),
+                  150,
+                );
+              }
+            }}
+            ListEmptyComponent={
+              <View style={styles.empty}>
+                <View style={styles.emptyIcon}>
+                  <Icon name={searching ? 'search' : 'chat'} size={26} color={colors.textMuted} />
+                </View>
+                <Txt variant="subtitle" tone="secondary" center>
+                  {searching ? 'No matches' : 'No messages yet'}
+                </Txt>
+                <Txt variant="caption" tone="muted" center style={styles.emptySub}>
+                  {searching
+                    ? 'Try a different word.'
+                    : 'Say hello — it is end-to-end encrypted and travels over Bluetooth, Wi-Fi or the internet.'}
+                </Txt>
               </View>
-              <Txt variant="subtitle" tone="secondary" center>
-                {searching ? 'No matches' : 'No messages yet'}
-              </Txt>
-              <Txt variant="caption" tone="muted" center style={styles.emptySub}>
-                {searching ? 'Try a different word.' : 'Say hello — it is end-to-end encrypted and travels over Bluetooth, Wi-Fi or the internet.'}
-              </Txt>
-            </View>
-          }
-        />
+            }
+          />
 
-        {/* The pinned message bar (like Telegram's): a stripe with one segment per pin, a small picture for photos, "Pinned message #2", and a
-            list button. Tap the bar to go to that message; it then moves on to the next older pin. */}
-        {pinNow && !selecting ? (
-          <View style={styles.pinBar}>
-            <Pressable
-              onPress={() => {
-                jumpToId(pinNow.mid);
-                if (pinList.length > 1) {
-                  setPinPos({len: pinList.length, idx: (pinCur + 1) % pinList.length});
-                }
-              }}
-              style={styles.pinMain}
-              accessibilityRole="button"
-              accessibilityLabel={pinList.length > 1 ? `Pinned message ${pinNumber} of ${pinList.length}: ${pinNow.text}` : `Pinned message: ${pinNow.text}`}>
-              <View style={styles.pinStripe}>
-                {Array.from({length: pinSegs}).map((_, i) => (
-                  <View key={i} style={[styles.pinSeg, i === pinSegOn ? styles.pinSegOn : null]} />
-                ))}
+          {/* A call is going on in this group: tap to join it (it was started by somebody else, or you left it). */}
+          {liveCall && !selecting ? (
+            <Reanimated.View entering={FadeInUp.duration(240)} exiting={FadeOutUp.duration(160)} style={styles.callBar}>
+              <View style={styles.callIcon}>
+                <Icon name={liveCall.video ? 'video' : 'phone'} size={16} color="#FFFFFF" />
               </View>
-              {pinNow.thumb ? <Image source={{uri: `data:image/jpeg;base64,${pinNow.thumb}`}} style={styles.pinThumb} resizeMode="cover" /> : null}
               <View style={{flex: 1}}>
-                <Txt variant="label" tone="accent" numberOfLines={1}>
-                  {pinList.length > 1 ? `Pinned message #${pinNumber}` : 'Pinned message'}
-                  {pinNow.when ? `  ·  ${pinNow.when}` : ''}
+                <Txt variant="label" numberOfLines={1}>
+                  {liveCall.video ? 'Group video call' : 'Group voice call'}
                 </Txt>
                 <Txt variant="caption" tone="secondary" numberOfLines={1}>
-                  {pinNow.who === 'You' || kind === 'direct' ? '' : `${pinNow.who}: `}
-                  {pinNow.thumb && (pinNow.text === 'Photo' || pinNow.text === 'Video') ? (pinNow.text === 'Video' ? 'Video' : 'Photo') : pinNow.text}
+                  {`${liveCall.who.length} in the call`}
                 </Txt>
               </View>
-            </Pressable>
-            {pinList.length > 1 ? (
-              <Pressable onPress={() => setPinMenu(true)} style={styles.pinBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="All pinned messages">
-                <Icon name="list" size={20} color={colors.primaryBright} />
-              </Pressable>
-            ) : canPin ? (
-              <Pressable onPress={() => unpinMsg(pinNow.mid)} style={styles.pinBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="Unpin">
-                <Icon name="x" size={18} color={colors.textSecondary} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+              {liveCall.who.length >= groupCallMax(liveCall.video) ? (
+                <Txt variant="caption" tone="muted">
+                  Full
+                </Txt>
+              ) : (
+                <Pressable
+                  onPress={() => placeGroupCall(conversationId, liveCall.video)}
+                  style={styles.callJoin}
+                  accessibilityRole="button"
+                  accessibilityLabel="Join the call"
+                >
+                  <Txt variant="bodyStrong" style={{color: colors.onPrimary}}>
+                    Join
+                  </Txt>
+                </Pressable>
+              )}
+            </Reanimated.View>
+          ) : null}
 
-        {/* Every pinned message, newest first: tap one to go to it. */}
-        <Popover visible={pinMenu} onClose={() => setPinMenu(false)} align="right">
-          <Txt variant="label" tone="muted" style={styles.pinMenuTitle}>
-            {`${pinList.length} pinned messages`}
-          </Txt>
-          <ScrollView style={{maxHeight: 380}} keyboardShouldPersistTaps="handled">
-            {[...pinList].reverse().map((p, i) => (
+          {/* Pinned message bar: one stripe segment per pin. Tapping it goes to that message, then on to the next older pin. */}
+          {pinNow && !selecting ? (
+            <Reanimated.View
+              entering={FadeInUp.duration(240)}
+              exiting={FadeOutUp.duration(160)}
+              style={[styles.pinBar, liveCall ? {top: spacing.xs + 62} : null]}
+            >
               <Pressable
-                key={p.mid}
                 onPress={() => {
-                  setPinMenu(false);
-                  jumpToId(p.mid);
+                  jumpToId(pinNow.mid);
+                  if (pinList.length > 1) {
+                    setPinPos({len: pinList.length, idx: (pinCur + 1) % pinList.length});
+                  }
                 }}
-                style={({pressed}) => [styles.pinRow, pressed && {backgroundColor: colors.surfaceHover}]}
+                style={styles.pinMain}
                 accessibilityRole="button"
-                accessibilityLabel={`Pinned message ${pinList.length - i}: ${p.text}`}>
-                {p.thumb ? (
-                  <Image source={{uri: `data:image/jpeg;base64,${p.thumb}`}} style={styles.pinRowThumb} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.pinRowThumb, styles.pinRowIcon]}>
-                    <Icon name="pin" size={18} color={colors.primaryBright} />
-                  </View>
-                )}
+                accessibilityLabel={
+                  pinList.length > 1
+                    ? `Pinned message ${pinNumber} of ${pinList.length}: ${pinNow.text}`
+                    : `Pinned message: ${pinNow.text}`
+                }
+              >
+                <View style={styles.pinStripe}>
+                  {Array.from({length: pinSegs}).map((_, i) => (
+                    <View key={i} style={[styles.pinSeg, i === pinSegOn ? styles.pinSegOn : null]} />
+                  ))}
+                </View>
+                {pinNow.thumb ? (
+                  <Image
+                    source={{uri: `data:image/jpeg;base64,${pinNow.thumb}`}}
+                    style={styles.pinThumb}
+                    resizeMode="cover"
+                  />
+                ) : null}
                 <View style={{flex: 1}}>
                   <Txt variant="label" tone="accent" numberOfLines={1}>
-                    {`#${pinList.length - i}${p.when ? `  ·  ${p.when}` : ''}`}
+                    {pinList.length > 1 ? `Pinned message #${pinNumber}` : 'Pinned message'}
+                    {pinNow.when ? `  ·  ${pinNow.when}` : ''}
                   </Txt>
                   <Txt variant="caption" tone="secondary" numberOfLines={1}>
-                    {kind === 'direct' ? '' : `${p.who}: `}
-                    {p.text}
+                    {pinNow.who === 'You' || kind === 'direct' ? '' : `${pinNow.who}: `}
+                    {pinNow.text}
                   </Txt>
                 </View>
-                {canPin ? (
-                  <Pressable onPress={() => unpinMsg(p.mid)} hitSlop={8} style={styles.pinRowX} accessibilityRole="button" accessibilityLabel="Unpin">
-                    <Icon name="x" size={16} color={colors.textMuted} />
-                  </Pressable>
-                ) : null}
               </Pressable>
-            ))}
-          </ScrollView>
-        </Popover>
-
-        {/* Everything at the bottom floats over the chat, on no background */}
-        <View style={styles.dock} pointerEvents="box-none" onLayout={e => {
-          setDockH(Math.round(e.nativeEvent.layout.height));
-        }}>
-        {blocked ? (
-          <View style={styles.blockedBar}>
-            <Icon name="ban" size={16} color={colors.dangerBright} />
-            <Txt variant="caption" tone="secondary" style={{flex: 1}}>
-              You blocked {title}.
-            </Txt>
-            <Pressable onPress={() => usePrefsStore.getState().patch(conversationId, {blocked: false})} hitSlop={8}>
-              <Txt variant="bodyStrong">Unblock</Txt>
-            </Pressable>
-          </View>
-        ) : secret && secret.status !== 'ready' ? (
-          <View style={styles.blockedBar}>
-            <Icon name="lock" size={16} color={colors.primaryBright} />
-            <Txt variant="caption" tone="secondary" style={{flex: 1}}>
-              {secret.status === 'waiting'
-                ? `Waiting for ${title} to accept. You can write as soon as they do.`
-                : 'Setting up end-to-end encryption…'}
-            </Txt>
-          </View>
-        ) : kind === 'group' && group && !canSendIn(group, getIdentity().publicKey) ? (
-          // An announcement group: only admins write. Everybody else can still read and react.
-          <View style={styles.blockedBar}>
-            <Icon name="lock" size={16} color={colors.textSecondary} />
-            <Txt variant="caption" tone="secondary" style={{flex: 1}}>
-              Only admins can send messages in this group.
-            </Txt>
-          </View>
-        ) : !connected ? (
-          <View style={styles.blockedBar}>
-            <Icon name="lock" size={16} color={colors.textSecondary} />
-            <Txt variant="caption" tone="secondary" style={{flex: 1}}>
-              Connect with {title} to start chatting.
-            </Txt>
-            <Pressable onPress={openInfo} hitSlop={8}>
-              <Txt variant="bodyStrong">View profile</Txt>
-            </Pressable>
-          </View>
-        ) : selecting ? (
-          // While selecting, the message box gives its place to the emoji row (one message selected) or stays empty. It keeps
-          // the message box's height, so nothing in the chat moves when selecting starts or ends.
-          <View style={styles.selDock} pointerEvents="box-none">
-            {singleMsg ? (
-              <View style={styles.reactTray}>
-                {EMOJIS.map(e => (
-                  <Pressable key={e} onPress={() => doReact(e)} style={styles.emojiBtn} accessibilityRole="button" accessibilityLabel={`React ${e}`}>
-                    <Txt style={styles.emoji}>{e}</Txt>
-                  </Pressable>
-                ))}
-                <Pressable onPress={() => setEmojiOpen(true)} style={styles.emojiBtn} accessibilityRole="button" accessibilityLabel="More emoji">
-                  <View style={styles.moreEmoji}>
-                    <Icon name="plus" size={18} color={colors.text} />
-                  </View>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        ) : (
-          <>
-            {mentionOptions.length > 0 ? (
-              <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={styles.mentionBar} contentContainerStyle={styles.mentionRow}>
-                {mentionOptions.map(p => (
-                  <Pressable key={p.key} onPress={() => pickMention(p.name)} style={styles.mentionChip} accessibilityRole="button" accessibilityLabel={`Mention ${p.name}`}>
-                    <Avatar name={p.name} seed={p.key} uri={usePeersStore.getState().peers[p.key]?.avatar ?? usePrefsStore.getState().profiles[p.key]?.avatar} size={26} />
-                    <Txt variant="bodyStrong">{firstWord(p.name)}</Txt>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            ) : null}
-            {sel.end > sel.start ? (
-              <View style={styles.fmtBar}>
-                <IconButton icon="bold" label="Bold" size="sm" tone="plain" onPress={() => format('bold')} />
-                <IconButton icon="italic" label="Italic" size="sm" tone="plain" onPress={() => format('italic')} />
-                <IconButton icon="strike" label="Strikethrough" size="sm" tone="plain" onPress={() => format('strike')} />
-                <IconButton icon="code" label="Monospace" size="sm" tone="plain" onPress={() => format('mono')} />
-                <IconButton icon="spoiler" label="Spoiler" size="sm" tone="plain" onPress={() => format('spoiler')} />
-                <View style={styles.fmtDivider} />
-                <IconButton icon="scissors" label="Cut" size="sm" tone="plain" onPress={cutSel} />
-                <IconButton icon="copy" label="Copy" size="sm" tone="plain" onPress={copySel} />
-                <IconButton icon="clipboard" label="Paste" size="sm" tone="plain" onPress={() => void pasteSel()} />
-                <IconButton icon="selectAll" label="Select all" size="sm" tone="plain" onPress={selectAllText} />
-              </View>
-            ) : null}
-            {/* Reply / edit composer bar */}
-            {editing ? (
-              <View style={styles.replyBar}>
-                <View style={styles.replyAccent} />
-                <View style={styles.replyBarText}>
-                  <Txt variant="label" tone="accent">
-                    Editing message
-                  </Txt>
-                  <Txt variant="caption" tone="muted" numberOfLines={1}>
-                    {editing.text}
-                  </Txt>
-                </View>
+              {pinList.length > 1 ? (
                 <Pressable
-                  onPress={() => {
-                    setEditing(null);
-                    clearComposer();
-                  }}
-                  hitSlop={10}>
+                  onPress={() => nav.navigate('PinnedMessages', {conversationId, kind, title})}
+                  style={styles.pinBtn}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="All pinned messages"
+                >
+                  <Icon name="list" size={20} color={colors.primaryBright} />
+                </Pressable>
+              ) : canPin ? (
+                <Pressable
+                  onPress={() => unpinMsg(pinNow.mid)}
+                  style={styles.pinBtn}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Unpin"
+                >
                   <Icon name="x" size={18} color={colors.textSecondary} />
                 </Pressable>
-              </View>
-            ) : replyTo ? (
-              <View style={styles.replyBar}>
-                <View style={styles.replyAccent} />
-                <View style={styles.replyBarText}>
-                  <Txt variant="label" tone="accent">
-                    Replying to {replyTo.name}
-                  </Txt>
-                  <Txt variant="caption" tone="muted" numberOfLines={1}>
-                    {replyTo.text}
-                  </Txt>
-                </View>
-                <Pressable onPress={() => setReplyTo(null)} hitSlop={10}>
-                  <Icon name="x" size={18} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            ) : null}
+              ) : null}
+            </Reanimated.View>
+          ) : null}
 
-            {recording !== null && locked ? (
-              <View style={styles.lockPanel}>
-                <View style={styles.lockTop}>
-                  <RecDot paused={paused} />
-                  <Txt variant="title" style={{fontVariant: ['tabular-nums']}}>
-                    {formatDuration(recMs)}
-                  </Txt>
-                  <Txt variant="caption" tone="muted" style={styles.lockState}>
-                    {paused ? 'Paused' : 'Recording'}
-                  </Txt>
-                </View>
-                <LevelBars levels={levels} paused={paused} />
-                <View style={styles.lockActions}>
-                  <IconButton icon="trash" label="Delete recording" tone="danger" size="lg" onPress={() => void cancelRecording()} />
-                  <IconButton icon={paused ? 'mic' : 'pause'} label={paused ? 'Resume recording' : 'Pause recording'} size="lg" onPress={() => void togglePause()} />
-                  <IconButton icon="send" label="Send voice note" active size="lg" onPress={() => void finishRecording()} />
-                </View>
+          {/* Everything at the bottom floats over the chat, on no background */}
+          <View
+            style={styles.dock}
+            pointerEvents="box-none"
+            onLayout={e => {
+              setDockH(Math.round(e.nativeEvent.layout.height));
+            }}
+          >
+            {blocked ? (
+              <View style={styles.blockedBar}>
+                <Icon name="ban" size={16} color={colors.dangerBright} />
+                <Txt variant="caption" tone="secondary" style={{flex: 1}}>
+                  You blocked {title}.
+                </Txt>
+                <Pressable onPress={() => usePrefsStore.getState().patch(conversationId, {blocked: false})} hitSlop={8}>
+                  <Txt variant="bodyStrong">Unblock</Txt>
+                </Pressable>
+              </View>
+            ) : secret && secret.status !== 'ready' ? (
+              <View style={styles.blockedBar}>
+                <Icon name="lock" size={16} color={colors.primaryBright} />
+                <Txt variant="caption" tone="secondary" style={{flex: 1}}>
+                  {secret.status === 'waiting'
+                    ? `Waiting for ${title} to accept. You can write as soon as they do.`
+                    : 'Setting up end-to-end encryption…'}
+                </Txt>
+              </View>
+            ) : kind === 'group' && group && !canSendIn(group, getIdentity().publicKey) ? (
+              // An announcement group: only admins write. Everybody else can still read and react.
+              <View style={styles.blockedBar}>
+                <Icon name="lock" size={16} color={colors.textSecondary} />
+                <Txt variant="caption" tone="secondary" style={{flex: 1}}>
+                  Only admins can send messages in this group.
+                </Txt>
+              </View>
+            ) : !connected ? (
+              <View style={styles.blockedBar}>
+                <Icon name="lock" size={16} color={colors.textSecondary} />
+                <Txt variant="caption" tone="secondary" style={{flex: 1}}>
+                  Connect with {title} to start chatting.
+                </Txt>
+                <Pressable onPress={openInfo} hitSlop={8}>
+                  <Txt variant="bodyStrong">View profile</Txt>
+                </Pressable>
+              </View>
+            ) : selecting ? (
+              // While selecting, the message box gives its place to the emoji row (one message selected) or stays empty. It keeps
+              // the message box's height, so nothing in the chat moves when selecting starts or ends.
+              <View style={styles.selDock} pointerEvents="box-none">
+                {singleMsg ? (
+                  <Reanimated.View entering={FadeInDown.duration(200)} style={styles.reactTray}>
+                    {EMOJIS.map((e, i) => (
+                      <Pressable
+                        key={e}
+                        onPress={() => doReact(e)}
+                        style={styles.emojiBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`React ${e}`}
+                      >
+                        <Reanimated.View
+                          entering={ZoomIn.delay(60 + i * 35)
+                            .springify()
+                            .damping(11)}
+                        >
+                          <Txt style={styles.emoji}>{e}</Txt>
+                        </Reanimated.View>
+                      </Pressable>
+                    ))}
+                    <Pressable
+                      onPress={() => setEmojiOpen(true)}
+                      style={styles.emojiBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="More emoji"
+                    >
+                      <View style={styles.moreEmoji}>
+                        <Icon name="plus" size={18} color={colors.text} />
+                      </View>
+                    </Pressable>
+                  </Reanimated.View>
+                ) : null}
               </View>
             ) : (
-              <View style={[styles.inputRow, attachOpen && attachExpanded && {display: 'none'}]} pointerEvents="box-none">
-                <View style={styles.composer}>
-                  {recording !== null ? (
-                    <View style={styles.recPanel}>
-                      <RecDot />
-                      <Txt variant="bodyStrong" style={{fontVariant: ['tabular-nums']}}>
+              <>
+                {mentionOptions.length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    keyboardShouldPersistTaps="always"
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.mentionBar}
+                    contentContainerStyle={styles.mentionRow}
+                  >
+                    {mentionOptions.map(p => (
+                      <Pressable
+                        key={p.key}
+                        onPress={() => pickMention(p.name)}
+                        style={styles.mentionChip}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Mention ${p.name}`}
+                      >
+                        <Avatar
+                          name={p.name}
+                          seed={p.key}
+                          uri={
+                            usePeersStore.getState().peers[p.key]?.avatar ??
+                            usePrefsStore.getState().profiles[p.key]?.avatar
+                          }
+                          size={26}
+                        />
+                        <Txt variant="bodyStrong">{firstWord(p.name)}</Txt>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                ) : null}
+                {sel.end > sel.start ? (
+                  <Reanimated.View
+                    entering={FadeInDown.duration(160)}
+                    exiting={FadeOut.duration(100)}
+                    style={styles.fmtBar}
+                  >
+                    <IconButton icon="bold" label="Bold" size="sm" tone="plain" onPress={() => format('bold')} />
+                    <IconButton icon="italic" label="Italic" size="sm" tone="plain" onPress={() => format('italic')} />
+                    <IconButton
+                      icon="strike"
+                      label="Strikethrough"
+                      size="sm"
+                      tone="plain"
+                      onPress={() => format('strike')}
+                    />
+                    <IconButton icon="code" label="Monospace" size="sm" tone="plain" onPress={() => format('mono')} />
+                    <IconButton
+                      icon="spoiler"
+                      label="Spoiler"
+                      size="sm"
+                      tone="plain"
+                      onPress={() => format('spoiler')}
+                    />
+                    <View style={styles.fmtDivider} />
+                    <IconButton icon="scissors" label="Cut" size="sm" tone="plain" onPress={cutSel} />
+                    <IconButton icon="copy" label="Copy" size="sm" tone="plain" onPress={copySel} />
+                    <IconButton icon="clipboard" label="Paste" size="sm" tone="plain" onPress={() => void pasteSel()} />
+                    <IconButton icon="selectAll" label="Select all" size="sm" tone="plain" onPress={selectAllText} />
+                  </Reanimated.View>
+                ) : null}
+                {editing ? (
+                  <Reanimated.View
+                    entering={FadeInDown.duration(200)}
+                    exiting={FadeOutDown.duration(140)}
+                    style={styles.replyBar}
+                  >
+                    <View style={styles.replyAccent} />
+                    <View style={styles.replyBarText}>
+                      <Txt variant="label" tone="accent">
+                        Editing message
+                      </Txt>
+                      <Txt variant="caption" tone="muted" numberOfLines={1}>
+                        {editing.text}
+                      </Txt>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        setEditing(null);
+                        clearComposer();
+                      }}
+                      hitSlop={10}
+                    >
+                      <Icon name="x" size={18} color={colors.textSecondary} />
+                    </Pressable>
+                  </Reanimated.View>
+                ) : replyTo ? (
+                  <Reanimated.View
+                    entering={FadeInDown.duration(200)}
+                    exiting={FadeOutDown.duration(140)}
+                    style={styles.replyBar}
+                  >
+                    <View style={styles.replyAccent} />
+                    <View style={styles.replyBarText}>
+                      <Txt variant="label" tone="accent">
+                        Replying to {replyTo.name}
+                      </Txt>
+                      <Txt variant="caption" tone="muted" numberOfLines={1}>
+                        {replyTo.text}
+                      </Txt>
+                    </View>
+                    <Pressable onPress={() => setReplyTo(null)} hitSlop={10}>
+                      <Icon name="x" size={18} color={colors.textSecondary} />
+                    </Pressable>
+                  </Reanimated.View>
+                ) : null}
+
+                {recording !== null && locked ? (
+                  <View style={styles.lockPanel}>
+                    <View style={styles.lockTop}>
+                      <RecDot paused={paused} />
+                      <Txt variant="title" style={{fontVariant: ['tabular-nums']}}>
                         {formatDuration(recMs)}
                       </Txt>
-                      {/* Slide LEFT to delete. Only pictures, no words: arrows pointing left to a bin, which follows your finger
-                          and turns red as it gets close. (Locking is the capsule above the mic: slide UP.) */}
-                      <Animated.View style={[styles.cancelHint, {transform: [{translateX: cancelShift}]}]} accessibilityLabel="Slide left to delete" accessible>
-                        <Icon name="chevronLeft" size={16} color={colors.textMuted} />
-                        <Icon name="chevronLeft" size={16} color={colors.textSecondary} />
-                        <Animated.View style={[styles.binDot, {backgroundColor: binColor}]}>
-                          <Icon name="trash" size={16} color={colors.text} />
-                        </Animated.View>
-                      </Animated.View>
+                      <Txt variant="caption" tone="muted" style={styles.lockState}>
+                        {paused ? 'Paused' : 'Recording'}
+                      </Txt>
                     </View>
-                  ) : (
-                    <View style={styles.boxRow}>
-                    <TextInput
-                      ref={inputRef}
-                      style={styles.input}
-                      placeholder={editing ? 'Edit message…' : 'Write a message'}
-                      placeholderTextColor={colors.textMuted}
-                      onChangeText={onType}
-                      selection={forcedSel}
-                      onSelectionChange={e => {
-                        setSel(e.nativeEvent.selection);
-                        if (forcedSel) {
-                          setForcedSel(undefined);
-                        }
-                      }}
-                      contextMenuHidden={text.length > 0}
-                      multiline
-                      maxLength={500}>
-                      {toRuns(text, masks).map((r, i) => (
-                        <Text key={i} style={runStyle(r.mask)}>
-                          {r.text}
-                        </Text>
-                      ))}
-                    </TextInput>
-                    {editing ? null : (
-                      <Pressy
-                        onPress={() => {
-                          if (attachOpen) {
-                            setAttachOpen(false);
-                            return;
-                          }
-                          // Photo access is asked (once) first, while the chat is still; the panel opens after the answer.
-                          const keyboardUp = Keyboard.isVisible();
-                          void askGalleryOnce().then(() => {
-                            setAttachInFlow(keyboardUp);
-                            Keyboard.dismiss();
-                            setAttachOpen(true);
-                          });
-                        }}
-                        accessibilityRole="button" accessibilityLabel="Add photo, file or poll" scaleTo={0.9} style={styles.clip}>
-                        <Icon name="paperclip" size={22} color={colors.textSecondary} />
-                      </Pressy>
-                    )}
+                    <LevelBars levels={levels} paused={paused} />
+                    <View style={styles.lockActions}>
+                      <IconButton
+                        icon="trash"
+                        label="Delete recording"
+                        tone="danger"
+                        size="lg"
+                        onPress={() => void cancelRecording()}
+                      />
+                      <IconButton
+                        icon={paused ? 'mic' : 'pause'}
+                        label={paused ? 'Resume recording' : 'Pause recording'}
+                        size="lg"
+                        onPress={() => void togglePause()}
+                      />
+                      <IconButton
+                        icon="send"
+                        label="Send voice note"
+                        active
+                        size="lg"
+                        onPress={() => void finishRecording()}
+                      />
                     </View>
-                  )}
-                </View>
-                {text.trim() || editing ? (
-                  <Pressy onPress={submit} accessibilityRole="button" accessibilityLabel={editing ? 'Save edit' : 'Send'} scaleTo={0.92} style={[styles.tile, styles.tileOn, styles.sendRing]}>
-                    <Rim size={48} />
-                    <Icon name={editing ? 'check' : 'send'} size={21} color={colors.onPrimary} />
-                  </Pressy>
+                  </View>
                 ) : (
-                  <View style={styles.micSlot}>
-                    {recording !== null ? <Animated.View pointerEvents="none" style={[styles.micHalo, {transform: [{scale: haloScale}]}]} /> : null}
-                    {recording !== null || demo ? (
-                      <>
-                        {/* slide UP into this capsule to lock: it closes in as you go */}
-                        <Animated.View pointerEvents="none" style={[styles.lockCapsule, {opacity: lockIn, height: capsuleH}]}>
-                          <Icon name="lock" size={16} color={colors.text} />
-                          <Animated.View style={{opacity: capsuleChev}}>
-                            <Icon name="chevronUp" size={16} color={colors.textMuted} />
+                  <View
+                    style={[styles.inputRow, attachOpen && attachExpanded && {display: 'none'}]}
+                    pointerEvents="box-none"
+                  >
+                    <View style={styles.composer}>
+                      {recording !== null ? (
+                        <View style={styles.recPanel}>
+                          <RecDot />
+                          <Txt variant="bodyStrong" style={{fontVariant: ['tabular-nums']}}>
+                            {formatDuration(recMs)}
+                          </Txt>
+                          {/* Slide LEFT to delete: arrows to a bin that follows the finger and turns red. (Slide UP locks.) */}
+                          <Animated.View
+                            style={[styles.cancelHint, {transform: [{translateX: cancelShift}]}]}
+                            accessibilityLabel="Slide left to delete"
+                            accessible
+                          >
+                            <Icon name="chevronLeft" size={16} color={colors.textMuted} />
+                            <Icon name="chevronLeft" size={16} color={colors.textSecondary} />
+                            <Animated.View style={[styles.binDot, {backgroundColor: binColor}]}>
+                              <Icon name="trash" size={16} color={colors.text} />
+                            </Animated.View>
                           </Animated.View>
-                        </Animated.View>
-                      </>
-                    ) : null}
-                    {/* the same "slide left to delete" picture as in the bar, shown when you only tapped */}
-                    {demo && recording === null ? (
-                      <View pointerEvents="none" style={styles.demoBin}>
-                        <Icon name="chevronLeft" size={16} color={colors.textMuted} />
-                        <Icon name="chevronLeft" size={16} color={colors.textSecondary} />
-                        <View style={styles.binDot}>
-                          <Icon name="trash" size={16} color={colors.text} />
                         </View>
-                      </View>
-                    ) : null}
-                    <Animated.View
-                      {...micPan.panHandlers}
-                      accessible
-                      accessibilityRole="button"
-                      accessibilityLabel="Hold to record a voice note, slide left to cancel, slide up to lock"
-                      style={[styles.tile, styles.tileOn, styles.sendRing, recording !== null && styles.tileLive, {transform: [{translateX: slide.x}, {translateY: slide.y}]}]}>
-                      <Rim size={48} />
-                      <Icon name="mic" size={22} color={colors.onPrimary} />
-                    </Animated.View>
+                      ) : (
+                        <View style={styles.boxRow}>
+                          <TextInput
+                            ref={inputRef}
+                            style={styles.input}
+                            placeholder={editing ? 'Edit message…' : 'Write a message'}
+                            placeholderTextColor={colors.textMuted}
+                            onChangeText={onType}
+                            selection={forcedSel}
+                            onSelectionChange={e => {
+                              setSel(e.nativeEvent.selection);
+                              if (forcedSel) {
+                                setForcedSel(undefined);
+                              }
+                            }}
+                            contextMenuHidden={text.length > 0}
+                            multiline
+                            maxLength={500}
+                          >
+                            {toRuns(text, masks).map((r, i) => (
+                              <Text key={i} style={runStyle(r.mask)}>
+                                {r.text}
+                              </Text>
+                            ))}
+                          </TextInput>
+                          {editing ? null : (
+                            <Pressy
+                              onPress={() => {
+                                if (attachOpen) {
+                                  setAttachOpen(false);
+                                  return;
+                                }
+                                // Photo access is asked (once) first, while the chat is still; the panel opens after the answer.
+                                const keyboardUp = Keyboard.isVisible();
+                                void askGalleryOnce().then(() => {
+                                  setAttachInFlow(keyboardUp);
+                                  Keyboard.dismiss();
+                                  setAttachOpen(true);
+                                });
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel="Add photo, file or poll"
+                              scaleTo={0.9}
+                              style={styles.clip}
+                            >
+                              <ClipIcon open={attachOpen} />
+                            </Pressy>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                    {text.trim() || editing ? (
+                      <Reanimated.View entering={ZoomIn.duration(170)}>
+                        <Pressy
+                          onPress={submit}
+                          accessibilityRole="button"
+                          accessibilityLabel={editing ? 'Save edit' : 'Send'}
+                          scaleTo={0.92}
+                          style={[styles.tile, styles.tileOn, styles.sendRing]}
+                        >
+                          <Rim size={48} />
+                          <Icon name={editing ? 'check' : 'send'} size={21} color={colors.onPrimary} />
+                        </Pressy>
+                      </Reanimated.View>
+                    ) : (
+                      <Reanimated.View entering={ZoomIn.duration(170)} style={styles.micSlot}>
+                        {recording !== null ? (
+                          <Animated.View
+                            pointerEvents="none"
+                            style={[styles.micHalo, {transform: [{scale: haloScale}]}]}
+                          />
+                        ) : null}
+                        {recording !== null || demo ? (
+                          // slide UP into this capsule to lock: it closes in as you go
+                          <Animated.View
+                            pointerEvents="none"
+                            style={[styles.lockCapsule, {opacity: lockIn, height: capsuleH}]}
+                          >
+                            <Icon name="lock" size={16} color={colors.text} />
+                            <Animated.View style={{opacity: capsuleChev}}>
+                              <Icon name="chevronUp" size={16} color={colors.textMuted} />
+                            </Animated.View>
+                          </Animated.View>
+                        ) : null}
+                        {/* the same "slide left to delete" picture as in the bar, shown when you only tapped */}
+                        {demo && recording === null ? (
+                          <View pointerEvents="none" style={styles.demoBin}>
+                            <Icon name="chevronLeft" size={16} color={colors.textMuted} />
+                            <Icon name="chevronLeft" size={16} color={colors.textSecondary} />
+                            <View style={styles.binDot}>
+                              <Icon name="trash" size={16} color={colors.text} />
+                            </View>
+                          </View>
+                        ) : null}
+                        <Animated.View
+                          {...micPan.panHandlers}
+                          accessible
+                          accessibilityRole="button"
+                          accessibilityLabel="Hold to record a voice note, slide left to cancel, slide up to lock"
+                          style={[
+                            styles.tile,
+                            styles.tileOn,
+                            styles.sendRing,
+                            recording !== null && styles.tileLive,
+                            {transform: [{translateX: slide.x}, {translateY: slide.y}]},
+                          ]}
+                        >
+                          <Rim size={48} />
+                          <Icon name="mic" size={22} color={colors.onPrimary} />
+                        </Animated.View>
+                      </Reanimated.View>
+                    )}
                   </View>
                 )}
-              </View>
+                {/* The keyboard was up: the panel takes its place, in the same spot. */}
+                {attachInFlow ? attachPanel : null}
+              </>
             )}
-            {/* The keyboard was up: the panel takes its place, in the same spot. */}
-            {attachInFlow ? attachPanel : null}
-          </>
-        )}
-        </View>
-
-        {/* Otherwise it floats over the bottom of the chat and takes no room: the chat does not move. */}
-        {!attachInFlow && !blocked && connected && !selecting && !(secret && secret.status !== 'ready') ? (
-          <View style={styles.attachOverlay} pointerEvents="box-none">
-            {attachPanel}
           </View>
-        ) : null}
-      </Screen>
 
-      {/* ⋮ menu while messages are selected */}
-      <Popover visible={selMoreOpen} onClose={() => setSelMoreOpen(false)} align="right">
-        {selActions.map(a => (
-          <MoreItem
-            key={a.label}
-            icon={a.icon}
-            label={a.label}
-            onPress={() => {
-              setSelMoreOpen(false);
-              a.onPress();
-            }}
-          />
-        ))}
-      </Popover>
+          {/* Otherwise it floats over the bottom of the chat and takes no room: the chat does not move. */}
+          {!attachInFlow && !blocked && connected && !selecting && !(secret && secret.status !== 'ready') ? (
+            <View style={styles.attachOverlay} pointerEvents="box-none">
+              {attachPanel}
+            </View>
+          ) : null}
+        </Screen>
 
-      {/* All emoji */}
-      <Sheet visible={emojiOpen} onClose={() => setEmojiOpen(false)} title="React with…">
-        <View style={styles.emojiGrid}>
-          {MORE_EMOJIS.map(e => (
-            <Pressable key={e} onPress={() => doReact(e)} style={styles.emojiCell}>
-              <Txt style={styles.emoji}>{e}</Txt>
+        <Popover visible={selMoreOpen} onClose={() => setSelMoreOpen(false)} align="right">
+          {selActions.map(a => (
+            <PopoverItem
+              key={a.label}
+              icon={a.icon}
+              label={a.label}
+              onPress={() => {
+                setSelMoreOpen(false);
+                a.onPress();
+              }}
+            />
+          ))}
+        </Popover>
+
+        <Sheet visible={emojiOpen} onClose={() => setEmojiOpen(false)} title="React with…">
+          <View style={styles.emojiGrid}>
+            {MORE_EMOJIS.map(e => (
+              <Pressable key={e} onPress={() => doReact(e)} style={styles.emojiCell}>
+                <Txt style={styles.emoji}>{e}</Txt>
+              </Pressable>
+            ))}
+          </View>
+        </Sheet>
+
+        <Sheet visible={!!reactionsFor} onClose={() => setReactionsFor(null)} title="Reactions" scroll>
+          {reactionList.map((r, i) => (
+            <View key={`${r.from}${i}`} style={styles.reactRow}>
+              <Txt style={styles.emoji}>{r.emoji}</Txt>
+              <Txt variant="body">{r.from}</Txt>
+            </View>
+          ))}
+        </Sheet>
+
+        <Sheet visible={!!forwardOf} onClose={() => setForwardOf(null)} title="Forward to…" scroll>
+          {groups.map(g => (
+            <Pressable key={g.id} style={styles.pickRow} onPress={() => void forwardTo(g.id, 'group', g.name)}>
+              <GroupAvatar pic={g.pic} size={38} />
+              <Txt variant="bodyStrong">{g.name}</Txt>
             </Pressable>
           ))}
-        </View>
-      </Sheet>
+          {paired
+            .filter(p => !usePrefsStore.getState().isBlocked(p.publicKey))
+            .map(p => {
+              const name = usePrefsStore.getState().nameFor(p.publicKey, p.name);
+              return (
+                <Pressable
+                  key={p.publicKey}
+                  style={styles.pickRow}
+                  onPress={() => void forwardTo(p.publicKey, 'direct', name)}
+                >
+                  <Avatar
+                    name={name}
+                    seed={p.publicKey}
+                    uri={usePeersStore.getState().peers[p.publicKey]?.avatar}
+                    size={38}
+                  />
+                  <Txt variant="bodyStrong">{name}</Txt>
+                </Pressable>
+              );
+            })}
+          {groups.length + paired.length === 0 ? (
+            <Txt variant="caption" tone="muted">
+              Connect with someone first to forward messages.
+            </Txt>
+          ) : null}
+        </Sheet>
 
-      {/* Who reacted */}
-      <Sheet visible={!!reactionsFor} onClose={() => setReactionsFor(null)} title="Reactions" scroll>
-        {reactionList.map((r, i) => (
-          <View key={`${r.from}${i}`} style={styles.reactRow}>
-            <Txt style={styles.emoji}>{r.emoji}</Txt>
-            <Txt variant="body">{r.from}</Txt>
-          </View>
-        ))}
-      </Sheet>
-
-      {/* Forward to… */}
-      <Sheet visible={!!forwardOf} onClose={() => setForwardOf(null)} title="Forward to…" scroll>
-        {groups.map(g => (
-          <Pressable key={g.id} style={styles.pickRow} onPress={() => void forwardTo(g.id, 'group', g.name)}>
-            <GroupAvatar pic={g.pic} size={38} />
-            <Txt variant="bodyStrong">{g.name}</Txt>
-          </Pressable>
-        ))}
-        {paired
-          .filter(p => !usePrefsStore.getState().isBlocked(p.publicKey))
-          .map(p => {
-            const name = usePrefsStore.getState().nameFor(p.publicKey, p.name);
-            return (
-              <Pressable key={p.publicKey} style={styles.pickRow} onPress={() => void forwardTo(p.publicKey, 'direct', name)}>
-                <Avatar name={name} seed={p.publicKey} uri={usePeersStore.getState().peers[p.publicKey]?.avatar} size={38} />
-                <Txt variant="bodyStrong">{name}</Txt>
-              </Pressable>
-            );
-          })}
-        {groups.length + paired.length === 0 ? (
-          <Txt variant="caption" tone="muted">
-            Connect with someone first to forward messages.
-          </Txt>
-        ) : null}
-      </Sheet>
-
-      {/* ⋮ menu */}
-      <Popover visible={moreOpen} onClose={() => setMoreOpen(false)} align="right">
-        <MoreItem icon="user" label={kind === 'group' ? 'Group info' : 'View profile'} onPress={() => { setMoreOpen(false); openInfo(); }} />
-        <MoreItem icon="search" label="Search in chat" onPress={() => { setMoreOpen(false); setSearching(true); }} />
-        <MoreItem icon="check" label="Select messages" onPress={() => { setMoreOpen(false); setSelecting(true); setSelected([]); }} />
-        <MoreItem icon="star" label="Starred messages" onPress={() => { setMoreOpen(false); nav.navigate('Starred'); }} />
-        <MoreItem
-          icon={muted ? 'bell' : 'bellOff'}
-          label={muted ? `Unmute (${muteLabel(prefs) ?? 'muted'})` : 'Mute notifications'}
-          onPress={() => (muted ? setMute(null) : setMuteOpen(true))}
-        />
-        {secret ? <MoreItem icon="trash" label="End secret chat" danger onPress={endSecret} /> : null}
-        {kind !== 'nearby' && connected ? (
-          <MoreItem
-            icon="clock"
-            label={secret ? `Self-destruct timer · ${secretTimerText(prefs?.disappear ?? 0)}` : `Disappearing · ${disappearLabel(prefs?.disappear)}`}
+        <Popover visible={moreOpen} onClose={() => setMoreOpen(false)} align="right">
+          <PopoverItem
+            icon="user"
+            label={kind === 'group' ? 'Group info' : 'View profile'}
             onPress={() => {
               setMoreOpen(false);
-              setDisOpen(true);
+              openInfo();
             }}
           />
-        ) : null}
-        <MoreItem icon="trash" label="Clear chat" onPress={confirmClear} />
-        <MoreItem
-          icon="lock"
-          label={lockCtl.locked ? 'Unlock chat' : 'Lock chat'}
-          onPress={() => {
-            setMoreOpen(false);
-            lockCtl.toggle();
+          <PopoverItem
+            icon="search"
+            label="Search in chat"
+            onPress={() => {
+              setMoreOpen(false);
+              setSearching(true);
+            }}
+          />
+          <PopoverItem
+            icon="check"
+            label="Select messages"
+            onPress={() => {
+              setMoreOpen(false);
+              setSelecting(true);
+              setSelected([]);
+            }}
+          />
+          <PopoverItem
+            icon="star"
+            label="Starred messages"
+            onPress={() => {
+              setMoreOpen(false);
+              nav.navigate('Starred');
+            }}
+          />
+          <PopoverItem
+            icon={muted ? 'bell' : 'bellOff'}
+            label={muted ? `Unmute (${muteLabel(prefs) ?? 'muted'})` : 'Mute notifications'}
+            onPress={() => (muted ? setMute(null) : setMuteOpen(true))}
+          />
+          {secret ? <PopoverItem icon="trash" label="End secret chat" danger onPress={endSecret} /> : null}
+          {kind !== 'nearby' && connected ? (
+            <PopoverItem
+              icon="clock"
+              label={
+                secret
+                  ? `Self-destruct timer · ${secretTimerText(prefs?.disappear ?? 0)}`
+                  : `Disappearing · ${disappearLabel(prefs?.disappear)}`
+              }
+              onPress={() => {
+                setMoreOpen(false);
+                setDisOpen(true);
+              }}
+            />
+          ) : null}
+          <PopoverItem icon="trash" label="Clear chat" onPress={confirmClear} />
+          <PopoverItem
+            icon="lock"
+            label={lockCtl.locked ? 'Unlock chat' : 'Lock chat'}
+            onPress={() => {
+              setMoreOpen(false);
+              lockCtl.toggle();
+            }}
+          />
+          <PopoverItem
+            icon="wallpaper"
+            label="Chat wallpaper"
+            onPress={() => {
+              setMoreOpen(false);
+              nav.navigate('SettingsChats');
+            }}
+          />
+          {kind === 'direct' && !isSelf ? <PopoverItem icon="ban" label="Block" danger onPress={confirmBlock} /> : null}
+        </Popover>
+
+        <Sheet visible={muteOpen} onClose={() => setMuteOpen(false)} title="Mute notifications">
+          {[
+            {label: 'For 1 hour', ms: 3600_000},
+            {label: 'For 8 hours', ms: 8 * 3600_000},
+            {label: 'For 1 week', ms: 7 * 24 * 3600_000},
+            {label: 'Until I turn it back on', ms: MUTE_FOREVER},
+          ].map(c => (
+            <Pressable key={c.label} style={styles.pickRow} onPress={() => setMute(c.ms)}>
+              <Txt variant="body">{c.label}</Txt>
+            </Pressable>
+          ))}
+        </Sheet>
+
+        <PollCreator
+          visible={pollOpen}
+          onClose={() => setPollOpen(false)}
+          onCreate={(q, o, st) => {
+            setPollOpen(false);
+            void sendPoll(conversationId, kind, q, o, {
+              multi: st.multi,
+              anon: st.anon,
+              quiz: st.quiz,
+              explain: st.explain,
+              closeInMs: st.closeInMs,
+            });
           }}
         />
-        <MoreItem icon="wallpaper" label="Chat wallpaper" onPress={() => { setMoreOpen(false); nav.navigate('SettingsChats'); }} />
-        {kind === 'direct' && !isSelf ? <MoreItem icon="ban" label="Block" danger onPress={confirmBlock} /> : null}
-      </Popover>
 
-      <Sheet visible={muteOpen} onClose={() => setMuteOpen(false)} title="Mute notifications">
-        {[
-          {label: 'For 1 hour', ms: 3600_000},
-          {label: 'For 8 hours', ms: 8 * 3600_000},
-          {label: 'For 1 week', ms: 7 * 24 * 3600_000},
-          {label: 'Until I turn it back on', ms: MUTE_FOREVER},
-        ].map(c => (
-          <Pressable key={c.label} style={styles.pickRow} onPress={() => setMute(c.ms)}>
-            <Txt variant="body">{c.label}</Txt>
-          </Pressable>
-        ))}
-      </Sheet>
-
-      <PollCreator
-        visible={pollOpen}
-        onClose={() => setPollOpen(false)}
-        onCreate={(q, o, st) => {
-          setPollOpen(false);
-          void sendPoll(conversationId, kind, q, o, {multi: st.multi, anon: st.anon, quiz: st.quiz, explain: st.explain, closeInMs: st.closeInMs});
-        }}
-      />
-
-      <ImageViewer
-        image={curImage}
-        gallery={gallery ? {images: gallery.images, index: gallery.index, onIndex: i => setGallery(g => (g ? {...g, index: i} : g))} : undefined}
-        onClose={closeViewer}
-        onSave={gallery ? () => void saveAll(gallery.images) : viewing && !viewingOnce ? () => void saveImage(viewing) : undefined}
-        saveLabel={gallery && gallery.images.length > 1 ? `Save all ${gallery.images.length} photos` : undefined}
-        actions={
-          curImage && !viewingOnce
-            ? [
-                {
-                  icon: 'wallpaper',
-                  label: 'Use as chat background',
-                  onPress: () => {
-                    void saveBlob('wallpaper', curImage).then(() => {
-                      useSettingsStore.getState().setApp({wallpaper: 'photo'});
-                      toast('Set as your chat background');
-                    });
+        <ImageViewer
+          image={curImage}
+          gallery={
+            gallery
+              ? {
+                  images: gallery.images,
+                  index: gallery.index,
+                  onIndex: i => setGallery(g => (g ? {...g, index: i} : g)),
+                }
+              : undefined
+          }
+          onClose={closeViewer}
+          onSave={
+            gallery
+              ? () => void saveAll(gallery.images)
+              : viewing && !viewingOnce
+                ? () => void saveImage(viewing)
+                : undefined
+          }
+          saveLabel={gallery && gallery.images.length > 1 ? `Save all ${gallery.images.length} photos` : undefined}
+          actions={
+            curImage && !viewingOnce
+              ? [
+                  {
+                    icon: 'wallpaper',
+                    label: 'Use as chat background',
+                    onPress: () => {
+                      void saveBlob('wallpaper', curImage).then(() => {
+                        useSettingsStore.getState().setApp({wallpaper: 'photo'});
+                        toast('Set as your chat background');
+                      });
+                    },
                   },
-                },
-              ]
-            : undefined
-        }
-        onReply={
-          curImage && !viewingOnce && kind !== 'nearby'
-            ? t => {
-                void sendText(conversationId, kind, t, {name: title, text: 'Photo'});
-                toast('Sent');
+                ]
+              : undefined
+          }
+          onReply={
+            curImage && !viewingOnce && kind !== 'nearby'
+              ? t => {
+                  void sendText(conversationId, kind, t, {name: title, text: 'Photo'});
+                  toast('Sent');
+                }
+              : undefined
+          }
+          caption={
+            [
+              viewCap,
+              viewingOnce
+                ? viewSecs
+                  ? `Closes in ${Math.max(0, viewLeft)} s and is then deleted`
+                  : 'View once — it disappears when you close it'
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n\n') || undefined
+          }
+        />
+        {lockCtl.modal}
+
+        <MediaComposer
+          visible={outbox.length > 0 && !composerAside}
+          items={outbox}
+          title={title}
+          maxItems={MAX_OUT}
+          spoiler={photoSpoiler}
+          onSpoiler={setPhotoSpoiler}
+          timer={kind === 'direct' ? photoTimer : undefined}
+          onTimer={setPhotoTimer}
+          onRotate={key => void rotateItem(key)}
+          onEdit={setEditKey}
+          caption={outCaption}
+          onCaption={setOutCaption}
+          onRemove={key => setOutbox(o => o.filter(x => x.key !== key))}
+          onAdd={() => {
+            setComposerAside(true);
+            setAttachInFlow(false);
+            setAttachOpen(true);
+          }}
+          onClose={() => {
+            setOutbox([]);
+            setOutCaption('');
+          }}
+          onSend={() => void sendOutbox()}
+          sizeLabel={formatBytes}
+          fileIcon={mime => (kindOfMime(mime) === 'video' ? 'video' : kindOfMime(mime) === 'audio' ? 'mic' : 'file')}
+        />
+
+        <PhotoEditor
+          visible={!!editKey}
+          base64={(() => {
+            const it = outbox.find(o => o.key === editKey);
+            return it && it.kind === 'photo' ? it.base64 : null;
+          })()}
+          onCancel={() => setEditKey(null)}
+          onDone={b64 => {
+            setOutbox(o => o.map(x => (x.key === editKey && x.kind === 'photo' ? {...x, base64: b64} : x)));
+            setEditKey(null);
+          }}
+        />
+
+        <DisappearSheet
+          visible={disOpen}
+          onClose={() => setDisOpen(false)}
+          value={prefs?.disappear}
+          {...(secret
+            ? {
+                title: 'Self-destruct timer',
+                note: 'Every message in this secret chat deletes itself from both phones after this time.',
+                choices: SECRET_TIMERS.map(ms => ({ms, label: ms === 0 ? 'Off' : secretTimerText(ms)})),
               }
-            : undefined
-        }
-        caption={
-          [viewCap, viewingOnce ? (viewSecs ? `Closes in ${Math.max(0, viewLeft)} s and is then deleted` : 'View once — it disappears when you close it') : '']
-            .filter(Boolean)
-            .join('\n\n') || undefined
-        }
-      />
-      {lockCtl.modal}
-
-      {/* Everything chosen, as a full-screen preview with a caption, ready to send together */}
-      <MediaComposer
-        visible={outbox.length > 0 && !composerAside}
-        items={outbox}
-        title={title}
-        maxItems={MAX_OUT}
-        spoiler={photoSpoiler}
-        onSpoiler={setPhotoSpoiler}
-        timer={kind === 'direct' ? photoTimer : undefined}
-        onTimer={setPhotoTimer}
-        onRotate={key => void rotateItem(key)}
-        onEdit={setEditKey}
-        caption={outCaption}
-        onCaption={setOutCaption}
-        onRemove={key => setOutbox(o => o.filter(x => x.key !== key))}
-        onAdd={() => {
-          setComposerAside(true);
-          setAttachInFlow(false);
-          setAttachOpen(true);
-        }}
-        onClose={() => {
-          setOutbox([]);
-          setOutCaption('');
-        }}
-        onSend={() => void sendOutbox()}
-        sizeLabel={formatBytes}
-        fileIcon={mime => (kindOfMime(mime) === 'video' ? 'video' : kindOfMime(mime) === 'audio' ? 'mic' : 'file')}
-      />
-
-      <PhotoEditor
-        visible={!!editKey}
-        base64={(() => {
-          const it = outbox.find(o => o.key === editKey);
-          return it && it.kind === 'photo' ? it.base64 : null;
-        })()}
-        onCancel={() => setEditKey(null)}
-        onDone={b64 => {
-          setOutbox(o => o.map(x => (x.key === editKey && x.kind === 'photo' ? {...x, base64: b64} : x)));
-          setEditKey(null);
-        }}
-      />
-
-      <DisappearSheet
-        visible={disOpen}
-        onClose={() => setDisOpen(false)}
-        value={prefs?.disappear}
-        {...(secret
-          ? {
-              title: 'Self-destruct timer',
-              note: 'Every message in this secret chat deletes itself from both phones after this time.',
-              choices: SECRET_TIMERS.map(ms => ({ms, label: ms === 0 ? 'Off' : secretTimerText(ms)})),
-            }
-          : {})}
-        onPick={ms => {
-          useChatStore.getState().setDisappear(conversationId, kind, ms);
-          setDisOpen(false);
-        }}
-      />
-    </KeyboardAvoidingView>
+            : {})}
+          onPick={ms => {
+            useChatStore.getState().setDisappear(conversationId, kind, ms);
+            setDisOpen(false);
+          }}
+        />
+      </KeyboardAvoidingView>
     </FileCtx.Provider>
   );
 }
@@ -2243,7 +2831,18 @@ function LevelBars({levels, paused}: {levels: number[]; paused?: boolean}) {
         const empty = v < 0;
         const h = empty ? 4 : Math.max(5, Math.min(42, Math.sqrt(v / 14000) * 42));
         const fade = 0.3 + 0.7 * (i / (N - 1));
-        return <View key={i} style={{width: 3, height: h, borderRadius: 2, backgroundColor: empty || paused ? colors.border : colors.primary, opacity: empty ? 1 : paused ? 0.6 : fade}} />;
+        return (
+          <View
+            key={i}
+            style={{
+              width: 3,
+              height: h,
+              borderRadius: 2,
+              backgroundColor: empty || paused ? colors.border : colors.primary,
+              opacity: empty ? 1 : paused ? 0.6 : fade,
+            }}
+          />
+        );
       })}
     </View>
   );
@@ -2270,12 +2869,7 @@ function runStyle(mask: number): TextStyle {
   return st;
 }
 
-function MoreItem({icon, label, onPress, danger}: {icon: IconName; label: string; onPress: () => void; danger?: boolean}) {
-  return <PopoverItem icon={icon} label={label} onPress={onPress} danger={danger} />;
-}
-
-// --- Message bubble: swipe-to-reply + measures for the reaction anchor ------
-function MessageBubble({
+export function MessageBubble({
   msg,
   grouped,
   showSender,
@@ -2326,11 +2920,17 @@ function MessageBubble({
   onReveal: (id: string) => void;
 }) {
   const ref = useRef<View>(null);
-  // A new message eases in (fades and rises a little) instead of appearing at once.
+  // A message that has just been sent or received springs in from its side (yours rise out of the message box); older ones only fade.
+  const fresh = useRef(Date.now() - msg.timestamp < 2500).current;
   const appear = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(appear, {toValue: 1, duration: 240, useNativeDriver: true}).start();
-  }, [appear]);
+    if (fresh) {
+      Animated.spring(appear, {toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true}).start();
+    } else {
+      Animated.timing(appear, {toValue: 1, duration: 240, useNativeDriver: true}).start();
+    }
+  }, [appear, fresh]);
+  const fromSide = msg.mine ? 18 : -18;
   // A fixed pixel limit, not a percentage: a percentage made long messages wrap at the wrong width and leave a tall empty bubble.
   const {width: winW} = useWindowDimensions();
   const tx = useRef(new Animated.Value(0)).current;
@@ -2339,7 +2939,8 @@ function MessageBubble({
 
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => !selectingRef.current && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onMoveShouldSetPanResponder: (_e, g) =>
+        !selectingRef.current && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderMove: (_e, g) => {
         if (g.dx > 0) {
           tx.setValue(Math.min(g.dx, 72));
@@ -2361,38 +2962,98 @@ function MessageBubble({
   const isMedia = (msg.type === 'image' && !msg.viewOnce) || (msg.type === 'file' && msg.file?.kind === 'video');
 
   return (
-    <Animated.View style={[styles.row, msg.mine ? styles.mineRow : styles.theirRow, {marginTop: grouped ? 2 : spacing.sm}, selected && styles.rowSelected, {opacity: appear, transform: [{translateY: appear.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
+    <Animated.View
+      style={[
+        styles.row,
+        msg.mine ? styles.mineRow : styles.theirRow,
+        {marginTop: grouped ? 2 : spacing.sm},
+        {
+          opacity: appear,
+          transform: [{translateY: appear.interpolate({inputRange: [0, 1], outputRange: [fresh ? 0 : 10, 0]})}],
+        },
+      ]}
+    >
+      <SelectBand on={selected} />
+      {flash ? <FlashBand /> : null}
       {selecting ? (
-        <Pressable onPress={() => onToggle(msg.id)} style={[styles.check, msg.mine ? styles.checkLeft : styles.checkRight, selected && styles.checkOn]} hitSlop={8} accessibilityRole="checkbox" accessibilityState={{checked: selected}}>
+        <Pressable
+          onPress={() => onToggle(msg.id)}
+          style={[styles.check, msg.mine ? styles.checkLeft : styles.checkRight, selected && styles.checkOn]}
+          hitSlop={8}
+          accessibilityRole="checkbox"
+          accessibilityState={{checked: selected}}
+        >
           {selected ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3} /> : null}
         </Pressable>
       ) : null}
-      <Animated.View style={[styles.swipeIcon, groupAvatar !== undefined ? {left: 46} : null, {opacity: tx.interpolate({inputRange: [0, 40], outputRange: [0, 1]})}]}>
+      <Animated.View
+        style={[
+          styles.swipeIcon,
+          groupAvatar !== undefined ? {left: 46} : null,
+          {opacity: tx.interpolate({inputRange: [0, 40], outputRange: [0, 1]})},
+        ]}
+      >
         <Icon name="reply" size={16} color={colors.primaryBright} />
       </Animated.View>
       {groupAvatar !== undefined ? (
         <View style={styles.avatarSlot}>
           {groupAvatar ? (
-            <Pressable onPress={selecting ? () => onToggle(msg.id) : () => onOpenPerson?.(groupAvatar.seed)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${groupAvatar.name}’s profile`}>
+            <Pressable
+              onPress={selecting ? () => onToggle(msg.id) : () => onOpenPerson?.(groupAvatar.seed)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`${groupAvatar.name}’s profile`}
+            >
               <Avatar name={groupAvatar.name} seed={groupAvatar.seed} uri={groupAvatar.uri} size={32} />
             </Pressable>
           ) : null}
         </View>
       ) : null}
-      <Animated.View style={{transform: [{translateX: tx}], maxWidth: Math.round(winW * 0.8), flexShrink: 1}} {...pan.panHandlers}>
+      <Animated.View
+        style={{
+          transform: [
+            {translateX: tx},
+            {translateX: appear.interpolate({inputRange: [0, 1], outputRange: [fresh ? fromSide : 0, 0]})},
+            {translateY: appear.interpolate({inputRange: [0, 1], outputRange: [fresh ? 40 : 0, 0]})},
+            {scale: appear.interpolate({inputRange: [0, 1], outputRange: [fresh ? 0.82 : 1, 1]})},
+          ],
+          maxWidth: Math.round(winW * 0.8),
+          flexShrink: 1,
+        }}
+        {...pan.panHandlers}
+      >
         <Pressable onLongPress={measure} onPress={selecting ? () => onToggle(msg.id) : undefined} delayLongPress={220}>
-          <View ref={ref} collapsable={false} style={[styles.bubble, msg.mine ? styles.mine : styles.their, isMedia && styles.bubbleMedia]}>
-            <BubbleContent media={isMedia}  msg={msg} votes={votes} onVote={onVote} showSender={showSender} onOpenImage={onOpenImage} onJump={onJump} revealed={revealed} onReveal={onReveal} album={album} onOpenAlbum={onOpenAlbum} press={{selecting, toggle: () => onToggle(msg.id), longPress: measure}} />
+          <View
+            ref={ref}
+            collapsable={false}
+            style={[styles.bubble, msg.mine ? styles.mine : styles.their, isMedia && styles.bubbleMedia]}
+          >
+            <BubbleContent
+              media={isMedia}
+              msg={msg}
+              votes={votes}
+              onVote={onVote}
+              showSender={showSender}
+              onOpenImage={onOpenImage}
+              onJump={onJump}
+              revealed={revealed}
+              onReveal={onReveal}
+              album={album}
+              onOpenAlbum={onOpenAlbum}
+              press={{selecting, toggle: () => onToggle(msg.id), longPress: measure}}
+            />
           </View>
           {pinned ? (
             <View style={[styles.pinMark, msg.mine ? {left: -8} : {right: -8}]} pointerEvents="none">
               <Icon name="pin" size={11} color="#FFFFFF" />
             </View>
           ) : null}
-          {flash ? <FlashRing /> : null}
         </Pressable>
         {reactions.length > 0 ? (
-          <Pressable onPress={() => onShowReactions(msg.id)} style={[styles.reactions, msg.mine ? styles.reactionsMine : undefined]}>
+          <Pressable
+            onPress={() => onShowReactions(msg.id)}
+            style={[styles.reactions, msg.mine ? styles.reactionsMine : undefined]}
+          >
             {reactions.map(([emoji, count]) => (
               <View key={emoji} style={styles.reactChip}>
                 <Txt style={styles.reactEmoji}>{emoji}</Txt>
@@ -2410,14 +3071,47 @@ function MessageBubble({
   );
 }
 
-/** A bright outline that pulses three times around a message (so you can see which one a pinned-message tap went to). */
-function FlashRing() {
+/** The paperclip tilts and grows a little while the attach panel is open. */
+function ClipIcon({open}: {open: boolean}) {
+  const v = useSharedValue(0);
+  useEffect(() => {
+    v.value = withSpring(open ? 1 : 0, {damping: 11, stiffness: 220, mass: 0.7});
+  }, [open, v]);
+  const style = useAnimatedStyle(() => ({transform: [{rotate: `${v.value * -45}deg`}, {scale: 1 + v.value * 0.12}]}));
+  return (
+    <Reanimated.View style={style}>
+      <Icon name="paperclip" size={22} color={open ? colors.primaryBright : colors.textSecondary} />
+    </Reanimated.View>
+  );
+}
+
+/** The soft band behind a selected message; it fades in and out so the row never twitches. */
+function SelectBand({on}: {on: boolean}) {
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const used = useRef(on);
+  if (on) {
+    used.current = true;
+  }
+  useEffect(() => {
+    Animated.timing(v, {toValue: on ? 1 : 0, duration: 180, useNativeDriver: true}).start();
+  }, [on, v]);
+  if (!used.current) {
+    return null;
+  }
+  return <Animated.View pointerEvents="none" style={[styles.selectBand, {opacity: v}]} />;
+}
+
+/** The jumped-to message: a soft band across its row that fades in once and slowly away. */
+function FlashBand() {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const pulse = [Animated.timing(v, {toValue: 1, duration: 160, useNativeDriver: true}), Animated.timing(v, {toValue: 0.25, duration: 320, useNativeDriver: true})];
-    Animated.sequence([...pulse, ...pulse, Animated.timing(v, {toValue: 1, duration: 160, useNativeDriver: true}), Animated.timing(v, {toValue: 0, duration: 900, useNativeDriver: true})]).start();
+    Animated.sequence([
+      Animated.timing(v, {toValue: 1, duration: 220, useNativeDriver: true}),
+      Animated.delay(900),
+      Animated.timing(v, {toValue: 0, duration: 1000, useNativeDriver: true}),
+    ]).start();
   }, [v]);
-  return <Animated.View pointerEvents="none" style={[styles.flashRing, {opacity: v}]} />;
+  return <Animated.View pointerEvents="none" style={[styles.flashBand, {opacity: v}]} />;
 }
 
 function BubbleContent({
@@ -2455,14 +3149,21 @@ function BubbleContent({
     ? {
         borderRadius: radius.lg - 3,
         ...(msg.replyTo || showSender ? {borderTopLeftRadius: 8, borderTopRightRadius: 8} : {}),
-        ...(hasCaption ? {borderBottomLeftRadius: 8, borderBottomRightRadius: 8} : msg.mine ? {borderBottomRightRadius: 3} : {borderBottomLeftRadius: 3}),
+        ...(hasCaption
+          ? {borderBottomLeftRadius: 8, borderBottomRightRadius: 8}
+          : msg.mine
+            ? {borderBottomRightRadius: 3}
+            : {borderBottomLeftRadius: 3}),
       }
     : undefined;
   const tick = album && album.length ? album[album.length - 1] : msg; // an album shows one time and one tick: its last photo's
   return (
     <>
       {msg.replyTo ? (
-        <Pressable onPress={() => onJump(msg.replyTo!.text)} style={[styles.quote, msg.mine ? styles.quoteMine : styles.quoteTheir, media && styles.mediaPad]}>
+        <Pressable
+          onPress={() => onJump(msg.replyTo!.text)}
+          style={[styles.quote, msg.mine ? styles.quoteMine : styles.quoteTheir, media && styles.mediaPad]}
+        >
           <Txt variant="label" tone="accent" numberOfLines={1} style={msg.mine ? styles.onMineStrong : undefined}>
             {msg.replyTo.name}
           </Txt>
@@ -2477,12 +3178,32 @@ function BubbleContent({
         </Txt>
       ) : null}
       {msg.type === 'text' ? (
-        <RichText text={(msg.text ?? '').trim().replace(/\n{3,}/g, '\n\n')} color={msg.mine ? colors.onPrimary : colors.text} />
+        <RichText
+          text={(msg.text ?? '').trim().replace(/\n{3,}/g, '\n\n')}
+          color={msg.mine ? colors.onPrimary : colors.text}
+        />
       ) : null}
       {msg.type === 'image' && album && onOpenAlbum ? (
-        <AlbumGrid members={album} total={msg.album?.n ?? album.length} hidden={!!msg.spoiler && !revealed && !msg.mine} onOpen={i => onOpenAlbum(album, i)} onReveal={() => onReveal(msg.id)} selecting={press?.selecting} onToggle={press?.toggle} onLongPress={press?.longPress} corners={corners} />
+        <AlbumGrid
+          members={album}
+          total={msg.album?.n ?? album.length}
+          hidden={!!msg.spoiler && !revealed && !msg.mine}
+          onOpen={i => onOpenAlbum(album, i)}
+          onReveal={() => onReveal(msg.id)}
+          selecting={press?.selecting}
+          onToggle={press?.toggle}
+          onLongPress={press?.longPress}
+          corners={corners}
+        />
       ) : msg.type === 'image' ? (
-        <ImageBubble msg={msg} onOpen={onOpenImage} revealed={revealed} onReveal={onReveal} press={press} corners={corners} />
+        <ImageBubble
+          msg={msg}
+          onOpen={onOpenImage}
+          revealed={revealed}
+          onReveal={onReveal}
+          press={press}
+          corners={corners}
+        />
       ) : null}
       {msg.type === 'file' && msg.file ? <FileBubble msg={msg} press={press} corners={corners} /> : null}
       {(msg.type === 'image' || msg.type === 'file') && msg.caption && !msg.viewOnce ? (
@@ -2494,15 +3215,29 @@ function BubbleContent({
       {msg.type === 'poll' && msg.poll ? (
         <PollView poll={msg.poll} tally={votes} onVote={onVote} mine={msg.mine} />
       ) : null}
-      <View style={[styles.meta, media && !(msg.caption && !msg.viewOnce) && styles.metaOnMedia, media && !!(msg.caption && !msg.viewOnce) && styles.mediaPadMeta]}>
-        {/* an album shows one time and one tick, from its last photo */}
-        {msg.starred ? <Icon name="star" size={10} color={msg.mine ? alpha(colors.onBubbleMine, 0.7) : colors.textMuted} fill={msg.mine ? alpha(colors.onBubbleMine, 0.7) : colors.textMuted} /> : null}
+      <View
+        style={[styles.meta, media && !hasCaption && styles.metaOnMedia, media && hasCaption && styles.mediaPadMeta]}
+      >
+        {msg.starred ? (
+          <Icon
+            name="star"
+            size={10}
+            color={msg.mine ? alpha(colors.onBubbleMine, 0.7) : colors.textMuted}
+            fill={msg.mine ? alpha(colors.onBubbleMine, 0.7) : colors.textMuted}
+          />
+        ) : null}
         {msg.edited ? (
           <Txt variant="label" style={[styles.time, msg.mine ? styles.timeMine : styles.timeTheir]}>
             edited
           </Txt>
         ) : null}
-        <Txt variant="label" style={[styles.time, media && !(msg.caption && !msg.viewOnce) ? styles.timeOnMedia : msg.mine ? styles.timeMine : styles.timeTheir]}>
+        <Txt
+          variant="label"
+          style={[
+            styles.time,
+            media && !hasCaption ? styles.timeOnMedia : msg.mine ? styles.timeMine : styles.timeTheir,
+          ]}
+        >
           {formatTime(tick.timestamp)}
         </Txt>
         {msg.mine && msg.convKind === 'direct' && tick.hops && tick.hops > 0 && tick.status !== 'sending' ? (
@@ -2528,13 +3263,16 @@ function BubbleContent({
   );
 }
 
-/**
- * One call in the chat, laid out like a message: on the RIGHT when you called, on the LEFT when they called. It says what
- * kind of call it was, which way it went, how it ended (or how long it lasted) and when, and tapping it calls back.
- */
+/** One call in the timeline, laid out like a message (right when you called, left when they did). Tap to call back. */
 function CallLine({entry, onCallBack}: {entry: CallEntry; onCallBack: () => void}) {
   const mine = entry.direction === 'outgoing';
-  const kindWord = entry.video ? 'Video call' : 'Voice call';
+  const kindWord = entry.group
+    ? entry.video
+      ? 'Group video call'
+      : 'Group voice call'
+    : entry.video
+      ? 'Video call'
+      : 'Voice call';
   const missed = entry.outcome === 'missed';
   const bad = missed || entry.outcome === 'failed';
   let title = kindWord;
@@ -2566,8 +3304,21 @@ function CallLine({entry, onCallBack}: {entry: CallEntry; onCallBack: () => void
       <Pressable
         onPress={onCallBack}
         accessibilityRole="button"
-        accessibilityLabel={(mine ? 'Outgoing ' : 'Incoming ') + title + '. ' + result + '. ' + formatTime(entry.at) + '. Tap to call back'}
-        style={({pressed}) => [styles.callBubble, mine ? styles.callMine : styles.callTheirs, pressed && {opacity: 0.8}]}>
+        accessibilityLabel={
+          (mine ? 'Outgoing ' : 'Incoming ') +
+          title +
+          '. ' +
+          result +
+          '. ' +
+          formatTime(entry.at) +
+          '. Tap to call back'
+        }
+        style={({pressed}) => [
+          styles.callBubble,
+          mine ? styles.callMine : styles.callTheirs,
+          pressed && {opacity: 0.8},
+        ]}
+      >
         <View style={[styles.callBadge, {backgroundColor: bad ? alpha(colors.danger, 0.16) : colors.primaryDim}]}>
           <Icon name={icon} size={18} color={tone} strokeWidth={2.2} />
         </View>
@@ -2576,7 +3327,12 @@ function CallLine({entry, onCallBack}: {entry: CallEntry; onCallBack: () => void
             {title}
           </Txt>
           <View style={styles.callSub}>
-            <Icon name={mine ? 'arrowUpRight' : 'arrowDownLeft'} size={13} color={bad ? colors.dangerBright : colors.textSecondary} strokeWidth={2.4} />
+            <Icon
+              name={mine ? 'arrowUpRight' : 'arrowDownLeft'}
+              size={13}
+              color={bad ? colors.dangerBright : colors.textSecondary}
+              strokeWidth={2.4}
+            />
             <Txt variant="caption" tone="secondary" numberOfLines={1}>
               {(mine ? 'Outgoing' : 'Incoming') + ' · ' + result}
             </Txt>
@@ -2613,10 +3369,19 @@ function ContactBubble({msg}: {msg: ChatMessage}) {
       </View>
       {me ? null : (
         <Pressable
-          onPress={() => (paired ? nav.navigate('Conversation', {conversationId: c.key, kind: 'direct', title: c.name}) : nav.navigate('FindPeople', {invite: {key: c.key, name: c.name}}))}
+          onPress={() =>
+            paired
+              ? nav.navigate('Conversation', {conversationId: c.key, kind: 'direct', title: c.name})
+              : nav.navigate('FindPeople', {invite: {key: c.key, name: c.name}})
+          }
           accessibilityRole="button"
           accessibilityLabel={paired ? `Message ${c.name}` : `Add ${c.name}`}
-          style={({pressed}) => [styles.cardBtn, {borderColor: msg.mine ? alpha(colors.onBubbleMine, 0.45) : colors.border}, pressed && {opacity: 0.8}]}>
+          style={({pressed}) => [
+            styles.cardBtn,
+            {borderColor: msg.mine ? alpha(colors.onBubbleMine, 0.45) : colors.border},
+            pressed && {opacity: 0.8},
+          ]}
+        >
           <Txt variant="bodyStrong" style={{color: fg}}>
             {paired ? 'Message' : 'Add contact'}
           </Txt>
@@ -2648,15 +3413,36 @@ function FileBubble({msg, press, corners}: {msg: ChatMessage; press?: Press; cor
           disabled={!f.done}
           accessibilityRole="button"
           accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}
-          style={[styles.playBtn, {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.22) : colors.primary}, !f.done && {opacity: 0.4}]}>
-          <Icon name={playing ? 'pause' : 'play'} size={18} color={msg.mine ? colors.onBubbleMine : colors.onPrimary} fill={msg.mine ? colors.onBubbleMine : colors.onPrimary} />
+          style={[
+            styles.playBtn,
+            {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.22) : colors.primary},
+            !f.done && {opacity: 0.4},
+          ]}
+        >
+          <Icon
+            name={playing ? 'pause' : 'play'}
+            size={18}
+            color={msg.mine ? colors.onBubbleMine : colors.onPrimary}
+            fill={msg.mine ? colors.onBubbleMine : colors.onPrimary}
+          />
         </Pressable>
         <View style={styles.voiceBody}>
-          <View style={[styles.track, {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.25) : colors.surfaceHover}]}>
-            <View style={[styles.trackFill, {width: `${(transferring ? msg.progress ?? 0 : frac) * 100}%`, backgroundColor: fg}]} />
+          <View
+            style={[styles.track, {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.25) : colors.surfaceHover}]}
+          >
+            <View
+              style={[
+                styles.trackFill,
+                {width: `${(transferring ? (msg.progress ?? 0) : frac) * 100}%`, backgroundColor: fg},
+              ]}
+            />
           </View>
           <Txt variant="caption" style={{color: soft}}>
-            {failed ? 'Didn’t arrive' : transferring ? `${msg.mine ? 'Sending' : 'Receiving'}… ${pct}%` : formatDuration(playing ? ctx.player.pos : f.dur)}
+            {failed
+              ? 'Didn’t arrive'
+              : transferring
+                ? `${msg.mine ? 'Sending' : 'Receiving'}… ${pct}%`
+                : formatDuration(playing ? ctx.player.pos : f.dur)}
           </Txt>
         </View>
       </View>
@@ -2665,8 +3451,21 @@ function FileBubble({msg, press, corners}: {msg: ChatMessage; press?: Press; cor
 
   if (f.kind === 'video') {
     return (
-      <Pressable onPress={() => (press?.selecting ? press.toggle() : ctx.onOpen(msg))} onLongPress={press?.longPress} delayLongPress={220} style={[styles.videoBox, corners]} accessibilityRole="button" accessibilityLabel={`Play video ${f.name}`}>
-        {f.thumb ? <Image source={{uri: `data:image/jpeg;base64,${f.thumb}`}} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+      <Pressable
+        onPress={() => (press?.selecting ? press.toggle() : ctx.onOpen(msg))}
+        onLongPress={press?.longPress}
+        delayLongPress={220}
+        style={[styles.videoBox, corners]}
+        accessibilityRole="button"
+        accessibilityLabel={`Play video ${f.name}`}
+      >
+        {f.thumb ? (
+          <Image
+            source={{uri: `data:image/jpeg;base64,${f.thumb}`}}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+        ) : null}
         <View style={styles.videoVeil}>
           {transferring ? (
             <Txt variant="bodyStrong" style={{color: '#fff'}}>
@@ -2692,19 +3491,39 @@ function FileBubble({msg, press, corners}: {msg: ChatMessage; press?: Press; cor
   }
 
   return (
-    <Pressable onPress={() => (press?.selecting ? press.toggle() : ctx.onOpen(msg))} onLongPress={press?.longPress} delayLongPress={220} style={styles.fileRow} accessibilityRole="button" accessibilityLabel={`Open ${f.name}`}>
+    <Pressable
+      onPress={() => (press?.selecting ? press.toggle() : ctx.onOpen(msg))}
+      onLongPress={press?.longPress}
+      delayLongPress={220}
+      style={styles.fileRow}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${f.name}`}
+    >
       <View style={[styles.fileIcon, {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.22) : colors.primary}]}>
-        <Icon name={f.kind === 'audio' ? 'mic' : 'file'} size={22} color={msg.mine ? colors.onBubbleMine : colors.onPrimary} />
+        <Icon
+          name={f.kind === 'audio' ? 'mic' : 'file'}
+          size={22}
+          color={msg.mine ? colors.onBubbleMine : colors.onPrimary}
+        />
       </View>
       <View style={styles.fileText}>
         <Txt variant="bodyStrong" numberOfLines={2} style={{color: fg}}>
           {f.name}
         </Txt>
         <Txt variant="caption" style={{color: soft}}>
-          {failed ? 'Didn’t arrive' : transferring ? `${msg.mine ? 'Sending' : 'Receiving'}… ${pct}%` : `${formatBytes(f.size)}${ext ? ` · ${ext}` : ''}`}
+          {failed
+            ? 'Didn’t arrive'
+            : transferring
+              ? `${msg.mine ? 'Sending' : 'Receiving'}… ${pct}%`
+              : `${formatBytes(f.size)}${ext ? ` · ${ext}` : ''}`}
         </Txt>
         {transferring ? (
-          <View style={[styles.track, {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.25) : colors.surfaceHover, marginTop: 4}]}>
+          <View
+            style={[
+              styles.track,
+              {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.25) : colors.surfaceHover, marginTop: 4},
+            ]}
+          >
             <View style={[styles.trackFill, {width: `${pct}%`, backgroundColor: fg}]} />
           </View>
         ) : null}
@@ -2713,8 +3532,7 @@ function FileBubble({msg, press, corners}: {msg: ChatMessage; press?: Press; cor
   );
 }
 
-// Image bubble with a real transfer state: shows the photo, a progress overlay
-// while it's still streaming (mine) or a filling placeholder (theirs). Tap to open full screen.
+/** A photo with its transfer state: a progress overlay while sending, a placeholder while receiving. Tap opens it full screen. */
 function ImageBubble({
   msg,
   onOpen,
@@ -2746,14 +3564,20 @@ function ImageBubble({
         delayLongPress={220}
         disabled={!press?.selecting && (msg.mine || !!msg.opened)}
         style={styles.onceRow}
-        accessibilityLabel={`${what}. ${state}`}>
+        accessibilityLabel={`${what}. ${state}`}
+      >
         {/* a round badge: a dashed ring with a 1 (view once) or a stopwatch (timed) until it is opened, then a crossed eye */}
         <View
           style={[
             styles.onceBadge,
             {backgroundColor: msg.mine ? alpha(colors.onBubbleMine, 0.18) : colors.primaryDim},
-            !msg.opened && {borderWidth: 1.5, borderStyle: 'dashed', borderColor: msg.mine ? alpha(colors.onBubbleMine, 0.6) : colors.primary},
-          ]}>
+            !msg.opened && {
+              borderWidth: 1.5,
+              borderStyle: 'dashed',
+              borderColor: msg.mine ? alpha(colors.onBubbleMine, 0.6) : colors.primary,
+            },
+          ]}
+        >
           {msg.opened ? (
             <Icon name="eyeOff" size={19} color={soft} />
           ) : msg.viewSecs ? (
@@ -2785,10 +3609,10 @@ function ImageBubble({
           {msg.status === 'failed'
             ? 'Photo didn’t arrive'
             : msg.mediaGone
-            ? 'Photo no longer stored'
-            : msg.progress === undefined
-            ? 'Loading photo…'
-            : `Receiving… ${pct}%`}
+              ? 'Photo no longer stored'
+              : msg.progress === undefined
+                ? 'Loading photo…'
+                : `Receiving… ${pct}%`}
         </Txt>
       </View>
     );
@@ -2801,7 +3625,8 @@ function ImageBubble({
       onLongPress={press?.longPress}
       delayLongPress={220}
       style={[styles.image, corners]}
-      accessibilityLabel={hidden ? 'Spoiler photo, tap to reveal' : 'Open photo'}>
+      accessibilityLabel={hidden ? 'Spoiler photo, tap to reveal' : 'Open photo'}
+    >
       <Image
         source={{uri: `data:image/jpeg;base64,${msg.image}`}}
         style={StyleSheet.absoluteFill}
@@ -2827,198 +3652,519 @@ function ImageBubble({
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  flex: {flex: 1, backgroundColor: colors.bg},
-  headerWrap: {flexDirection: 'row', alignItems: 'center'},
-  headerIcon: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center'},
-  headerText: {marginLeft: spacing.sm, flexShrink: 1},
-  titleRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  statusRow: {flexDirection: 'row', alignItems: 'center', gap: 4},
-  hdrRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  hdrBtn: {width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center'},
-  off: {opacity: 0.35},
-  encBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    gap: 6,
-    marginTop: spacing.sm,
-    marginBottom: spacing.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryDim,
-  },
-  list: {padding: spacing.lg, flexGrow: 1},
-  bubbleCaption: {marginTop: 6},
-  callRow: {flexDirection: 'row', marginVertical: 3},
-  callBubble: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, width: 276, maxWidth: '86%', paddingVertical: 10, paddingHorizontal: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border},
-  callMine: {borderBottomRightRadius: 6},
-  callTheirs: {borderBottomLeftRadius: 6},
-  callSub: {flexDirection: 'row', alignItems: 'center', gap: 4},
-  callText: {flexShrink: 1, gap: 1},
-  callBadge: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
-  bubbleMedia: {paddingHorizontal: 3, paddingVertical: 3},
-  mediaPad: {marginHorizontal: 8},
-  mediaPadMeta: {marginHorizontal: 8, marginBottom: 3},
-  // no caption: the time and tick float on the photo itself, in a small dark pill
-  metaOnMedia: {position: 'absolute', right: 9, bottom: 9, marginTop: 0, paddingHorizontal: 7, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.42)'},
-  timeOnMedia: {color: '#FFFFFF'},
-  cardBox: {minWidth: 220, gap: spacing.sm},
-  cardRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  cardText: {flex: 1},
-  cardBtn: {height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center'},
-  dateWrap: {alignItems: 'center', marginVertical: spacing.md},
-  datePill: {backgroundColor: colors.surfaceRaised, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4},
-  row: {flexDirection: 'row', alignItems: 'center'},
-  // Selected: the whole row, edge to edge, takes the accent colour.
-  rowSelected: {backgroundColor: alpha(colors.primary, 0.14), marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: 3, marginVertical: -3},
-  mineRow: {justifyContent: 'flex-end'},
-  theirRow: {justifyContent: 'flex-start'},
-  // The tick circle sits on the outer edge of the row (left for my messages, right for theirs), out of the way of the bubble.
-  check: {position: 'absolute', alignSelf: 'center', width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.textMuted, alignItems: 'center', justifyContent: 'center'},
-  checkLeft: {left: spacing.xs},
-  checkRight: {right: spacing.xs},
-  checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  avatarSlot: {width: 32, alignSelf: 'flex-start', marginRight: 6},
-  swipeIcon: {position: 'absolute', left: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center'},
-  bubble: {borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minWidth: 78},
-  mine: {backgroundColor: colors.bubbleMine, borderBottomRightRadius: 6, overflow: 'hidden'},
-  onMineStrong: {color: colors.onBubbleMine},
-  onMineSoft: {color: alpha(colors.onBubbleMine, 0.78)},
-  their: {backgroundColor: colors.bubbleTheirs, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: colors.glassBorder},
-  mineText: {color: colors.onBubbleMine},
-  quote: {borderLeftWidth: 3, paddingLeft: spacing.sm, paddingVertical: 2, marginBottom: 4, borderRadius: radius.sm},
-  quoteMine: {borderLeftColor: alpha(colors.onBubbleMine, 0.7), backgroundColor: alpha(colors.onBubbleMine, 0.14)},
-  quoteTheir: {borderLeftColor: colors.primaryBright, backgroundColor: colors.glass},
-  sender: {marginBottom: 2},
-  image: {width: 240, height: 240, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface},
-  imagePlaceholder: {alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border},
-  imagePct: {marginTop: 6},
-  imageOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingVertical: 6,
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  imageOverlayTxt: {color: '#fff', fontSize: 11},
-  meta: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2},
-  time: {fontSize: 10},
-  timeMine: {color: alpha(colors.onBubbleMine, 0.72)},
-  timeTheir: {color: colors.textMuted},
-  tick: {fontSize: 11, color: alpha(colors.onBubbleMine, 0.7)},
-  tickSeen: {color: colors.onBubbleMine, fontWeight: '900'},
-  tickFailed: {color: colors.danger, fontWeight: '800'},
-  reactions: {flexDirection: 'row', gap: 4, marginTop: 4, flexWrap: 'wrap'},
-  reactionsMine: {justifyContent: 'flex-end'},
-  reactChip: {flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border},
-  reactEmoji: {fontSize: 14},
-  reactCount: {marginLeft: 3},
-  empty: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: spacing.xxxl},
-  emptyIcon: {width: 64, height: 64, borderRadius: 32, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md},
-  emptySub: {marginTop: spacing.xs, paddingHorizontal: spacing.xxl},
-  dock: {position: 'absolute', left: 0, right: 0, bottom: 0},
-  // Floats over the bottom of the chat (covering the message box); takes no room, so nothing in the chat moves.
-  attachOverlay: {position: 'absolute', left: 0, right: 0, bottom: 0},
-  blockedBar: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.md, marginBottom: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...elevation.card},
-  replyBar: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.md, marginBottom: spacing.xs, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...elevation.card},
-  replyAccent: {width: 3, alignSelf: 'stretch', backgroundColor: colors.primaryBright, borderRadius: 2},
-  replyBarText: {flex: 1},
-  boxRow: {flexDirection: 'row', alignItems: 'flex-end'},
-  clip: {width: 44, height: 46, alignItems: 'center', justifyContent: 'center'},
-  lockPanel: {marginHorizontal: spacing.md, marginBottom: spacing.sm, padding: spacing.lg, gap: spacing.lg, backgroundColor: colors.surfaceRaised, borderRadius: 26, borderWidth: 1, borderColor: colors.border, shadowColor: shadowTone(), shadowOffset: {width: 0, height: 6}, shadowOpacity: 0.16, shadowRadius: 16, elevation: 4},
-  lockTop: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  lockActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.sm},
-  tile: {width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primaryDim, alignItems: 'center', justifyContent: 'center'},
-  tileOn: {backgroundColor: colors.primary},
-  tileLive: {backgroundColor: colors.danger},
-  // No outline: a soft shadow keeps the send / mic button apart from any message scrolled behind it.
-  sendRing: {...elevation.floating},
-  // Right padding: the mic grows while held and would otherwise sit on top of the hint.
-  recPanel: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingLeft: spacing.lg, paddingRight: spacing.xl},
-  cancelHint: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2},
-  binDot: {width: 30, height: 30, borderRadius: 15, marginLeft: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHover},
-  demoBin: {position: 'absolute', right: 70, flexDirection: 'row', alignItems: 'center', height: 40, paddingHorizontal: 8, borderRadius: 20, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, ...elevation.card},
-  micSlot: {width: 48, height: 48, alignItems: 'center', justifyContent: 'center'},
-  micHalo: {position: 'absolute', width: 48, height: 48, borderRadius: 24, backgroundColor: alpha(colors.danger, 0.22)},
-  lockCapsule: {position: 'absolute', bottom: 76, width: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 8, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, ...elevation.card},
-  lockState: {marginLeft: 'auto'},
-  composer: {flex: 1, justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 24, minHeight: 48, ...elevation.card},
-  inputRow: {flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm},
-  attachBtn: {height: 44, width: 36, alignItems: 'center', justifyContent: 'center'},
-  input: {flex: 1, maxHeight: 120, minHeight: 46, paddingHorizontal: spacing.lg, paddingVertical: 11, textAlignVertical: 'center', color: colors.text, ...typography.body},
-  sendBtn: {height: 44, width: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center'},
-  sendDisabled: {opacity: 0.4},
-  reactBackdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.72)'},
-  emojiBar: {flexDirection: 'row', justifyContent: 'space-around', backgroundColor: colors.surfaceRaised, borderRadius: radius.pill, paddingVertical: spacing.xs, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, shadowColor: shadowTone(), shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: {width: 0, height: 6}, elevation: 5},
-  emojiBtn: {paddingHorizontal: 6, paddingVertical: spacing.xs},
-  // Same height as the message box (8 + 48 + 8), so the chat doesn't move when selecting starts.
-  selDock: {height: 64, justifyContent: 'center', paddingHorizontal: spacing.md},
-pinBar: {position: 'absolute', top: spacing.xs, left: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 7, paddingLeft: spacing.md, paddingRight: 7, borderRadius: 24, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: alpha(colors.primary, 0.6), ...elevation.card},
-  pinMain: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10},
-  pinStripe: {width: 4, height: 38, gap: 2},
-  pinSeg: {flex: 1, borderRadius: 2, backgroundColor: alpha(colors.primary, 0.3)},
-  pinSegOn: {backgroundColor: colors.primaryBright},
-  pinThumb: {width: 40, height: 40, borderRadius: 9},
-  pinBtn: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14)},
-  pinMenuTitle: {paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs},
-  pinRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, minHeight: 56},
-  pinRowThumb: {width: 40, height: 40, borderRadius: 9},
-  pinRowIcon: {alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14)},
-  pinRowX: {width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center'},
-  pinMark: {position: 'absolute', top: -7, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.bg},
-  flashRing: {position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: radius.lg + 5, borderWidth: 2.5, borderColor: colors.primaryBright, backgroundColor: alpha(colors.primary, 0.16)},
-  mentionBar: {marginHorizontal: spacing.md, marginBottom: spacing.xs, flexGrow: 0},
-  mentionRow: {gap: spacing.sm, paddingVertical: 2},
-  mentionChip: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 40, paddingHorizontal: spacing.md, paddingLeft: spacing.sm, borderRadius: 20, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, ...elevation.card},
-  reactTray: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', height: 52, borderRadius: 26, backgroundColor: colors.surfaceRaised, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...elevation.floating},
-  emoji: {fontSize: 28},
-  moreEmoji: {width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceHover, alignItems: 'center', justifyContent: 'center', marginTop: 2},
-  emojiGrid: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center'},
-  emojiCell: {width: '16.6%', alignItems: 'center', paddingVertical: spacing.sm},
-  reactRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm},
-  actionMenu: {position: 'absolute', left: 16, right: 16, bottom: 28, maxHeight: '52%', backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden', elevation: 5, shadowColor: shadowTone()},
-  actionRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.md},
-  actionDivider: {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border},
-  pickRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md},
-  moreItem: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderRadius: radius.md},
-  recPill: {flex: 1, height: 44, borderRadius: radius.xl, backgroundColor: colors.surfaceRaised, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg},
-  recDot: {width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger},
-  voice: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 210, paddingVertical: 2},
-  playBtn: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center'},
-  voiceBody: {flex: 1, gap: 4},
-  track: {height: 4, borderRadius: 2, overflow: 'hidden'},
-  trackFill: {height: 4, borderRadius: 2},
-  videoBox: {width: 240, height: 170, borderRadius: 16, overflow: 'hidden', backgroundColor: '#15151A'},
-  videoVeil: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center'},
-  bigPlay: {width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center'},
-  videoTag: {position: 'absolute', left: 8, bottom: 6},
-  fileRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 220, maxWidth: 260, paddingVertical: 2},
-  fileIcon: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center'},
-  fileText: {flex: 1},
-  fmtBar: {flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 2, marginBottom: spacing.xs, paddingHorizontal: spacing.xs, height: 42, backgroundColor: colors.surfaceRaised, borderRadius: 21, borderWidth: 1, borderColor: colors.border},
-  fmtDivider: {width: StyleSheet.hairlineWidth, height: 20, backgroundColor: colors.border, marginHorizontal: spacing.xs},
-  onceRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 190, paddingVertical: 2},
-  onceBadge: {width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center'},
-  onceText: {flex: 1},
-  spoilerVeil: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', gap: 6},
-  trayRow: {gap: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg, paddingRight: spacing.md},
-  trayTile: {width: 112, height: 148, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border},
-  trayImg: {width: '100%', height: '100%'},
-  trayFile: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, padding: spacing.sm},
-  trayName: {maxWidth: '100%'},
-  trayX: {position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.65)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center'},
-  trayAdd: {width: 112, height: 148, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 4},
-  pendingOpts: {marginBottom: spacing.md},
-  poll: {minWidth: 220},
-  pollHead: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm},
-  pollQ: {flex: 1},
-  pollOpt: {height: 40, borderRadius: radius.md, backgroundColor: colors.surface, justifyContent: 'center', paddingHorizontal: spacing.md, marginBottom: spacing.xs, overflow: 'hidden', flexDirection: 'row', alignItems: 'center'},
-  pollFill: {position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.primaryDim},
-  pollOptText: {flex: 1},
-  pollTotal: {marginTop: spacing.xs},
-  addOpt: {marginBottom: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    flex: {flex: 1, backgroundColor: colors.bg},
+    headerWrap: {flexDirection: 'row', alignItems: 'center'},
+    headerText: {marginLeft: spacing.sm, flexShrink: 1},
+    titleRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+    statusRow: {flexDirection: 'row', alignItems: 'center', gap: 4},
+    hdrRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+    hdrBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    off: {opacity: 0.35},
+    encBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'center',
+      gap: 6,
+      marginTop: spacing.sm,
+      marginBottom: spacing.lg,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primaryDim,
+    },
+    list: {padding: spacing.lg, flexGrow: 1},
+    bubbleCaption: {marginTop: 6},
+    callRow: {flexDirection: 'row', marginVertical: 3},
+    callBubble: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      width: 276,
+      maxWidth: '86%',
+      paddingVertical: 10,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    callMine: {borderBottomRightRadius: 6},
+    callTheirs: {borderBottomLeftRadius: 6},
+    callSub: {flexDirection: 'row', alignItems: 'center', gap: 4},
+    callText: {flexShrink: 1, gap: 1},
+    callBadge: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
+    bubbleMedia: {paddingHorizontal: 3, paddingVertical: 3},
+    mediaPad: {marginHorizontal: 8},
+    mediaPadMeta: {marginHorizontal: 8, marginBottom: 3},
+    // no caption: the time and tick float on the photo itself, in a small dark pill
+    metaOnMedia: {
+      position: 'absolute',
+      right: 9,
+      bottom: 9,
+      marginTop: 0,
+      paddingHorizontal: 7,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: 'rgba(0,0,0,0.42)',
+    },
+    timeOnMedia: {color: '#FFFFFF'},
+    cardBox: {minWidth: 220, gap: spacing.sm},
+    cardRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    cardText: {flex: 1},
+    cardBtn: {height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center'},
+    dateWrap: {alignItems: 'center', marginVertical: spacing.md},
+    datePill: {
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 4,
+    },
+    row: {flexDirection: 'row', alignItems: 'center'},
+    // Selected: the whole row, edge to edge, takes the accent colour.
+    selectBand: {
+      position: 'absolute',
+      top: -1,
+      bottom: -1,
+      left: -spacing.lg,
+      right: -spacing.lg,
+      backgroundColor: alpha(colors.primary, 0.14),
+    },
+    mineRow: {justifyContent: 'flex-end'},
+    theirRow: {justifyContent: 'flex-start'},
+    // The tick circle sits on the outer edge of the row (left for my messages, right for theirs), out of the way of the bubble.
+    check: {
+      position: 'absolute',
+      alignSelf: 'center',
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: colors.textMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkLeft: {left: spacing.xs},
+    checkRight: {right: spacing.xs},
+    checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    avatarSlot: {width: 32, alignSelf: 'flex-start', marginRight: 6},
+    swipeIcon: {
+      position: 'absolute',
+      left: 8,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceRaised,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bubble: {borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minWidth: 78},
+    mine: {backgroundColor: colors.bubbleMine, borderBottomRightRadius: 6, overflow: 'hidden'},
+    onMineStrong: {color: colors.onBubbleMine},
+    onMineSoft: {color: alpha(colors.onBubbleMine, 0.78)},
+    their: {
+      backgroundColor: colors.bubbleTheirs,
+      borderBottomLeftRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.glassBorder,
+    },
+    quote: {borderLeftWidth: 3, paddingLeft: spacing.sm, paddingVertical: 2, marginBottom: 4, borderRadius: radius.sm},
+    quoteMine: {borderLeftColor: alpha(colors.onBubbleMine, 0.7), backgroundColor: alpha(colors.onBubbleMine, 0.14)},
+    quoteTheir: {borderLeftColor: colors.primaryBright, backgroundColor: colors.glass},
+    sender: {marginBottom: 2},
+    image: {width: 240, height: 240, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface},
+    imagePlaceholder: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    imagePct: {marginTop: 6},
+    imageOverlay: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingVertical: 6,
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.45)',
+    },
+    imageOverlayTxt: {color: '#fff', fontSize: 11},
+    meta: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2},
+    time: {fontSize: 10},
+    timeMine: {color: alpha(colors.onBubbleMine, 0.72)},
+    timeTheir: {color: colors.textMuted},
+    reactions: {flexDirection: 'row', gap: 4, marginTop: 4, flexWrap: 'wrap'},
+    reactionsMine: {justifyContent: 'flex-end'},
+    reactChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    reactEmoji: {fontSize: 14},
+    reactCount: {marginLeft: 3},
+    empty: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: spacing.xxxl},
+    emptyIcon: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.md,
+    },
+    emptySub: {marginTop: spacing.xs, paddingHorizontal: spacing.xxl},
+    dock: {position: 'absolute', left: 0, right: 0, bottom: 0},
+    // Floats over the bottom of the chat (covering the message box); takes no room, so nothing in the chat moves.
+    attachOverlay: {position: 'absolute', left: 0, right: 0, bottom: 0},
+    callBar: {
+      position: 'absolute',
+      top: spacing.xs,
+      left: spacing.md,
+      right: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: 7,
+      paddingLeft: 7,
+      paddingRight: 7,
+      borderRadius: 24,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1.5,
+      borderColor: alpha(colors.success, 0.7),
+      ...elevation.card,
+    },
+    callIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.success,
+    },
+    callJoin: {
+      height: 36,
+      paddingHorizontal: spacing.lg,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.success,
+    },
+    blockedBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      ...elevation.card,
+    },
+    replyBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.xs,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.sm,
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      ...elevation.card,
+    },
+    replyAccent: {width: 3, alignSelf: 'stretch', backgroundColor: colors.primaryBright, borderRadius: 2},
+    replyBarText: {flex: 1},
+    boxRow: {flexDirection: 'row', alignItems: 'flex-end'},
+    clip: {width: 44, height: 46, alignItems: 'center', justifyContent: 'center'},
+    lockPanel: {
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+      padding: spacing.lg,
+      gap: spacing.lg,
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colors.border,
+      shadowColor: shadowTone(),
+      shadowOffset: {width: 0, height: 6},
+      shadowOpacity: 0.16,
+      shadowRadius: 16,
+      elevation: 4,
+    },
+    lockTop: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    lockActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.sm,
+    },
+    tile: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.primaryDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tileOn: {backgroundColor: colors.primary},
+    tileLive: {backgroundColor: colors.danger},
+    // No outline: a soft shadow keeps the send / mic button apart from any message scrolled behind it.
+    sendRing: {...elevation.floating},
+    // Right padding: the mic grows while held and would otherwise sit on top of the hint.
+    recPanel: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 46,
+      paddingLeft: spacing.lg,
+      paddingRight: spacing.xl,
+    },
+    cancelHint: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2},
+    binDot: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      marginLeft: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceHover,
+    },
+    demoBin: {
+      position: 'absolute',
+      right: 70,
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: 40,
+      paddingHorizontal: 8,
+      borderRadius: 20,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...elevation.card,
+    },
+    micSlot: {width: 48, height: 48, alignItems: 'center', justifyContent: 'center'},
+    micHalo: {
+      position: 'absolute',
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: alpha(colors.danger, 0.22),
+    },
+    lockCapsule: {
+      position: 'absolute',
+      bottom: 76,
+      width: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'space-evenly',
+      paddingVertical: 8,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...elevation.card,
+    },
+    lockState: {marginLeft: 'auto'},
+    composer: {
+      flex: 1,
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 24,
+      minHeight: 48,
+      ...elevation.card,
+    },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.sm,
+    },
+    input: {
+      flex: 1,
+      maxHeight: 120,
+      minHeight: 46,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 11,
+      textAlignVertical: 'center',
+      color: colors.text,
+      ...typography.body,
+    },
+    emojiBtn: {paddingHorizontal: 6, paddingVertical: spacing.xs},
+    // Same height as the message box (8 + 48 + 8), so the chat doesn't move when selecting starts.
+    selDock: {height: 64, justifyContent: 'center', paddingHorizontal: spacing.md},
+    pinBar: {
+      position: 'absolute',
+      top: spacing.xs,
+      left: spacing.md,
+      right: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: 7,
+      paddingLeft: spacing.md,
+      paddingRight: 7,
+      borderRadius: 24,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1.5,
+      borderColor: alpha(colors.primary, 0.6),
+      ...elevation.card,
+    },
+    pinMain: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10},
+    pinStripe: {width: 4, height: 38, gap: 2},
+    pinSeg: {flex: 1, borderRadius: 2, backgroundColor: alpha(colors.primary, 0.3)},
+    pinSegOn: {backgroundColor: colors.primaryBright},
+    pinThumb: {width: 40, height: 40, borderRadius: 9},
+    pinBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: alpha(colors.primary, 0.14),
+    },
+    pinMark: {
+      position: 'absolute',
+      top: -7,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+      borderWidth: 1.5,
+      borderColor: colors.bg,
+    },
+    flashBand: {
+      position: 'absolute',
+      top: -1,
+      bottom: -1,
+      left: -spacing.lg,
+      right: -spacing.lg,
+      backgroundColor: alpha(colors.primary, 0.3),
+    },
+    mentionBar: {marginHorizontal: spacing.md, marginBottom: spacing.xs, flexGrow: 0},
+    mentionRow: {gap: spacing.sm, paddingVertical: 2},
+    mentionChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      height: 40,
+      paddingHorizontal: spacing.md,
+      paddingLeft: spacing.sm,
+      borderRadius: 20,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...elevation.card,
+    },
+    reactTray: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-around',
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      ...elevation.floating,
+    },
+    emoji: {fontSize: 28},
+    moreEmoji: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surfaceHover,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 2,
+    },
+    emojiGrid: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center'},
+    emojiCell: {width: '16.6%', alignItems: 'center', paddingVertical: spacing.sm},
+    reactRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm},
+    pickRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md},
+    recDot: {width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger},
+    voice: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 210, paddingVertical: 2},
+    playBtn: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center'},
+    voiceBody: {flex: 1, gap: 4},
+    track: {height: 4, borderRadius: 2, overflow: 'hidden'},
+    trackFill: {height: 4, borderRadius: 2},
+    videoBox: {width: 240, height: 170, borderRadius: 16, overflow: 'hidden', backgroundColor: '#15151A'},
+    videoVeil: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(0,0,0,0.25)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bigPlay: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: 'rgba(0,0,0,0.55)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    videoTag: {position: 'absolute', left: 8, bottom: 6},
+    fileRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      minWidth: 220,
+      maxWidth: 260,
+      paddingVertical: 2,
+    },
+    fileIcon: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center'},
+    fileText: {flex: 1},
+    fmtBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'center',
+      gap: 2,
+      marginBottom: spacing.xs,
+      paddingHorizontal: spacing.xs,
+      height: 42,
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: 21,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    fmtDivider: {
+      width: StyleSheet.hairlineWidth,
+      height: 20,
+      backgroundColor: colors.border,
+      marginHorizontal: spacing.xs,
+    },
+    onceRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 190, paddingVertical: 2},
+    onceBadge: {width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center'},
+    onceText: {flex: 1},
+    spoilerVeil: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(0,0,0,0.35)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+  }),
+);

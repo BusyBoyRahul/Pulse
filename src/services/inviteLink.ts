@@ -7,7 +7,9 @@ import naclUtil from 'tweetnacl-util';
  * page moves; older `pulse://` links keep working too.
  */
 export const LINK_BASE = 'https://busyboyrahul.github.io/Pulse';
-const BASE_HOST = LINK_BASE.replace(/^https?:\/\//i, '').split('/')[0].toLowerCase();
+const BASE_HOST = LINK_BASE.replace(/^https?:\/\//i, '')
+  .split('/')[0]
+  .toLowerCase();
 
 /** A web link from our page → the app's own `pulse://` form (anything else is returned unchanged). */
 function toAppLink(text: string): string {
@@ -97,7 +99,9 @@ export function parseGroupLink(text: string): GroupLink | null {
   for (const part of m[1].split('&')) {
     const eq = part.indexOf('=');
     try {
-      params[eq < 0 ? part : part.slice(0, eq)] = decodeURIComponent((eq < 0 ? '' : part.slice(eq + 1)).replace(/\+/g, ' '));
+      params[eq < 0 ? part : part.slice(0, eq)] = decodeURIComponent(
+        (eq < 0 ? '' : part.slice(eq + 1)).replace(/\+/g, ' '),
+      );
     } catch {
       return null;
     }

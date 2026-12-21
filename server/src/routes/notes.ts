@@ -9,11 +9,7 @@ import {requireAuth} from '../middleware/auth';
 export const notesRouter = Router();
 notesRouter.use(requireAuth);
 
-/**
- * Safety notes are primarily a mesh feature (they propagate device to device),
- * but we also mirror them server-side so a new user arriving in an area can
- * pull recent notes before they ever meet a relay.
- */
+// Safety notes spread over the mesh; the server mirrors them so a newcomer can fetch nearby ones.
 const createSchema = z.object({
   meshId: z.string().min(8).max(36),
   latitude: z.number().min(-90).max(90),

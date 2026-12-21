@@ -12,7 +12,22 @@ import Animated, {
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Button, IconButton, Txt, Card, TextField, Avatar, Icon, IconName, Pressy, Reveal, PulseLogo, HeroScene, Aurora} from '@/components';
+import {
+  Screen,
+  Button,
+  IconButton,
+  Txt,
+  Card,
+  TextField,
+  Avatar,
+  Icon,
+  IconName,
+  Pressy,
+  Reveal,
+  PulseLogo,
+  HeroScene,
+  Aurora,
+} from '@/components';
 import {alertDialog} from '@/components/Dialog';
 import {accounts} from '@/services/accounts';
 import type {SceneKind} from '@/components';
@@ -27,9 +42,21 @@ import {requestNotifications, requestBluetooth, requestLocation, PermissionResul
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const SLIDES: {scene: SceneKind; title: string; body: string}[] = [
-  {scene: 'private', title: 'Private by design', body: 'Every message and call is end-to-end encrypted. Not even the phones that carry it can read it.'},
-  {scene: 'anywhere', title: 'Talk from anywhere', body: 'Chat and call over the internet with no server of ours in the middle — just you and the other person.'},
-  {scene: 'nearby', title: 'Works with no signal', body: 'No internet? Nearby phones pass your messages along over Bluetooth and Wi-Fi until they arrive.'},
+  {
+    scene: 'private',
+    title: 'Private by design',
+    body: 'Every message and call is end-to-end encrypted. Not even the phones that carry it can read it.',
+  },
+  {
+    scene: 'anywhere',
+    title: 'Talk from anywhere',
+    body: 'Chat and call over the internet with no server of ours in the middle — just you and the other person.',
+  },
+  {
+    scene: 'nearby',
+    title: 'Works with no signal',
+    body: 'No internet? Nearby phones pass your messages along over Bluetooth and Wi-Fi until they arrive.',
+  },
 ];
 
 type PermStep = {
@@ -42,9 +69,30 @@ type PermStep = {
 };
 
 const PERMS: PermStep[] = [
-  {key: 'notifications', icon: 'bell', title: 'Stay in the loop', body: 'Allow notifications so Pulse can tell you about messages and ring you when someone calls.', cta: 'Allow notifications', request: requestNotifications},
-  {key: 'bluetooth', icon: 'bluetooth', title: 'Find people nearby', body: 'Bluetooth and nearby-device access let Pulse find phones around you and pass messages along. Pulse never reads what it carries.', cta: 'Allow nearby devices', request: requestBluetooth},
-  {key: 'location', icon: 'mapPin', title: 'Share where you are, when you choose', body: 'Location is only used when you decide to share it — for example in a safety alert or a shared note. Never in the background.', cta: 'Allow location', request: requestLocation},
+  {
+    key: 'notifications',
+    icon: 'bell',
+    title: 'Stay in the loop',
+    body: 'Allow notifications so Pulse can tell you about messages and ring you when someone calls.',
+    cta: 'Allow notifications',
+    request: requestNotifications,
+  },
+  {
+    key: 'bluetooth',
+    icon: 'bluetooth',
+    title: 'Find people nearby',
+    body: 'Bluetooth and nearby-device access let Pulse find phones around you and pass messages along. Pulse never reads what it carries.',
+    cta: 'Allow nearby devices',
+    request: requestBluetooth,
+  },
+  {
+    key: 'location',
+    icon: 'mapPin',
+    title: 'Share where you are, when you choose',
+    body: 'Location is only used when you decide to share it — for example in a safety alert or a shared note. Never in the background.',
+    cta: 'Allow location',
+    request: requestLocation,
+  },
 ];
 
 type Stage = {kind: 'welcome'} | {kind: 'account'} | {kind: 'perm'; perm: PermStep} | {kind: 'profile'};
@@ -55,13 +103,22 @@ function Slide({i, scrollX, w, h}: {i: number; scrollX: Animated.SharedValue<num
   const sceneStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollX.value, [(i - 0.7) * w, i * w, (i + 0.7) * w], [0, 1, 0], Extrapolation.CLAMP),
     transform: [
-      {translateX: interpolate(scrollX.value, [(i - 1) * w, i * w, (i + 1) * w], [w * 0.45, 0, -w * 0.45], Extrapolation.CLAMP)},
+      {
+        translateX: interpolate(
+          scrollX.value,
+          [(i - 1) * w, i * w, (i + 1) * w],
+          [w * 0.45, 0, -w * 0.45],
+          Extrapolation.CLAMP,
+        ),
+      },
       {scale: interpolate(scrollX.value, [(i - 1) * w, i * w, (i + 1) * w], [0.8, 1, 0.8], Extrapolation.CLAMP)},
     ],
   }));
   const textStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollX.value, [(i - 0.6) * w, i * w, (i + 0.6) * w], [0, 1, 0], Extrapolation.CLAMP),
-    transform: [{translateY: interpolate(scrollX.value, [(i - 1) * w, i * w, (i + 1) * w], [40, 0, 40], Extrapolation.CLAMP)}],
+    transform: [
+      {translateY: interpolate(scrollX.value, [(i - 1) * w, i * w, (i + 1) * w], [40, 0, 40], Extrapolation.CLAMP)},
+    ],
   }));
   return (
     <View style={{width: w, height: h}}>
@@ -97,7 +154,11 @@ function Welcome({onDone}: {onDone: () => void}) {
   const last = page === SLIDES.length - 1;
   return (
     <View style={styles.flex}>
-      <StatusBar barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <StatusBar
+        barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor="transparent"
+        translucent
+      />
       <Aurora />
       <Animated.ScrollView
         ref={ref}
@@ -106,7 +167,8 @@ function Welcome({onDone}: {onDone: () => void}) {
         showsHorizontalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        onMomentumScrollEnd={e => setPage(Math.round(e.nativeEvent.contentOffset.x / w))}>
+        onMomentumScrollEnd={e => setPage(Math.round(e.nativeEvent.contentOffset.x / w))}
+      >
         {SLIDES.map((_, i) => (
           <Slide key={i} i={i} scrollX={scrollX} w={w} h={h} />
         ))}
@@ -208,7 +270,6 @@ function OnboardingFlow() {
     return <Welcome onDone={() => setStage({kind: 'account'})} />;
   }
 
-  // ---- how to sign up ---------------------------------------------------------
   if (stage.kind === 'account') {
     return (
       <Screen
@@ -221,7 +282,8 @@ function OnboardingFlow() {
           ) : (
             <Button label="Continue without a number" onPress={goPerms} />
           )
-        }>
+        }
+      >
         <Reveal style={styles.logoRow}>
           <PulseLogo size={84} />
         </Reveal>
@@ -251,7 +313,13 @@ function OnboardingFlow() {
         ) : (
           <>
             <Reveal index={2}>
-              <Pressy onPress={() => setWantPhone(true)} accessibilityRole="button" accessibilityState={{selected: wantPhone}} accessibilityLabel="With a verified phone number" scaleTo={0.985}>
+              <Pressy
+                onPress={() => setWantPhone(true)}
+                accessibilityRole="button"
+                accessibilityState={{selected: wantPhone}}
+                accessibilityLabel="With a verified phone number"
+                scaleTo={0.985}
+              >
                 <Card style={[styles.opt, wantPhone && styles.optOn]} glowing={wantPhone}>
                   <View style={[styles.optIcon, wantPhone && {backgroundColor: colors.primary}]}>
                     <Icon name="phone" size={22} color={wantPhone ? colors.onPrimary : colors.textSecondary} />
@@ -262,12 +330,20 @@ function OnboardingFlow() {
                       Picked from your phone.
                     </Txt>
                   </View>
-                  <View style={[styles.radio, wantPhone && styles.radioOn]}>{wantPhone ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}</View>
+                  <View style={[styles.radio, wantPhone && styles.radioOn]}>
+                    {wantPhone ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}
+                  </View>
                 </Card>
               </Pressy>
             </Reveal>
             <Reveal index={3}>
-              <Pressy onPress={() => setWantPhone(false)} accessibilityRole="button" accessibilityState={{selected: !wantPhone}} accessibilityLabel="Without a phone number" scaleTo={0.985}>
+              <Pressy
+                onPress={() => setWantPhone(false)}
+                accessibilityRole="button"
+                accessibilityState={{selected: !wantPhone}}
+                accessibilityLabel="Without a phone number"
+                scaleTo={0.985}
+              >
                 <Card style={[styles.opt, !wantPhone && styles.optOn]} glowing={!wantPhone}>
                   <View style={[styles.optIcon, !wantPhone && {backgroundColor: colors.primary}]}>
                     <Icon name="at" size={22} color={!wantPhone ? colors.onPrimary : colors.textSecondary} />
@@ -278,7 +354,9 @@ function OnboardingFlow() {
                       Just a name. Most private.
                     </Txt>
                   </View>
-                  <View style={[styles.radio, !wantPhone && styles.radioOn]}>{!wantPhone ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}</View>
+                  <View style={[styles.radio, !wantPhone && styles.radioOn]}>
+                    {!wantPhone ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}
+                  </View>
                 </Card>
               </Pressy>
             </Reveal>
@@ -291,7 +369,6 @@ function OnboardingFlow() {
     );
   }
 
-  // ---- permissions ----------------------------------------------------------------
   if (stage.kind === 'perm') {
     const p = stage.perm;
     const step = PERMS.findIndex(x => x.key === p.key);
@@ -315,7 +392,8 @@ function OnboardingFlow() {
             />
             <Button label="Not now" variant="ghost" onPress={() => nextPerm(p)} />
           </View>
-        }>
+        }
+      >
         <View style={styles.progress}>
           {PERMS.map((_, i) => (
             <View key={i} style={[styles.tick, i <= step ? styles.tickOn : styles.tickOff]} />
@@ -343,11 +421,15 @@ function OnboardingFlow() {
     );
   }
 
-  // ---- profile ----------------------------------------------------------------------
   return (
     <Screen scroll footer={<Button label="Enter Pulse" onPress={finish} disabled={name.trim().length === 0} />}>
       <Reveal style={styles.permHero}>
-        <Pressy onPress={pickPhoto} accessibilityRole="button" accessibilityLabel="Choose a profile photo" scaleTo={0.94}>
+        <Pressy
+          onPress={pickPhoto}
+          accessibilityRole="button"
+          accessibilityLabel="Choose a profile photo"
+          scaleTo={0.94}
+        >
           <Avatar name={name || 'You'} uri={avatar} seed={getIdentity().publicKey} size={118} ring />
           <View style={styles.cameraBadge}>
             <Icon name="camera" size={16} color={colors.onPrimary} />
@@ -375,33 +457,69 @@ function OnboardingFlow() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  cancelAdd: {position: 'absolute', left: spacing.lg, zIndex: 50},
-  flex: {flex: 1, backgroundColor: colors.bg},
-  scene: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
-  slideText: {position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: 232, gap: spacing.sm},
-  welcomeFoot: {position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.xxl, gap: spacing.xs},
-  dots: {flexDirection: 'row', gap: 6, alignItems: 'center', marginBottom: spacing.lg},
-  dot: {height: 8, borderRadius: 4, backgroundColor: colors.primary},
-  skipGap: {height: 44},
-  logoRow: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.xl},
-  h: {marginBottom: spacing.sm},
-  sub: {marginBottom: spacing.xl},
-  opt: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md, borderWidth: 1.5},
-  optOn: {borderColor: colors.primary, backgroundColor: colors.primaryDim},
-  optIcon: {width: 48, height: 48, borderRadius: 24, backgroundColor: "transparent", alignItems: 'center', justifyContent: 'center'},
-  optText: {flex: 1, gap: 2},
-  radio: {width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.glassBorder, alignItems: 'center', justifyContent: 'center'},
-  radioOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  verifiedCard: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderColor: colors.primary},
-  foot: {marginTop: spacing.lg},
-  progress: {flexDirection: 'row', gap: spacing.xs, marginTop: spacing.lg},
-  tick: {flex: 1, height: 4, borderRadius: radius.pill},
-  tickOn: {backgroundColor: colors.primary},
-  tickOff: {backgroundColor: colors.glassStrong},
-  permHero: {alignItems: 'center', marginTop: spacing.xxxl, marginBottom: spacing.xxl},
-  permCircle: {width: 112, height: 112, borderRadius: 56, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center'},
-  note: {marginTop: spacing.sm},
-  cameraBadge: {position: 'absolute', right: -2, bottom: -2, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg},
-  verifiedLine: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -spacing.sm},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    cancelAdd: {position: 'absolute', left: spacing.lg, zIndex: 50},
+    flex: {flex: 1, backgroundColor: colors.bg},
+    scene: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
+    slideText: {position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: 232, gap: spacing.sm},
+    welcomeFoot: {position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.xxl, gap: spacing.xs},
+    dots: {flexDirection: 'row', gap: 6, alignItems: 'center', marginBottom: spacing.lg},
+    dot: {height: 8, borderRadius: 4, backgroundColor: colors.primary},
+    skipGap: {height: 44},
+    logoRow: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.xl},
+    h: {marginBottom: spacing.sm},
+    sub: {marginBottom: spacing.xl},
+    opt: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md, borderWidth: 1.5},
+    optOn: {borderColor: colors.primary, backgroundColor: colors.primaryDim},
+    optIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    optText: {flex: 1, gap: 2},
+    radio: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: colors.glassBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    verifiedCard: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderColor: colors.primary},
+    foot: {marginTop: spacing.lg},
+    progress: {flexDirection: 'row', gap: spacing.xs, marginTop: spacing.lg},
+    tick: {flex: 1, height: 4, borderRadius: radius.pill},
+    tickOn: {backgroundColor: colors.primary},
+    tickOff: {backgroundColor: colors.glassStrong},
+    permHero: {alignItems: 'center', marginTop: spacing.xxxl, marginBottom: spacing.xxl},
+    permCircle: {
+      width: 112,
+      height: 112,
+      borderRadius: 56,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    note: {marginTop: spacing.sm},
+    cameraBadge: {
+      position: 'absolute',
+      right: -2,
+      bottom: -2,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 3,
+      borderColor: colors.bg,
+    },
+    verifiedLine: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -spacing.sm},
+  }),
+);

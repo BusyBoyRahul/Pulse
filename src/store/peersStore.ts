@@ -130,9 +130,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
       // prune stale peers
       const cutoff = Date.now() - PEER_TTL_MS;
       set(state => {
-        const peers = Object.fromEntries(
-          Object.entries(state.peers).filter(([, v]) => v.lastSeen >= cutoff),
-        );
+        const peers = Object.fromEntries(Object.entries(state.peers).filter(([, v]) => v.lastSeen >= cutoff));
         return {peers};
       });
     };
@@ -148,8 +146,7 @@ export const usePeersStore = create<PeersState>((set, get) => ({
     set({timer: null});
   },
 
-  list: () =>
-    Object.values(get().peers).sort((a, b) => a.hops - b.hops || b.lastSeen - a.lastSeen),
+  list: () => Object.values(get().peers).sort((a, b) => a.hops - b.hops || b.lastSeen - a.lastSeen),
 
   nameOf: (publicKey: string) => get().peers[publicKey]?.name || publicKey.slice(0, 8),
 

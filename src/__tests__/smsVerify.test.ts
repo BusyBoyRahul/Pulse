@@ -18,12 +18,16 @@ describe('phone number chosen from the phone (no typing, no texts, no SMS permis
   });
 
   it('reports when the popup is closed', async () => {
-    (NativeModules.PulseSms.phoneHint as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('closed'), {code: 'CANCELLED'}));
+    (NativeModules.PulseSms.phoneHint as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('closed'), {code: 'CANCELLED'}),
+    );
     expect(await smsVerify.pick()).toEqual({ok: false, reason: 'cancelled'});
   });
 
   it('reports when the phone has no number to offer, or gives something that is not a number', async () => {
-    (NativeModules.PulseSms.phoneHint as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('none'), {code: 'HINT_FAILED'}));
+    (NativeModules.PulseSms.phoneHint as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('none'), {code: 'HINT_FAILED'}),
+    );
     expect(await smsVerify.pick()).toEqual({ok: false, reason: 'none'});
     (NativeModules.PulseSms.phoneHint as jest.Mock).mockResolvedValueOnce('12345');
     expect(await smsVerify.pick()).toEqual({ok: false, reason: 'none'});

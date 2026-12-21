@@ -93,7 +93,12 @@ export function stripFormatting(text: string): string {
 }
 
 /** Wrap [start, end) of a string in a marker, or insert an empty pair at the cursor. */
-export function applyMark(text: string, start: number, end: number, marker: string): {text: string; start: number; end: number} {
+export function applyMark(
+  text: string,
+  start: number,
+  end: number,
+  marker: string,
+): {text: string; start: number; end: number} {
   const a = Math.max(0, Math.min(start, end));
   const b = Math.max(start, end);
   if (a === b) {
@@ -113,5 +118,9 @@ export function applyMark(text: string, start: number, end: number, marker: stri
     return {text, start, end};
   }
   const wrapped = chosen.slice(0, lead) + marker + core + marker + chosen.slice(chosen.length - trail);
-  return {text: text.slice(0, a) + wrapped + text.slice(b), start: a + lead + marker.length, end: a + lead + marker.length + core.length};
+  return {
+    text: text.slice(0, a) + wrapped + text.slice(b),
+    start: a + lead + marker.length,
+    end: a + lead + marker.length + core.length,
+  };
 }

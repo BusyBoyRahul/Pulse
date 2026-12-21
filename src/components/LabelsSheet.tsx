@@ -68,10 +68,22 @@ export function LabelsSheet({visible, onClose, counts, onOpen, onDeleted}: Props
   const editing = mode.kind !== 'list';
 
   return (
-    <Sheet visible={visible} onClose={close} title={mode.kind === 'rename' ? 'Rename label' : mode.kind === 'new' ? 'New label' : 'Labels'} scroll>
+    <Sheet
+      visible={visible}
+      onClose={close}
+      title={mode.kind === 'rename' ? 'Rename label' : mode.kind === 'new' ? 'New label' : 'Labels'}
+      scroll
+    >
       {editing ? (
         <View style={styles.form}>
-          <TextField placeholder="Work, Family, Hiking…" value={text} onChangeText={t => setText(t.slice(0, 20))} autoFocus onSubmitEditing={save} returnKeyType="done" />
+          <TextField
+            placeholder="Work, Family, Hiking…"
+            value={text}
+            onChangeText={t => setText(t.slice(0, 20))}
+            autoFocus
+            onSubmitEditing={save}
+            returnKeyType="done"
+          />
           <Button label={mode.kind === 'rename' ? 'Save' : 'Create label'} onPress={save} disabled={!text.trim()} />
           <Button
             label="Cancel"
@@ -102,7 +114,8 @@ export function LabelsSheet({visible, onClose, counts, onOpen, onDeleted}: Props
                   onPress={() => {
                     onOpen(l);
                     close();
-                  }}>
+                  }}
+                >
                   <Icon name="tag" size={18} color={colors.primaryBright} />
                   <Txt variant="bodyStrong" style={styles.name} numberOfLines={1}>
                     {l}
@@ -131,13 +144,24 @@ export function LabelsSheet({visible, onClose, counts, onOpen, onDeleted}: Props
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  form: {gap: spacing.xs},
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs},
-  main: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.glass},
-  name: {flex: 1},
-  add: {marginTop: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    form: {gap: spacing.xs},
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs},
+    main: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.glass,
+    },
+    name: {flex: 1},
+    add: {marginTop: spacing.md},
+  }),
+);
 
 export default LabelsSheet;

@@ -89,7 +89,15 @@ function hashPin(pin: string, salt: string): string {
   return naclUtil.encodeBase64(h);
 }
 
-type OldSaved = {salt: string; hash: string; appLock: boolean; autoLockMs: number; biometric: boolean; misses: number; waitUntil: number};
+type OldSaved = {
+  salt: string;
+  hash: string;
+  appLock: boolean;
+  autoLockMs: number;
+  biometric: boolean;
+  misses: number;
+  waitUntil: number;
+};
 
 /** Earlier versions had one PIN for both. Keep each thing working the way it was. */
 function migrate(): Saved {
@@ -173,7 +181,9 @@ export const useLockStore = create<LockState>((set, get) => {
       const salt = naclUtil.encodeBase64(nacl.randomBytes(16));
       const prev = get().saved[kind];
       const next = {
-        ...(kind === 'app' ? {autoLockMs: (prev as AppLock | null)?.autoLockMs ?? 60_000} : {hidden: (prev as ChatLock | null)?.hidden ?? false}),
+        ...(kind === 'app'
+          ? {autoLockMs: (prev as AppLock | null)?.autoLockMs ?? 60_000}
+          : {hidden: (prev as ChatLock | null)?.hidden ?? false}),
         salt,
         hash: hashPin(pin, salt),
         biometric: prev?.biometric ?? false,

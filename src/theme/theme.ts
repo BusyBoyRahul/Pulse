@@ -4,10 +4,10 @@
  * One source of truth for colour, type, spacing, radius and elevation.
  *
  * THEMES: System (follows the phone), Light, Dark — each with a choice of accent
- * colour and, in dark, a background style. Colours are resolved ONCE at startup
+ * colour and, in dark, a background style. Colours are resolved at startup
  * (see Boot.tsx → applyTheme) and written into the `colors` object below BEFORE
- * any screen is loaded, so every StyleSheet picks up the chosen theme. Changing
- * the theme restarts the app so every screen redraws cleanly.
+ * any screen is loaded, so every StyleSheet picks up the chosen theme. A change
+ * made while the app runs goes through applyThemeLive.
  *
  * Red is reserved for danger (and SOS when you open it). Everything else is
  * driven by the accent.
@@ -15,10 +15,6 @@
 import {Appearance} from 'react-native';
 import {bumpTheme} from './themed';
 import {storage} from '@/services/storage';
-
-// ---------------------------------------------------------------------------
-// choices
-// ---------------------------------------------------------------------------
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type DarkStyle = 'midnight' | 'graphite' | 'amoled';
@@ -60,18 +56,23 @@ export function saveThemePrefs(p: ThemePrefs): void {
   storage.set(THEME_STORAGE_KEY, JSON.stringify(p));
 }
 
-// ---------------------------------------------------------------------------
-// colour maths (no dependency)
-// ---------------------------------------------------------------------------
+// Colour maths.
 
 const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 
 function parse(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
-  const f = h.length === 3 ? h.split('').map(c => c + c).join('') : h.padEnd(6, '0');
+  const f =
+    h.length === 3
+      ? h
+          .split('')
+          .map(c => c + c)
+          .join('')
+      : h.padEnd(6, '0');
   return [parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16)];
 }
-const toHex = (r: number, g: number, b: number) => '#' + [r, g, b].map(v => clamp(v).toString(16).padStart(2, '0')).join('');
+const toHex = (r: number, g: number, b: number) =>
+  '#' + [r, g, b].map(v => clamp(v).toString(16).padStart(2, '0')).join('');
 
 /** Blend `a` over `b` by `t` (0 = b, 1 = a). */
 export function mix(a: string, b: string, t: number): string {
@@ -90,10 +91,6 @@ const luma = (hex: string) => {
   const [r, g, b] = parse(hex);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
-
-// ---------------------------------------------------------------------------
-// the colour tokens (names unchanged from earlier versions)
-// ---------------------------------------------------------------------------
 
 export type Colors = {
   bg: string;
@@ -154,7 +151,10 @@ export const themeInfo = {
   prefs: DEFAULT_THEME,
 };
 
-export function resolveColors(prefs: ThemePrefs, systemScheme: 'light' | 'dark'): {colors: Colors; isDark: boolean; a: string; b: string} {
+export function resolveColors(
+  prefs: ThemePrefs,
+  systemScheme: 'light' | 'dark',
+): {colors: Colors; isDark: boolean; a: string; b: string} {
   const isDark = prefs.mode === 'system' ? systemScheme === 'dark' : prefs.mode === 'dark';
   let a: string;
   let b: string;
@@ -270,10 +270,6 @@ export function applyThemeLive(prefs: ThemePrefs = readThemePrefs()): void {
 // Safe defaults so anything that reads `colors` before Boot (tests, tooling) still works.
 applyTheme(DEFAULT_THEME);
 
-// ---------------------------------------------------------------------------
-// the rest of the system
-// ---------------------------------------------------------------------------
-
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -312,14 +308,32 @@ export const shadowTone = (): string => (themeInfo.isDark ? '#000000' : '#9AA5CC
 
 export const elevation = {
   get card() {
-    return {shadowColor: shadowTone(), shadowOffset: {width: 0, height: 4}, shadowOpacity: themeInfo.isDark ? 0.35 : 0.1, shadowRadius: 12, elevation: 2};
+    return {
+      shadowColor: shadowTone(),
+      shadowOffset: {width: 0, height: 4},
+      shadowOpacity: themeInfo.isDark ? 0.35 : 0.1,
+      shadowRadius: 12,
+      elevation: 2,
+    };
   },
   get floating() {
-    return {shadowColor: shadowTone(), shadowOffset: {width: 0, height: 8}, shadowOpacity: themeInfo.isDark ? 0.45 : 0.14, shadowRadius: 20, elevation: 6};
+    return {
+      shadowColor: shadowTone(),
+      shadowOffset: {width: 0, height: 8},
+      shadowOpacity: themeInfo.isDark ? 0.45 : 0.14,
+      shadowRadius: 20,
+      elevation: 6,
+    };
   },
   /** For the round action button: a soft glow in the accent colour. */
   get button() {
-    return {shadowColor: colors.primary, shadowOffset: {width: 0, height: 6}, shadowOpacity: themeInfo.isDark ? 0.3 : 0.35, shadowRadius: 14, elevation: 5};
+    return {
+      shadowColor: colors.primary,
+      shadowOffset: {width: 0, height: 6},
+      shadowOpacity: themeInfo.isDark ? 0.3 : 0.35,
+      shadowRadius: 14,
+      elevation: 5,
+    };
   },
 };
 
@@ -338,6 +352,12 @@ export const motion = {
   base: 240,
   slow: 420,
   spring: {damping: 16, stiffness: 220, mass: 0.7},
+  /** Pop-ups opening: quick, a tiny overshoot, settles at once. */
+  springPop: {damping: 17, stiffness: 300, mass: 0.7},
+  /** Things that follow a finger and settle back. */
+  springSoft: {damping: 22, stiffness: 240, mass: 0.8},
+  /** Pop-ups closing are always quicker than opening. */
+  close: 130,
 } as const;
 
 export const theme = {

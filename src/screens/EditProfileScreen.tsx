@@ -36,7 +36,10 @@ export default function EditProfileScreen() {
     const r = await smsVerify.pick();
     if (r.ok) {
       if (!useSessionStore.getState().markPhoneVerified({phone: r.number})) {
-        alertDialog('Number already in use', 'This number is already on another account on this phone. Choose a different number, or continue without one.');
+        alertDialog(
+          'Number already in use',
+          'This number is already on another account on this phone. Choose a different number, or continue without one.',
+        );
       }
     } else if (r.reason === 'none') {
       ToastAndroid.show('No number found on this phone. Some SIM cards do not store it.', ToastAndroid.LONG);
@@ -60,66 +63,80 @@ export default function EditProfileScreen() {
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={headerHeight}>
-      <Screen scroll edges={['left', 'right']} bottomClear={false} footer={<Button label="Save" onPress={save} disabled={!valid} />}>
-      <View style={styles.avatarSection}>
-        <Pressable onPress={changePhoto} style={styles.avatarWrap}>
-          <Avatar name={name || 'You'} uri={avatar} seed={getIdentity().publicKey} size={100} ring />
-          <View style={styles.cameraBadge}>
-            <Icon name="camera" size={16} color={colors.onPrimary} />
-          </View>
-        </Pressable>
-        <View style={styles.photoActions}>
-          <Txt variant="caption" tone="accent" onPress={changePhoto}>
-            Change photo
-          </Txt>
-          {avatar ? (
-            <Txt variant="caption" tone="muted" onPress={() => setAvatar(null)}>
-              Remove
+      keyboardVerticalOffset={headerHeight}
+    >
+      <Screen
+        scroll
+        edges={['left', 'right']}
+        bottomClear={false}
+        footer={<Button label="Save" onPress={save} disabled={!valid} />}
+      >
+        <View style={styles.avatarSection}>
+          <Pressable onPress={changePhoto} style={styles.avatarWrap}>
+            <Avatar name={name || 'You'} uri={avatar} seed={getIdentity().publicKey} size={100} ring />
+            <View style={styles.cameraBadge}>
+              <Icon name="camera" size={16} color={colors.onPrimary} />
+            </View>
+          </Pressable>
+          <View style={styles.photoActions}>
+            <Txt variant="caption" tone="accent" onPress={changePhoto}>
+              Change photo
             </Txt>
-          ) : null}
+            {avatar ? (
+              <Txt variant="caption" tone="muted" onPress={() => setAvatar(null)}>
+                Remove
+              </Txt>
+            ) : null}
+          </View>
         </View>
-      </View>
 
-      <TextField label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
-      <TextField
-        label="About (optional)"
-        placeholder="Hiker · Seattle · O+ blood type"
-        value={about}
-        onChangeText={t => setAbout(t.slice(0, 80))}
-        hint="A short line people nearby see on your profile. Don't put private details here."
-      />
-      <SettingLabel>PHONE NUMBER</SettingLabel>
-      <SettingGroup>
-        <SettingRow
-          icon={phoneVerified ? 'verified' : 'phone'}
-          title={phone ? phone : 'Add my number'}
-          subtitle={phone ? 'Chosen from this phone · tap to change' : 'Optional · choose it from your phone, nothing is typed'}
-          onPress={() => void chooseNumber()}
+        <TextField label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
+        <TextField
+          label="About (optional)"
+          placeholder="Hiker · Seattle · O+ blood type"
+          value={about}
+          onChangeText={t => setAbout(t.slice(0, 80))}
+          hint="A short line people nearby see on your profile. Don't put private details here."
         />
-        {phone ? <SettingRow icon="trash" title="Remove number" danger onPress={() => setProfile({phone: ''})} /> : null}
-      </SettingGroup>
+        <SettingLabel>PHONE NUMBER</SettingLabel>
+        <SettingGroup>
+          <SettingRow
+            icon={phoneVerified ? 'verified' : 'phone'}
+            title={phone || 'Add my number'}
+            subtitle={
+              phone
+                ? 'Chosen from this phone · tap to change'
+                : 'Optional · choose it from your phone, nothing is typed'
+            }
+            onPress={() => void chooseNumber()}
+          />
+          {phone ? (
+            <SettingRow icon="trash" title="Remove number" danger onPress={() => setProfile({phone: ''})} />
+          ) : null}
+        </SettingGroup>
       </Screen>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  flex: {flex: 1},
-  avatarSection: {alignItems: 'center', marginTop: spacing.lg, marginBottom: spacing.xl},
-  avatarWrap: {marginBottom: spacing.md},
-  cameraBadge: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: colors.bg,
-  },
-  photoActions: {flexDirection: 'row', gap: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    flex: {flex: 1},
+    avatarSection: {alignItems: 'center', marginTop: spacing.lg, marginBottom: spacing.xl},
+    avatarWrap: {marginBottom: spacing.md},
+    cameraBadge: {
+      position: 'absolute',
+      right: -2,
+      bottom: -2,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 3,
+      borderColor: colors.bg,
+    },
+    photoActions: {flexDirection: 'row', gap: spacing.lg},
+  }),
+);

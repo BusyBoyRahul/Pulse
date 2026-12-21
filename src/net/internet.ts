@@ -6,7 +6,8 @@ import {InternetTransport, DEFAULT_ICE} from './internetTransport';
 import {createReactNativeRtc} from './reactNativeRtc';
 import type {IceServer, Rtc} from './rtcLinks';
 import {useNetStore} from './netStore';
-import {attachInternetCalls} from './internetCall';
+import {attachInternetCalls, useInternetCallStore} from './internetCall';
+import {attachGroupCalls} from './groupCall';
 import {displayName} from '@/services/names';
 import {callAudio} from '@/services/callAudio';
 import {navigationRef} from '@/navigation/ref';
@@ -57,11 +58,7 @@ export function iceFromSettings(): IceServer[] {
 let lazyRtc: Rtc | null = null;
 const engine = (): Rtc => (lazyRtc = lazyRtc ?? createReactNativeRtc());
 
-/**
- * The WebRTC the app hands to BOTH the direct chat links and the call engine. It must offer everything the engine can do:
- * links (createPeer) and calls (createCallPeer + getMedia). It used to offer only createPeer, so every call stopped in its
- * first line and the call screen closed again at once.
- */
+/** The WebRTC the app hands to BOTH the direct chat links and the call engine, so it must offer links (createPeer) and calls (createCallPeer + getMedia). */
 export const appRtc: Rtc = {
   createPeer: ice => engine().createPeer(ice),
   createCallPeer: ice => {
@@ -109,6 +106,31 @@ export async function applyInternetMode(): Promise<void> {
   await t.setEnabled(shouldBeOn(mode, AppState.currentState === 'active'));
 }
 
+/** The ringing notification (full screen when locked), with Answer / Decline, and a buzz that keeps going until the ring stops. */
+function ringPhone(name: string, video: boolean): void {
+  callAudio.showIncomingCall(name, video);
+  try {
+    Vibration.vibrate([0, 700, 500, 700, 500], true);
+  } catch {
+    /* no vibrator */
+  }
+}
+
+/** Shared by one-to-one and group calls: stop the ring, and set the phone up for call audio. */
+const callAudioHooks = {
+  onRingStop: (): void => {
+    callAudio.clearIncomingCall();
+    try {
+      Vibration.cancel();
+    } catch {
+      /* no vibrator */
+    }
+  },
+  setSpeaker: (on: boolean) => callAudio.setSpeaker(on),
+  audioOn: (speaker: boolean) => callAudio.sessionStart(speaker),
+  audioOff: () => callAudio.sessionStop(),
+};
+
 let callsAttached = false;
 function attachCalls(): void {
   if (callsAttached) {
@@ -124,27 +146,51 @@ function attachCalls(): void {
     allow: k => allowFn(k),
     nameOf: k => displayName(k),
     onIncoming: (_k, name, video) => {
-      callAudio.showIncomingCall(name, video); // the ringing notification (full screen when locked), with Answer / Decline
-      try {
-        Vibration.vibrate([0, 700, 500, 700, 500], true); // keeps buzzing until the ring stops
-      } catch {
-        /* no vibrator */
-      }
+      ringPhone(name, video);
       if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name !== 'InternetCall') {
         navigationRef.navigate('InternetCall');
       }
     },
-    onRingStop: () => {
-      callAudio.clearIncomingCall();
-      try {
-        Vibration.cancel();
-      } catch {
-        /* no vibrator */
+    ...callAudioHooks,
+  });
+}
+
+/**
+ * Group calls: the members of a group I have joined can ring me or join a call in it. (The stores are loaded when first needed:
+ * the groups store itself loads this file.)
+ */
+function attachGroups(): void {
+  const t = getInternetTransport();
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const groups = () => require('@/store/groupsStore').useGroupsStore;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const prefs = () => require('@/store/prefsStore').usePrefsStore;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const meshCall = () => require('@/store/callStore').useCallStore;
+  attachGroupCalls({
+    sig: t.sig,
+    rtc,
+    me: () => getIdentity().publicKey,
+    iceServers: iceFromSettings,
+    membersOf: gid => {
+      const g = groups().getState().get(gid);
+      return g && g.joined.includes(getIdentity().publicKey) ? g.joined : null;
+    },
+    groupName: gid => groups().getState().get(gid)?.name ?? 'Group',
+    nameOf: k => displayName(k),
+    busy: () => {
+      const one = useInternetCallStore.getState().phase;
+      const near = meshCall().getState().phase;
+      return (one !== 'idle' && one !== 'ended') || (near !== 'idle' && near !== 'ended');
+    },
+    blocked: k => prefs().getState().isBlocked(k),
+    onIncoming: (_gid, name, video) => {
+      ringPhone(name, video);
+      if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name !== 'GroupCall') {
+        navigationRef.navigate('GroupCall');
       }
     },
-    setSpeaker: on => callAudio.setSpeaker(on),
-    audioOn: speaker => callAudio.sessionStart(speaker),
-    audioOff: () => callAudio.sessionStop(),
+    ...callAudioHooks,
   });
 }
 
@@ -156,6 +202,7 @@ export function watchInternetMode(): void {
   }
   watching = true;
   attachCalls();
+  attachGroups();
   AppState.addEventListener('change', () => void applyInternetMode());
   let last = useSettingsStore.getState().app;
   useSettingsStore.subscribe(s => {

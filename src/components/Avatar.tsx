@@ -1,6 +1,7 @@
 import {themedStyles} from '@/theme/themed';
 import React from 'react';
-import {Image, StyleSheet, Text, View} from 'react-native';
+import {Image, StyleProp, StyleSheet, Text, View, ImageStyle} from 'react-native';
+import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {colors} from '@/theme/theme';
 
 // Vivid gradient pairs. Every person gets one, stable per identity, so a long
@@ -15,6 +16,17 @@ const GRADIENTS: [string, string][] = [
   ['#5B6CFF', '#8E5BFF'],
   ['#F5A524', '#FFD36B'],
 ];
+
+const AnimatedImage = Animated.createAnimatedComponent(Image);
+
+/** A picture that fades in once it has loaded, instead of popping onto the screen. */
+function FadePhoto({uri, style}: {uri: string; style: StyleProp<ImageStyle>}) {
+  const shown = useSharedValue(0);
+  const fade = useAnimatedStyle(() => ({opacity: shown.value}));
+  return (
+    <AnimatedImage source={{uri}} onLoad={() => (shown.value = withTiming(1, {duration: 220}))} style={[style, fade]} />
+  );
+}
 
 function hash(s: string): number {
   let h = 0;
@@ -56,7 +68,10 @@ export function Avatar({name, seed, uri, size = 44, ring = false, dot}: Props) {
   const dotSize = Math.max(10, Math.round(size * 0.27));
 
   const face = uri ? (
-    <Image source={{uri}} style={[{width: size, height: size, borderRadius: r}, ring && styles.ring]} />
+    <FadePhoto
+      uri={uri}
+      style={[{width: size, height: size, borderRadius: r, backgroundColor: g1}, ring && styles.ring]}
+    />
   ) : (
     <View style={[{width: size, height: size, borderRadius: r, backgroundColor: g1}, ring && styles.ring]}>
       <View style={[StyleSheet.absoluteFill, styles.center]}>
@@ -69,7 +84,8 @@ export function Avatar({name, seed, uri, size = 44, ring = false, dot}: Props) {
             color: '#FFFFFF',
             textAlign: 'center',
             includeFontPadding: false,
-          }}>
+          }}
+        >
           {initials(name)}
         </Text>
       </View>
@@ -99,9 +115,11 @@ export function Avatar({name, seed, uri, size = 44, ring = false, dot}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  center: {alignItems: 'center', justifyContent: 'center'},
-  ring: {borderWidth: 2, borderColor: 'rgba(255,255,255,0.28)'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    center: {alignItems: 'center', justifyContent: 'center'},
+    ring: {borderWidth: 2, borderColor: 'rgba(255,255,255,0.28)'},
+  }),
+);
 
 export default Avatar;

@@ -11,17 +11,11 @@ import {open as openSealed} from '../services/seal';
 export const sosRouter = Router();
 
 /**
- * Stateless SOS relay — the offline-first delivery endpoint.
- *
- * Any phone (with or without a Pulse account) that hears an SOS over the mesh
- * and reaches the internet forwards it here. The `payload` is an anonymous
- * sealed box addressed to the server's key; only the server can open it, and it
- * contains everything needed to notify the victim's people — their contacts
- * ride encrypted inside the alert. So the victim never needs an account or a
- * connection of their own.
- *
- * The packet id is the idempotency key: the same alert may be relayed by many
- * phones, but contacts are notified exactly once.
+ * Stateless SOS relay. Any phone that hears an SOS over the mesh forwards it
+ * here. The `payload` is a sealed box only the server can open; it carries the
+ * victim's contacts, so the victim needs no account. The packet id is the
+ * idempotency key: many phones may relay the same alert, contacts are
+ * notified once.
  */
 const relaySchema = z.object({
   packetId: z.string().min(8).max(64),
@@ -72,7 +66,6 @@ sosRouter.post(
       return res.json({ok: true, delivered: false, reason: 'unreadable'});
     }
 
-    // Idempotent insert keyed on the mesh packet id.
     const insert = await execute(
       `INSERT INTO sos_alerts (mesh_packet_id, victim_name, victim_phone, latitude, longitude, accuracy_m, origin_ts, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'sent')
@@ -104,7 +97,6 @@ sosRouter.post(
       data.note ? ` Note: "${data.note}"` : ''
     }`;
 
-    // Fan out SMS to each embedded contact.
     await Promise.all(
       contacts.map(async c => {
         try {
@@ -136,9 +128,7 @@ sosRouter.post(
       }
     }
 
-    await execute("UPDATE sos_alerts SET status = 'delivered', delivered_at = NOW() WHERE id = ?", [
-      alertId,
-    ]);
+    await execute("UPDATE sos_alerts SET status = 'delivered', delivered_at = NOW() WHERE id = ?", [alertId]);
 
     res.json({ok: true, delivered: true, contactsNotified: contacts.length});
   }),

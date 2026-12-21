@@ -4,9 +4,9 @@ import env from '../env';
 
 /**
  * Server side of the anonymous sealed box (mirror of the app's crypto.ts).
- * Opens SOS payloads that were sealed to the server's public key. If no server
- * secret is configured, or the blob isn't sealed (Phase 3 plaintext), the
- * caller falls back to reading it as base64 JSON.
+ * Opens SOS payloads sealed to the server's public key. Returns null if no
+ * secret is configured or the blob isn't sealed; the caller then tries plain
+ * base64 JSON.
  */
 const {box} = nacl;
 const {decodeBase64, encodeUTF8} = naclUtil;

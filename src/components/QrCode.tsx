@@ -31,8 +31,10 @@ export function QrCode({value, size = 220}: {value: string; size?: number}) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  box: {backgroundColor: '#FFFFFF', borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    box: {backgroundColor: '#FFFFFF', borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
+  }),
+);
 
 export default QrCode;

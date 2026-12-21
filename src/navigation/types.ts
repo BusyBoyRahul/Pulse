@@ -16,7 +16,14 @@ export type MainTabParamList = {
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
-  Conversation: {conversationId: string; kind: ConversationKind; title: string};
+  Conversation: {
+    conversationId: string;
+    kind: ConversationKind;
+    title: string;
+    /** Open the chat scrolled to this message (from the pinned messages screen). */ jumpTo?: string;
+  };
+  /** Every message pinned in one chat, as a list on its own screen. */
+  PinnedMessages: {conversationId: string; kind: ConversationKind; title: string};
   /** Everything shared in one chat: photos and videos, files, links. */
   Media: {conversationId: string; title: string};
   /** Invite more of my connections into a group (the group's admin only). */
@@ -61,7 +68,9 @@ export type RootStackParamList = {
   StatusPrivacy: undefined;
   /** A voice or video call over the internet. */
   InternetCall: undefined;
-  /** Safety notes (location-based notes), now reached from the You tab. */
+  /** A voice or video call with the whole group. */
+  GroupCall: undefined;
+  /** Safety notes (location-based notes). */
   SafetyNotes: undefined;
   /** start: open the camera, the gallery, or the keyboard straight away. */
   StatusComposer: {start?: 'camera' | 'gallery' | 'text'; editId?: string} | undefined;

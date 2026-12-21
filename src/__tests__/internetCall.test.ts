@@ -110,7 +110,12 @@ describe('calls over the internet', () => {
   it('answers a second caller with "busy" instead of interrupting', async () => {
     const {A, B, C} = await setup();
     B.pairing.setState({paired: [{publicKey: C.pub, name: 'Phone C', pairedAt: 1}]});
-    C.pairing.setState({paired: [{publicKey: A.pub, name: 'Phone A', pairedAt: 1}, {publicKey: B.pub, name: 'Phone B', pairedAt: 1}]});
+    C.pairing.setState({
+      paired: [
+        {publicKey: A.pub, name: 'Phone A', pairedAt: 1},
+        {publicKey: B.pub, name: 'Phone B', pairedAt: 1},
+      ],
+    });
     const first = A.icall.getState().start(C.pub, 'Phone C', false);
     await tick(1500);
     await first;

@@ -37,11 +37,7 @@ const ENDED: Record<string, string> = {
   missed: 'Missed call',
 };
 
-/**
- * Voice and video calls over the internet. A voice call is a calm page in the app's own theme: a pulsing picture while it
- * rings, the name, the state or the running time, labelled round buttons and one big red End. A video call puts the other
- * person full screen with your own picture in a corner and the same buttons floating over it.
- */
+/** Voice and video calls over the internet. Video shows the other person full screen with the buttons floating over it. */
 export default function InternetCallScreen() {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
@@ -56,7 +52,6 @@ export default function InternetCallScreen() {
     return () => clearInterval(t);
   }, []);
 
-  // Once the call is over and cleared, leave.
   useEffect(() => {
     if (c.phase === 'idle' && nav.canGoBack()) {
       nav.goBack();
@@ -66,7 +61,9 @@ export default function InternetCallScreen() {
   // Rings that pulse out from the picture while the phone is ringing.
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const loop = Animated.loop(Animated.timing(pulse, {toValue: 1, duration: 2400, easing: Easing.out(Easing.ease), useNativeDriver: true}));
+    const loop = Animated.loop(
+      Animated.timing(pulse, {toValue: 1, duration: 2400, easing: Easing.out(Easing.ease), useNativeDriver: true}),
+    );
     loop.start();
     return () => loop.stop();
   }, [pulse]);
@@ -75,20 +72,20 @@ export default function InternetCallScreen() {
   const showVideo = !!(c.video && (c.phase === 'active' || c.phase === 'connecting') && c.remote);
   const status =
     c.phase === 'ended'
-      ? ENDED[c.endedReason ?? ''] ?? c.endedReason ?? 'Call ended'
+      ? (ENDED[c.endedReason ?? ''] ?? c.endedReason ?? 'Call ended')
       : c.phase === 'active' && c.startedAt
-      ? clock(now - c.startedAt)
-      : STATUS[c.phase] ?? '';
+        ? clock(now - c.startedAt)
+        : (STATUS[c.phase] ?? '');
   const sub =
     c.phase === 'outgoing'
       ? `Waiting for ${who || 'them'} to answer`
       : c.phase === 'incoming'
-      ? c.video
-        ? 'Video call'
-        : 'Voice call'
-      : c.phase === 'connecting'
-      ? 'Setting up a private connection'
-      : '';
+        ? c.video
+          ? 'Video call'
+          : 'Voice call'
+        : c.phase === 'connecting'
+          ? 'Setting up a private connection'
+          : '';
 
   // On video the screen is dark behind the picture; otherwise it follows the app's theme.
   const dark = showVideo;
@@ -97,18 +94,36 @@ export default function InternetCallScreen() {
 
   return (
     <View style={[styles.flex, dark && {backgroundColor: '#000'}]}>
-      <StatusBar barStyle={dark || themeInfo.isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <StatusBar
+        barStyle={dark || themeInfo.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor="transparent"
+        translucent
+      />
 
-      {showVideo && RTCView ? <RTCView streamURL={c.remote!.toURL()} style={StyleSheet.absoluteFill} objectFit="cover" /> : null}
+      {showVideo && RTCView ? (
+        <RTCView streamURL={c.remote!.toURL()} style={StyleSheet.absoluteFill} objectFit="cover" />
+      ) : null}
       {dark ? <View style={styles.scrimTop} pointerEvents="none" /> : null}
       {dark ? <View style={styles.scrimBottom} pointerEvents="none" /> : null}
       {c.video && c.local && !c.cameraOff && RTCView && c.phase !== 'incoming' ? (
-        <RTCView streamURL={c.local.toURL()} style={[styles.pip, {top: insets.top + 100}]} objectFit="cover" mirror zOrder={1} />
+        <RTCView
+          streamURL={c.local.toURL()}
+          style={[styles.pip, {top: insets.top + 100}]}
+          objectFit="cover"
+          mirror
+          zOrder={1}
+        />
       ) : null}
 
       <View style={[styles.top, {paddingTop: insets.top + spacing.sm}]} pointerEvents="box-none">
-        {/* Minimise: leave this screen but keep the call going (a green bar at the top brings you back). */}
-        <Pressable onPress={() => nav.canGoBack() && nav.goBack()} hitSlop={14} accessibilityRole="button" accessibilityLabel="Minimise the call" style={[styles.minimise, dark && styles.minimiseVideo]}>
+        {/* Leaves this screen but keeps the call going; the call bar brings you back. */}
+        <Pressable
+          onPress={() => nav.canGoBack() && nav.goBack()}
+          hitSlop={14}
+          accessibilityRole="button"
+          accessibilityLabel="Minimise the call"
+          style={[styles.minimise, dark && styles.minimiseVideo]}
+        >
           <Icon name="chevronDown" size={18} color={textColor} />
           <Txt variant="label" style={{color: textColor}}>
             Minimise
@@ -143,7 +158,9 @@ export default function InternetCallScreen() {
                       styles.ring,
                       {
                         opacity: pulse.interpolate({inputRange: [0, 0.2, 1], outputRange: [0, 0.5, 0]}),
-                        transform: [{scale: pulse.interpolate({inputRange: [0, 1], outputRange: [1 + i * 0.25, 1.9 + i * 0.25]})}],
+                        transform: [
+                          {scale: pulse.interpolate({inputRange: [0, 1], outputRange: [1 + i * 0.25, 1.9 + i * 0.25]})},
+                        ],
                       },
                     ]}
                   />
@@ -154,7 +171,12 @@ export default function InternetCallScreen() {
           <Txt variant="title" center numberOfLines={1} style={styles.name}>
             {who}
           </Txt>
-          <Txt variant="subtitle" tone={c.phase === 'ended' ? 'muted' : 'secondary'} center style={{fontVariant: ['tabular-nums']}}>
+          <Txt
+            variant="subtitle"
+            tone={c.phase === 'ended' ? 'muted' : 'secondary'}
+            center
+            style={{fontVariant: ['tabular-nums']}}
+          >
             {status}
           </Txt>
           {sub ? (
@@ -174,13 +196,40 @@ export default function InternetCallScreen() {
         ) : c.phase === 'ended' ? null : (
           <>
             <View style={styles.row}>
-              <CallButton icon={c.muted ? 'micOff' : 'mic'} label={c.muted ? 'Unmute' : 'Mute'} on={c.muted} overVideo={dark} onPress={() => c.toggleMute()} />
-              <CallButton icon="speaker" label="Speaker" on={c.speaker} overVideo={dark} onPress={() => c.toggleSpeaker()} />
-              {c.video ? <CallButton icon="video" label={c.cameraOff ? 'Camera off' : 'Camera'} on={c.cameraOff} overVideo={dark} onPress={() => c.toggleCamera()} /> : null}
+              <CallButton
+                icon={c.muted ? 'micOff' : 'mic'}
+                label={c.muted ? 'Unmute' : 'Mute'}
+                on={c.muted}
+                overVideo={dark}
+                onPress={() => c.toggleMute()}
+              />
+              <CallButton
+                icon="speaker"
+                label="Speaker"
+                on={c.speaker}
+                overVideo={dark}
+                onPress={() => c.toggleSpeaker()}
+              />
+              {c.video ? (
+                <CallButton
+                  icon="video"
+                  label={c.cameraOff ? 'Camera off' : 'Camera'}
+                  on={c.cameraOff}
+                  overVideo={dark}
+                  onPress={() => c.toggleCamera()}
+                />
+              ) : null}
               {c.video ? <CallButton icon="swap" label="Flip" overVideo={dark} onPress={() => c.flipCamera()} /> : null}
             </View>
             <View style={styles.endRow}>
-              <CallButton icon="phoneOff" label={c.phase === 'active' ? 'End call' : 'Cancel'} tone="danger" size={76} overVideo={dark} onPress={() => c.end()} />
+              <CallButton
+                icon="phoneOff"
+                label={c.phase === 'active' ? 'End call' : 'Cancel'}
+                tone="danger"
+                size={76}
+                overVideo={dark}
+                onPress={() => c.end()}
+              />
             </View>
           </>
         )}
@@ -193,20 +242,48 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     flex: {flex: 1, backgroundColor: colors.bg},
     top: {alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg},
-    minimise: {alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: spacing.md, borderRadius: 18, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
+    minimise: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 36,
+      paddingHorizontal: spacing.md,
+      borderRadius: 18,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     minimiseVideo: {backgroundColor: 'rgba(0,0,0,0.45)', borderColor: 'transparent'},
     badge: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 28, borderRadius: 14},
     badgeVideo: {backgroundColor: 'rgba(0,0,0,0.45)'},
     fill: {flex: 1},
     center: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, gap: spacing.xs},
     stage: {width: 230, height: 230, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg},
-    ring: {position: 'absolute', width: 148, height: 148, borderRadius: 74, borderWidth: 1.5, borderColor: colors.primary},
+    ring: {
+      position: 'absolute',
+      width: 148,
+      height: 148,
+      borderRadius: 74,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+    },
     name: {maxWidth: '90%'},
     sub: {marginTop: spacing.sm, maxWidth: 280},
     videoInfo: {position: 'absolute', left: spacing.xl, gap: 2},
     scrimTop: {position: 'absolute', top: 0, left: 0, right: 0, height: 170, backgroundColor: 'rgba(0,0,0,0.35)'},
     scrimBottom: {position: 'absolute', bottom: 0, left: 0, right: 0, height: 300, backgroundColor: 'rgba(0,0,0,0.35)'},
-    pip: {position: 'absolute', right: spacing.lg, width: 108, height: 150, borderRadius: 18, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)'},
+    pip: {
+      position: 'absolute',
+      right: spacing.lg,
+      width: 108,
+      height: 150,
+      borderRadius: 18,
+      overflow: 'hidden',
+      backgroundColor: '#000',
+      borderWidth: 1.5,
+      borderColor: 'rgba(255,255,255,0.5)',
+    },
     controls: {alignItems: 'center', gap: spacing.lg, paddingTop: spacing.lg},
     row: {flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: spacing.md},
     endRow: {alignItems: 'center'},

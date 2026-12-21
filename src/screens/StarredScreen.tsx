@@ -37,14 +37,24 @@ export default function StarredScreen() {
 
   const titleOf = (conversationId: string, kind: string) =>
     kind === 'group'
-      ? groups.find(g => g.id === conversationId)?.name ?? 'Group'
+      ? (groups.find(g => g.id === conversationId)?.name ?? 'Group')
       : prefs[conversationId]?.nickname || paired.find(p => p.publicKey === conversationId)?.name || 'Chat';
 
   const textOf = (m: (typeof starred)[number]) =>
-    m.type === 'image' ? 'Photo' : m.type === 'poll' ? `Poll: ${m.poll?.question ?? ''}` : m.type === 'contact' ? `Contact: ${m.contact?.name ?? ''}` : m.text ?? '';
+    m.type === 'image'
+      ? 'Photo'
+      : m.type === 'poll'
+        ? `Poll: ${m.poll?.question ?? ''}`
+        : m.type === 'contact'
+          ? `Contact: ${m.contact?.name ?? ''}`
+          : (m.text ?? '');
   const needle = q.trim().toLowerCase();
   const shown = needle
-    ? starred.filter(m => (textOf(m) + ' ' + (m.caption ?? '') + ' ' + m.fromName + ' ' + titleOf(m.conversationId, m.convKind)).toLowerCase().includes(needle))
+    ? starred.filter(m =>
+        (textOf(m) + ' ' + (m.caption ?? '') + ' ' + m.fromName + ' ' + titleOf(m.conversationId, m.convKind))
+          .toLowerCase()
+          .includes(needle),
+      )
     : starred;
 
   return (
@@ -56,7 +66,9 @@ export default function StarredScreen() {
             {starred.length === 0 ? 'No starred messages' : 'Nothing matches that'}
           </Txt>
           <Txt variant="caption" tone="muted" center>
-            {starred.length === 0 ? 'Press and hold a message in a chat, then tap Star, to keep it here.' : 'Try another word, a name or a chat.'}
+            {starred.length === 0
+              ? 'Press and hold a message in a chat, then tap Star, to keep it here.'
+              : 'Try another word, a name or a chat.'}
           </Txt>
         </Card>
       ) : (
@@ -67,7 +79,10 @@ export default function StarredScreen() {
               <Card key={m.id} flat style={styles.row}>
                 <Pressable
                   style={styles.body}
-                  onPress={() => nav.navigate('Conversation', {conversationId: m.conversationId, kind: m.convKind, title})}>
+                  onPress={() =>
+                    nav.navigate('Conversation', {conversationId: m.conversationId, kind: m.convKind, title})
+                  }
+                >
                   <Txt variant="label" tone="secondary">
                     {m.mine ? 'You' : m.fromName} · {title} · {when(m.timestamp)}
                   </Txt>
@@ -78,7 +93,8 @@ export default function StarredScreen() {
                 <Pressable
                   hitSlop={10}
                   accessibilityLabel="Remove star"
-                  onPress={() => useChatStore.getState().toggleStar(m.conversationId, m.id)}>
+                  onPress={() => useChatStore.getState().toggleStar(m.conversationId, m.id)}
+                >
                   <Icon name="star" size={20} color={colors.text} fill={colors.text} />
                 </Pressable>
               </Card>
@@ -90,10 +106,12 @@ export default function StarredScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.xl},
-  list: {gap: spacing.sm, marginTop: spacing.lg},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  body: {flex: 1},
-  text: {marginTop: spacing.xs},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.xl},
+    list: {gap: spacing.sm, marginTop: spacing.lg},
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    body: {flex: 1},
+    text: {marginTop: spacing.xs},
+  }),
+);

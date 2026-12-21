@@ -27,9 +27,8 @@ function left(ms: number): string {
 }
 
 /**
- * A poll as it appears in the chat. Single answer, multiple answers, quiz (one right answer, shown once you have
- * answered, with a note) and anonymous votes (counts only), plus an optional closing time. The same view is used in
- * the creator as a live preview, so what you set up is exactly what people get.
+ * A poll as it appears in the chat: single or multiple answers, quiz, anonymous votes and an optional closing time.
+ * The creator uses the same view as its live preview.
  */
 export function PollView({poll, tally, onVote, mine, preview}: Props) {
   const total = useMemo(() => Object.values(tally).reduce((s, v) => s + v.length, 0), [tally]);
@@ -68,7 +67,10 @@ export function PollView({poll, tally, onVote, mine, preview}: Props) {
       {chips.length ? (
         <View style={styles.chips}>
           {chips.map(c => (
-            <View key={c} style={[styles.chip, {backgroundColor: mine ? alpha(colors.onBubbleMine, 0.2) : colors.primaryDim}]}>
+            <View
+              key={c}
+              style={[styles.chip, {backgroundColor: mine ? alpha(colors.onBubbleMine, 0.2) : colors.primaryDim}]}
+            >
               <Txt variant="caption" style={{color: mine ? colors.onBubbleMine : colors.primaryBright}}>
                 {c}
               </Txt>
@@ -86,10 +88,33 @@ export function PollView({poll, tally, onVote, mine, preview}: Props) {
         const wrong = showKey && on && poll.quiz !== i;
         const barColor = right ? alpha(colors.success, 0.3) : wrong ? alpha(colors.danger, 0.25) : colors.primaryDim;
         return (
-          <Pressable key={i} onPress={() => !locked && onVote(i)} disabled={locked} accessibilityRole="button" accessibilityState={{selected: on, disabled: locked}} accessibilityLabel={`${opt}${on ? ', your answer' : ''}`} style={({pressed}) => [styles.opt, pressed && !locked && {opacity: 0.85}]}>
-            {answered || closed || preview ? <View style={[styles.fill, {width: `${pct}%`, backgroundColor: barColor}]} /> : null}
-            <View style={[styles.mark, poll.multi && !quiz ? styles.markSquare : null, on && {backgroundColor: right ? colors.success : wrong ? colors.danger : colors.primary, borderColor: 'transparent'}]}>
-              {on ? <Icon name={wrong ? 'x' : 'check'} size={13} color="#FFFFFF" strokeWidth={3} /> : right ? <Icon name="check" size={13} color={colors.success} strokeWidth={3} /> : null}
+          <Pressable
+            key={i}
+            onPress={() => !locked && onVote(i)}
+            disabled={locked}
+            accessibilityRole="button"
+            accessibilityState={{selected: on, disabled: locked}}
+            accessibilityLabel={`${opt}${on ? ', your answer' : ''}`}
+            style={({pressed}) => [styles.opt, pressed && !locked && {opacity: 0.85}]}
+          >
+            {answered || closed || preview ? (
+              <View style={[styles.fill, {width: `${pct}%`, backgroundColor: barColor}]} />
+            ) : null}
+            <View
+              style={[
+                styles.mark,
+                poll.multi && !quiz ? styles.markSquare : null,
+                on && {
+                  backgroundColor: right ? colors.success : wrong ? colors.danger : colors.primary,
+                  borderColor: 'transparent',
+                },
+              ]}
+            >
+              {on ? (
+                <Icon name={wrong ? 'x' : 'check'} size={13} color="#FFFFFF" strokeWidth={3} />
+              ) : right ? (
+                <Icon name="check" size={13} color={colors.success} strokeWidth={3} />
+              ) : null}
             </View>
             <Txt variant="body" style={styles.optText} numberOfLines={3}>
               {opt || '…'}
@@ -104,7 +129,9 @@ export function PollView({poll, tally, onVote, mine, preview}: Props) {
       })}
 
       {quiz && answered && poll.explain ? (
-        <View style={[styles.explain, {backgroundColor: mine ? alpha(colors.onBubbleMine, 0.16) : colors.surfaceRaised}]}>
+        <View
+          style={[styles.explain, {backgroundColor: mine ? alpha(colors.onBubbleMine, 0.16) : colors.surfaceRaised}]}
+        >
           <Icon name="info" size={15} color={soft} />
           <Txt variant="caption" style={[styles.explainTxt, {color: fg}]}>
             {poll.explain}
@@ -116,25 +143,61 @@ export function PollView({poll, tally, onVote, mine, preview}: Props) {
         {total === 0 && preview
           ? 'Nobody has answered yet'
           : `${people} ${people === 1 ? 'person' : 'people'} · ${total} vote${total === 1 ? '' : 's'}`}
-        {closed ? ' · Closed' : quiz ? (answered ? '' : ' · Pick the right answer') : poll.multi ? ' · Pick any' : ' · Tap to vote'}
+        {closed
+          ? ' · Closed'
+          : quiz
+            ? answered
+              ? ''
+              : ' · Pick the right answer'
+            : poll.multi
+              ? ' · Pick any'
+              : ' · Tap to vote'}
       </Txt>
     </View>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  poll: {minWidth: 240},
-  head: {flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: spacing.xs},
-  q: {flex: 1},
-  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.sm},
-  chip: {paddingHorizontal: 9, height: 22, borderRadius: 11, justifyContent: 'center'},
-  opt: {minHeight: 44, borderRadius: radius.md, backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingVertical: 8, marginBottom: spacing.xs, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  fill: {position: 'absolute', left: 0, top: 0, bottom: 0},
-  mark: {width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.textMuted, alignItems: 'center', justifyContent: 'center'},
-  markSquare: {borderRadius: 6},
-  optText: {flex: 1},
-  explain: {flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: spacing.sm, borderRadius: radius.md, marginTop: spacing.xs},
-  explainTxt: {flex: 1},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    poll: {minWidth: 240},
+    head: {flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: spacing.xs},
+    q: {flex: 1},
+    chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.sm},
+    chip: {paddingHorizontal: 9, height: 22, borderRadius: 11, justifyContent: 'center'},
+    opt: {
+      minHeight: 44,
+      borderRadius: radius.md,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 8,
+      marginBottom: spacing.xs,
+      overflow: 'hidden',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    fill: {position: 'absolute', left: 0, top: 0, bottom: 0},
+    mark: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 2,
+      borderColor: colors.textMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    markSquare: {borderRadius: 6},
+    optText: {flex: 1},
+    explain: {
+      flexDirection: 'row',
+      gap: 8,
+      alignItems: 'flex-start',
+      padding: spacing.sm,
+      borderRadius: radius.md,
+      marginTop: spacing.xs,
+    },
+    explainTxt: {flex: 1},
+  }),
+);
 
 export default PollView;

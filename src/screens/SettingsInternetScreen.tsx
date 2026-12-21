@@ -11,9 +11,24 @@ import {DEFAULT_RELAYS} from '@/net/nostr';
 type Mode = 'off' | 'whenOpen' | 'always';
 
 const MODES: {key: Mode; icon: IconName; title: string; body: string}[] = [
-  {key: 'always', icon: 'globe', title: 'Always connected', body: 'Stays connected as long as Android lets Pulse run in the background. No permanent notification. If Android pauses Pulse, waiting messages arrive when you open it.'},
-  {key: 'whenOpen', icon: 'phone', title: 'Only when Pulse is open', body: 'No battery cost in the background. You get messages when you open Pulse; people’s messages wait for you.'},
-  {key: 'off', icon: 'radar', title: 'Off — Bluetooth and Wi-Fi only', body: 'Pulse never touches the internet. Works only with people near you.'},
+  {
+    key: 'always',
+    icon: 'globe',
+    title: 'Always connected',
+    body: 'Stays connected as long as Android lets Pulse run in the background. No permanent notification. If Android pauses Pulse, waiting messages arrive when you open it.',
+  },
+  {
+    key: 'whenOpen',
+    icon: 'phone',
+    title: 'Only when Pulse is open',
+    body: 'No battery cost in the background. You get messages when you open Pulse; people’s messages wait for you.',
+  },
+  {
+    key: 'off',
+    icon: 'radar',
+    title: 'Off — Bluetooth and Wi-Fi only',
+    body: 'Pulse never touches the internet. Works only with people near you.',
+  },
 ];
 
 /** Internet use: when Pulse connects, which public relays help phones find each other, and an optional relay server for strict networks. */
@@ -30,9 +45,17 @@ export default function SettingsInternetScreen() {
         <Card style={styles.status} glowing={on}>
           <View style={[styles.dot, {backgroundColor: on ? colors.meshOnline : colors.textMuted}]} />
           <View style={styles.statusText}>
-            <Txt variant="bodyStrong">{on ? 'Connected to the internet' : app.internetMode === 'off' ? 'Internet is off' : 'Not connected right now'}</Txt>
+            <Txt variant="bodyStrong">
+              {on
+                ? 'Connected to the internet'
+                : app.internetMode === 'off'
+                  ? 'Internet is off'
+                  : 'Not connected right now'}
+            </Txt>
             <Txt variant="caption" tone="muted">
-              {on ? `${relays} relay${relays === 1 ? '' : 's'} · ${linked} live direct link${linked === 1 ? '' : 's'}` : 'Messages still travel over Bluetooth and Wi-Fi.'}
+              {on
+                ? `${relays} relay${relays === 1 ? '' : 's'} · ${linked} live direct link${linked === 1 ? '' : 's'}`
+                : 'Messages still travel over Bluetooth and Wi-Fi.'}
             </Txt>
           </View>
         </Card>
@@ -45,7 +68,13 @@ export default function SettingsInternetScreen() {
         const sel = app.internetMode === m.key;
         return (
           <Reveal key={m.key} index={i}>
-            <Pressy onPress={() => setApp({internetMode: m.key})} accessibilityRole="button" accessibilityState={{selected: sel}} accessibilityLabel={m.title} scaleTo={0.985}>
+            <Pressy
+              onPress={() => setApp({internetMode: m.key})}
+              accessibilityRole="button"
+              accessibilityState={{selected: sel}}
+              accessibilityLabel={m.title}
+              scaleTo={0.985}
+            >
               <Card style={[styles.mode, sel && styles.modeOn]}>
                 <View style={[styles.modeIcon, sel && {backgroundColor: colors.primary}]}>
                   <Icon name={m.icon} size={20} color={sel ? colors.onPrimary : colors.textSecondary} />
@@ -56,7 +85,9 @@ export default function SettingsInternetScreen() {
                     {m.body}
                   </Txt>
                 </View>
-                <View style={[styles.radio, sel && styles.radioOn]}>{sel ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}</View>
+                <View style={[styles.radio, sel && styles.radioOn]}>
+                  {sel ? <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3.2} /> : null}
+                </View>
               </Card>
             </Pressy>
           </Reveal>
@@ -64,7 +95,8 @@ export default function SettingsInternetScreen() {
       })}
 
       <Txt variant="caption" tone="muted" style={styles.privacy}>
-        Relays only help phones find each other and can’t read anything. People you chat with can see your internet address while connected.
+        Relays only help phones find each other and can’t read anything. People you chat with can see your internet
+        address while connected.
       </Txt>
 
       <SettingLabel>ADVANCED</SettingLabel>
@@ -79,11 +111,32 @@ export default function SettingsInternetScreen() {
           multiline
           hint="Addresses starting with wss://, separated by spaces. Leave empty to use the built-in ones."
         />
-        <TextField label="Relay server for strict networks (TURN)" placeholder="turn:example.com:3478" value={app.turnUrl} onChangeText={t => setApp({turnUrl: t})} autoCapitalize="none" autoCorrect={false} hint="Optional. For networks that block direct links." />
+        <TextField
+          label="Relay server for strict networks (TURN)"
+          placeholder="turn:example.com:3478"
+          value={app.turnUrl}
+          onChangeText={t => setApp({turnUrl: t})}
+          autoCapitalize="none"
+          autoCorrect={false}
+          hint="Optional. For networks that block direct links."
+        />
         {app.turnUrl.trim() ? (
           <>
-            <TextField label="TURN username" value={app.turnUser} onChangeText={t => setApp({turnUser: t})} autoCapitalize="none" autoCorrect={false} />
-            <TextField label="TURN password" value={app.turnPass} onChangeText={t => setApp({turnPass: t})} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+            <TextField
+              label="TURN username"
+              value={app.turnUser}
+              onChangeText={t => setApp({turnUser: t})}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <TextField
+              label="TURN password"
+              value={app.turnPass}
+              onChangeText={t => setApp({turnPass: t})}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+            />
           </>
         ) : null}
       </Card>
@@ -91,16 +144,33 @@ export default function SettingsInternetScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  status: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md},
-  dot: {width: 12, height: 12, borderRadius: 6},
-  statusText: {flex: 1, gap: 2},
-  section: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
-  mode: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm, borderWidth: 1.5},
-  modeOn: {borderColor: colors.primary, backgroundColor: colors.primaryDim},
-  modeIcon: {width: 44, height: 44, borderRadius: 22, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center'},
-  modeText: {flex: 1, gap: 2},
-  radio: {width: 24, height: 24, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.glassBorder, alignItems: 'center', justifyContent: 'center'},
-  radioOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  privacy: {marginTop: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    status: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md},
+    dot: {width: 12, height: 12, borderRadius: 6},
+    statusText: {flex: 1, gap: 2},
+    section: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
+    mode: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm, borderWidth: 1.5},
+    modeOn: {borderColor: colors.primary, backgroundColor: colors.primaryDim},
+    modeIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modeText: {flex: 1, gap: 2},
+    radio: {
+      width: 24,
+      height: 24,
+      borderRadius: radius.pill,
+      borderWidth: 2,
+      borderColor: colors.glassBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    privacy: {marginTop: spacing.md},
+  }),
+);

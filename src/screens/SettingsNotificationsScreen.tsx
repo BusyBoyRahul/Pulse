@@ -51,7 +51,11 @@ export default function SettingsNotificationsScreen() {
 
       <SettingLabel>MESSAGES</SettingLabel>
       <SettingGroup>
-        <SettingRow icon="bell" title="Message notifications" toggle={{value: app.notifyMessages, onChange: v => setApp({notifyMessages: v})}} />
+        <SettingRow
+          icon="bell"
+          title="Message notifications"
+          toggle={{value: app.notifyMessages, onChange: v => setApp({notifyMessages: v})}}
+        />
         <SettingRow
           icon="eye"
           title="Show message text"
@@ -70,7 +74,11 @@ export default function SettingsNotificationsScreen() {
 
       <SettingLabel>CONNECT REQUESTS & GROUP INVITES</SettingLabel>
       <SettingGroup>
-        <SettingRow icon="users" title="Notify me" toggle={{value: app.notifyRequests, onChange: v => setApp({notifyRequests: v})}} />
+        <SettingRow
+          icon="users"
+          title="Notify me"
+          toggle={{value: app.notifyRequests, onChange: v => setApp({notifyRequests: v})}}
+        />
       </SettingGroup>
 
       <SettingLabel>QUIET HOURS</SettingLabel>
@@ -81,21 +89,46 @@ export default function SettingsNotificationsScreen() {
           subtitle="SOS alerts and calls always ring through"
           toggle={{value: app.quietOn, onChange: v => setApp({quietOn: v})}}
         />
-        <SettingRow title="From" value={clock(app.quietFrom)} disabled={!app.quietOn} onPress={() => setPicking('quietFrom')} />
-        <SettingRow title="Until" value={clock(app.quietTo)} disabled={!app.quietOn} onPress={() => setPicking('quietTo')} />
+        <SettingRow
+          title="From"
+          value={clock(app.quietFrom)}
+          disabled={!app.quietOn}
+          onPress={() => setPicking('quietFrom')}
+        />
+        <SettingRow
+          title="Until"
+          value={clock(app.quietTo)}
+          disabled={!app.quietOn}
+          onPress={() => setPicking('quietTo')}
+        />
       </SettingGroup>
 
       <SettingLabel>TRY IT</SettingLabel>
       <SettingGroup>
-        <SettingRow icon="chat" title="Send a test message notification" onPress={() => notifier.test('message')} noChevron />
+        <SettingRow
+          icon="chat"
+          title="Send a test message notification"
+          onPress={() => notifier.test('message')}
+          noChevron
+        />
         <SettingRow icon="sos" title="Send a test SOS alert" onPress={() => notifier.test('sos')} noChevron />
-        <SettingRow icon="users" title="Send a test connect request" onPress={() => notifier.test('request')} noChevron />
+        <SettingRow
+          icon="users"
+          title="Send a test connect request"
+          onPress={() => notifier.test('request')}
+          noChevron
+        />
       </SettingGroup>
       <Txt variant="caption" tone="muted" style={styles.note}>
         Notifications show in the notification bar and on the lock screen.
       </Txt>
 
-      <Sheet visible={picking !== null} onClose={() => setPicking(null)} title={picking === 'quietFrom' ? 'Quiet from' : 'Quiet until'} scroll>
+      <Sheet
+        visible={picking !== null}
+        onClose={() => setPicking(null)}
+        title={picking === 'quietFrom' ? 'Quiet from' : 'Quiet until'}
+        scroll
+      >
         {TIMES.map(t => {
           const selected = picking !== null && app[picking] === t;
           return (
@@ -107,7 +140,8 @@ export default function SettingsNotificationsScreen() {
                   setApp({[picking]: t});
                 }
                 setPicking(null);
-              }}>
+              }}
+            >
               <Txt variant="body" style={selected ? {color: colors.onPrimary} : undefined}>
                 {clock(t)}
               </Txt>
@@ -119,10 +153,18 @@ export default function SettingsNotificationsScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  warn: {backgroundColor: colors.dangerDim, borderRadius: radius.lg, padding: spacing.lg, marginTop: spacing.lg, gap: spacing.sm},
-  warnSub: {marginBottom: spacing.sm},
-  note: {marginTop: spacing.md, paddingHorizontal: spacing.xs},
-  time: {paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md},
-  timeOn: {backgroundColor: colors.primary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    warn: {
+      backgroundColor: colors.dangerDim,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      marginTop: spacing.lg,
+      gap: spacing.sm,
+    },
+    warnSub: {marginBottom: spacing.sm},
+    note: {marginTop: spacing.md, paddingHorizontal: spacing.xs},
+    time: {paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md},
+    timeOn: {backgroundColor: colors.primary},
+  }),
+);

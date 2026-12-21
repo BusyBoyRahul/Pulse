@@ -173,7 +173,9 @@ export function useChatLock(chatIds: string | string[], onChange?: (now: 'locked
   return {locked, shown, toggle, modal};
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  fill: {flex: 1, backgroundColor: colors.bg},
-  footer: {alignItems: 'center', gap: 14},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    fill: {flex: 1, backgroundColor: colors.bg},
+    footer: {alignItems: 'center', gap: 14},
+  }),
+);

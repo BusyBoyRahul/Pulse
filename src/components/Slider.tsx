@@ -94,7 +94,8 @@ export function Slider({value, min, max, step = 1, onChange, onCommit, format, l
         accessibilityLabel={label}
         accessibilityValue={{min, max, now: clamped, text: format ? format(clamped) : undefined}}
         accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
-        onAccessibilityAction={e => nudge(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
+        onAccessibilityAction={e => nudge(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+      >
         <View style={styles.track}>
           <View style={[styles.fill, {width: x + THUMB / 2}]} />
         </View>
@@ -115,15 +116,35 @@ export function Slider({value, min, max, step = 1, onChange, onCommit, format, l
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  hit: {height: 44, justifyContent: 'center'},
-  track: {height: TRACK, borderRadius: TRACK / 2, backgroundColor: colors.surfaceHover, overflow: 'hidden'},
-  fill: {height: TRACK, borderRadius: TRACK / 2, backgroundColor: colors.primary},
-  thumbWrap: {position: 'absolute', top: 0, bottom: 0, width: THUMB, alignItems: 'center', justifyContent: 'center'},
-  thumb: {width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.border, ...elevation.floating},
-  thumbDown: {transform: [{scale: 1.15}]},
-  bubble: {position: 'absolute', top: -22, minWidth: 38, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center'},
-  bubbleTxt: {color: colors.onPrimary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    hit: {height: 44, justifyContent: 'center'},
+    track: {height: TRACK, borderRadius: TRACK / 2, backgroundColor: colors.surfaceHover, overflow: 'hidden'},
+    fill: {height: TRACK, borderRadius: TRACK / 2, backgroundColor: colors.primary},
+    thumbWrap: {position: 'absolute', top: 0, bottom: 0, width: THUMB, alignItems: 'center', justifyContent: 'center'},
+    thumb: {
+      width: THUMB,
+      height: THUMB,
+      borderRadius: THUMB / 2,
+      backgroundColor: '#FFFFFF',
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...elevation.floating,
+    },
+    thumbDown: {transform: [{scale: 1.15}]},
+    bubble: {
+      position: 'absolute',
+      top: -22,
+      minWidth: 38,
+      height: 26,
+      paddingHorizontal: 10,
+      borderRadius: 13,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bubbleTxt: {color: colors.onPrimary},
+  }),
+);
 
 export default Slider;

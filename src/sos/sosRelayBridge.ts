@@ -30,7 +30,6 @@ class SosRelayBridge {
 
   attach(engine: MeshEngine): void {
     this.queue = getJSON<QueuedRelay[]>(QUEUE_KEY, []);
-    // Relay any SOS this phone hears onto the internet when it can.
     this.unsub = engine.subscribe('SOS', (packet: MeshPacket) => {
       this.enqueue({
         packetId: packet.id,

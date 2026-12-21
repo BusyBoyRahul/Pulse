@@ -31,14 +31,7 @@ export interface MeshTransport {
 }
 
 export type TransportState =
-  | 'idle'
-  | 'starting'
-  | 'active'
-  | 'bluetooth-off'
-  | 'wifi-off'
-  | 'unauthorized'
-  | 'unsupported'
-  | 'error';
+  'idle' | 'starting' | 'active' | 'bluetooth-off' | 'wifi-off' | 'unauthorized' | 'unsupported' | 'error';
 
 /**
  * The peripheral (advertising / GATT-server) side of BLE, which react-native-

@@ -34,7 +34,10 @@ export function withoutSecrets(data: Record<string, string>): Record<string, str
   const raw = out['chat.history'];
   if (raw) {
     try {
-      const h = JSON.parse(raw) as {byConversation?: Record<string, unknown>; outbox?: Record<string, {conversationId?: string}>};
+      const h = JSON.parse(raw) as {
+        byConversation?: Record<string, unknown>;
+        outbox?: Record<string, {conversationId?: string}>;
+      };
       for (const k of Object.keys(h.byConversation ?? {})) {
         if (k.startsWith('sc:')) {
           delete h.byConversation![k];
@@ -66,7 +69,8 @@ export function sealBackup(passphrase: string, data: Record<string, string> = sn
   return `${MAGIC}:${naclUtil.encodeBase64(salt)}:${naclUtil.encodeBase64(blob)}`;
 }
 
-export type OpenResult = {ok: true; data: Record<string, string>; at: number} | {ok: false; reason: 'bad-file' | 'wrong-passphrase'};
+export type OpenResult =
+  {ok: true; data: Record<string, string>; at: number} | {ok: false; reason: 'bad-file' | 'wrong-passphrase'};
 
 /** Open backup text with the passphrase (changes nothing on the phone). */
 export function openBackup(text: string, passphrase: string): OpenResult {

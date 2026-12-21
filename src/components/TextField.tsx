@@ -55,23 +55,25 @@ export function TextField({label, hint, error, style, ...rest}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  wrap: {marginBottom: spacing.lg},
-  label: {marginBottom: spacing.sm},
-  box: {
-    borderRadius: radius.md,
-    backgroundColor: colors.glass,
-    borderWidth: 1.5,
-    borderColor: colors.glassBorder,
-  },
-  input: {
-    minHeight: 54,
-    paddingHorizontal: spacing.lg,
-    color: colors.text,
-    ...typography.body,
-  },
-  errored: {borderColor: colors.danger},
-  help: {marginTop: spacing.xs},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    wrap: {marginBottom: spacing.lg},
+    label: {marginBottom: spacing.sm},
+    box: {
+      borderRadius: radius.md,
+      backgroundColor: colors.glass,
+      borderWidth: 1.5,
+      borderColor: colors.glassBorder,
+    },
+    input: {
+      minHeight: 54,
+      paddingHorizontal: spacing.lg,
+      color: colors.text,
+      ...typography.body,
+    },
+    errored: {borderColor: colors.danger},
+    help: {marginTop: spacing.xs},
+  }),
+);
 
 export default TextField;

@@ -19,10 +19,7 @@ export type SosBroadcast = {
   t: number; // sent-at (ms)
 };
 
-export function buildSosBroadcast(
-  fix: Fix | null,
-  opts: {name?: string; note?: string; at: number},
-): SosBroadcast {
+export function buildSosBroadcast(fix: Fix | null, opts: {name?: string; note?: string; at: number}): SosBroadcast {
   return {
     n: opts.name,
     lat: fix?.latitude,
@@ -70,21 +67,6 @@ export type SosPayload = {
   note?: string;
   contacts?: SosContact[];
 };
-
-export function buildSosPayload(
-  fix: Fix | null,
-  opts: {name?: string; phone?: string; note?: string; contacts?: SosContact[]},
-): SosPayload {
-  return {
-    lat: fix?.latitude,
-    lng: fix?.longitude,
-    accuracy: fix?.accuracy,
-    name: opts.name,
-    phone: opts.phone,
-    note: opts.note,
-    contacts: opts.contacts,
-  };
-}
 
 /** Seal an SOS payload to the server's key. Opaque to every relay in between. */
 export function sealSosPayload(payload: SosPayload): string {

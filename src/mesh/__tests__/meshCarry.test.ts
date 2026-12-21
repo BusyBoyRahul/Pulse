@@ -44,7 +44,10 @@ class DynamicTransport implements MeshTransport {
   state: TransportState = 'active';
   private wire = new Set<(w: string, from: string) => void>();
   private dev = new Set<(d: NearbyDevice[]) => void>();
-  constructor(readonly id: string, private bus: DynamicBus) {}
+  constructor(
+    readonly id: string,
+    private bus: DynamicBus,
+  ) {}
   async start() {}
   async stop() {}
   async broadcast(wire: string, except?: string) {

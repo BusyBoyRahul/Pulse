@@ -41,8 +41,7 @@ export default function AuthScreen() {
     try {
       const res = await authService.verifyOtp(phone.trim(), code.trim(), name.trim() || undefined);
       linkCloudAccount(res.token, res.user.id, res.user.phone);
-      nav.goBack(); // optional cloud backup linked — return to the app
-      return;
+      nav.goBack();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -51,31 +50,20 @@ export default function AuthScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen
         scroll
         footer={
           stage === 'phone' ? (
-            <Button
-              label="Send code"
-              onPress={requestCode}
-              loading={busy}
-              disabled={phone.trim().length < 8}
-            />
+            <Button label="Send code" onPress={requestCode} loading={busy} disabled={phone.trim().length < 8} />
           ) : (
             <View>
-              <Button
-                label="Verify & continue"
-                onPress={verify}
-                loading={busy}
-                disabled={code.trim().length < 4}
-              />
+              <Button label="Verify & continue" onPress={verify} loading={busy} disabled={code.trim().length < 4} />
               <Button label="Change number" variant="ghost" onPress={() => setStage('phone')} />
             </View>
           )
-        }>
+        }
+      >
         <View style={styles.hero}>
           <PulseLogo size={96} />
           <Txt variant="title" center style={styles.brand}>
@@ -89,8 +77,7 @@ export default function AuthScreen() {
               Verify your phone
             </Txt>
             <Txt variant="body" tone="secondary" style={styles.sub}>
-              We text you a one-time code. Your number is how your trusted circle
-              recognizes an alert from you.
+              We text you a one-time code. Your number is how your trusted circle recognizes an alert from you.
             </Txt>
             <TextField
               label="Your name (optional)"
@@ -145,12 +132,14 @@ export default function AuthScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  flex: {flex: 1, backgroundColor: colors.bg},
-  hero: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.xxl},
-  brand: {marginTop: spacing.md},
-  h: {marginBottom: spacing.sm},
-  sub: {marginBottom: spacing.xl},
-  dev: {marginTop: -spacing.sm, marginBottom: spacing.sm},
-  err: {marginTop: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    flex: {flex: 1, backgroundColor: colors.bg},
+    hero: {alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.xxl},
+    brand: {marginTop: spacing.md},
+    h: {marginBottom: spacing.sm},
+    sub: {marginBottom: spacing.xl},
+    dev: {marginTop: -spacing.sm, marginBottom: spacing.sm},
+    err: {marginTop: spacing.md},
+  }),
+);

@@ -48,9 +48,18 @@ export default function AddGroupMembersScreen() {
       scroll
       edges={['left', 'right']}
       bottomClear={false}
-      footer={<Button label={selected.length ? `Send ${selected.length} invite${selected.length === 1 ? '' : 's'}` : 'Send invites'} onPress={send} disabled={selected.length === 0} />}>
+      footer={
+        <Button
+          label={selected.length ? `Send ${selected.length} invite${selected.length === 1 ? '' : 's'}` : 'Send invites'}
+          onPress={send}
+          disabled={selected.length === 0}
+        />
+      }
+    >
       <Txt variant="label" tone="muted" style={styles.section}>
-        {selected.length ? `ADD TO ${group.name.toUpperCase()} · ${selected.length} CHOSEN` : `ADD TO ${group.name.toUpperCase()}`}
+        {selected.length
+          ? `ADD TO ${group.name.toUpperCase()} · ${selected.length} CHOSEN`
+          : `ADD TO ${group.name.toUpperCase()}`}
       </Txt>
       {candidates.length === 0 ? (
         <Card flat raised style={styles.empty}>
@@ -63,13 +72,25 @@ export default function AddGroupMembersScreen() {
         candidates.map(p => {
           const on = selected.includes(p.publicKey);
           return (
-            <Pressable key={p.publicKey} onPress={() => toggle(p.publicKey)} accessibilityRole="checkbox" accessibilityState={{checked: on}}>
+            <Pressable
+              key={p.publicKey}
+              onPress={() => toggle(p.publicKey)}
+              accessibilityRole="checkbox"
+              accessibilityState={{checked: on}}
+            >
               <Card style={[styles.member, on && styles.memberOn]}>
-                <Avatar name={p.name} seed={p.publicKey} uri={peers[p.publicKey]?.avatar ?? known[p.publicKey]?.avatar} size={40} />
+                <Avatar
+                  name={p.name}
+                  seed={p.publicKey}
+                  uri={peers[p.publicKey]?.avatar ?? known[p.publicKey]?.avatar}
+                  size={40}
+                />
                 <Txt variant="bodyStrong" style={styles.memberName} numberOfLines={1}>
                   {usePrefsStore.getState().nameFor(p.publicKey, p.name)}
                 </Txt>
-                <View style={[styles.check, on && styles.checkOn]}>{on ? <Icon name="check" size={14} color={colors.onPrimary} /> : null}</View>
+                <View style={[styles.check, on && styles.checkOn]}>
+                  {on ? <Icon name="check" size={14} color={colors.onPrimary} /> : null}
+                </View>
               </Card>
             </Pressable>
           );
@@ -79,12 +100,22 @@ export default function AddGroupMembersScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  section: {marginTop: spacing.md, marginBottom: spacing.sm},
-  empty: {alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl},
-  member: {flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.md},
-  memberOn: {borderColor: colors.primary},
-  memberName: {flex: 1},
-  check: {width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center'},
-  checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    section: {marginTop: spacing.md, marginBottom: spacing.sm},
+    empty: {alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl},
+    member: {flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.md},
+    memberOn: {borderColor: colors.primary},
+    memberName: {flex: 1},
+    check: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+  }),
+);

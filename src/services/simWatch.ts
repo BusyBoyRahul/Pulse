@@ -62,7 +62,9 @@ export async function checkSim(): Promise<void> {
   // Loaded only when needed, so the stores that record the SIM do not pull the whole interface in with them.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const {alertDialog} = require('@/components/Dialog') as typeof import('@/components/Dialog');
-  alertDialog('SIM card changed', 'A different SIM card is in this phone, so your number is no longer shown as confirmed. You can choose your number again any time from Edit profile.', [
-    {text: 'OK', onPress: () => (asking = false)},
-  ]);
+  alertDialog(
+    'SIM card changed',
+    'A different SIM card is in this phone, so your number is no longer shown as confirmed. You can choose your number again any time from Edit profile.',
+    [{text: 'OK', onPress: () => (asking = false)}],
+  );
 }

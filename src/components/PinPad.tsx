@@ -24,7 +24,17 @@ type Props = {
 };
 
 /** A calm full-screen number pad: 4–8 digits, then the confirm button. */
-export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetKey, onSubmit, onBiometric, onCancel, footer}: Props) {
+export function PinPad({
+  title,
+  subtitle,
+  error,
+  submitLabel = 'Continue',
+  resetKey,
+  onSubmit,
+  onBiometric,
+  onCancel,
+  footer,
+}: Props) {
   const [digits, setDigits] = useState('');
 
   useEffect(() => {
@@ -36,7 +46,12 @@ export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetK
   const ready = digits.length >= MIN;
 
   const Key = ({label, onPress, accessibility}: {label: string; onPress: () => void; accessibility?: string}) => (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibility ?? label} style={({pressed}) => [styles.key, pressed && styles.keyDown]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibility ?? label}
+      style={({pressed}) => [styles.key, pressed && styles.keyDown]}
+    >
       <Txt variant="heading" style={styles.keyTxt}>
         {label}
       </Txt>
@@ -66,7 +81,11 @@ export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetK
       </View>
 
       <View style={styles.pad}>
-        {[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']].map(row => (
+        {[
+          ['1', '2', '3'],
+          ['4', '5', '6'],
+          ['7', '8', '9'],
+        ].map(row => (
           <View key={row.join('')} style={styles.row}>
             {row.map(d => (
               <Key key={d} label={d} onPress={() => press(d)} />
@@ -75,7 +94,12 @@ export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetK
         ))}
         <View style={styles.row}>
           {onBiometric ? (
-            <Pressable onPress={onBiometric} style={styles.key} accessibilityRole="button" accessibilityLabel="Use fingerprint or face">
+            <Pressable
+              onPress={onBiometric}
+              style={styles.key}
+              accessibilityRole="button"
+              accessibilityLabel="Use fingerprint or face"
+            >
               <Icon name="fingerprint" size={28} color={colors.text} />
             </Pressable>
           ) : onCancel ? (
@@ -88,7 +112,13 @@ export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetK
             <View style={styles.key} />
           )}
           <Key label="0" onPress={() => press('0')} />
-          <Pressable onPress={back} onLongPress={() => setDigits('')} style={styles.key} accessibilityRole="button" accessibilityLabel="Delete last digit">
+          <Pressable
+            onPress={back}
+            onLongPress={() => setDigits('')}
+            style={styles.key}
+            accessibilityRole="button"
+            accessibilityLabel="Delete last digit"
+          >
             <Icon name="chevronLeft" size={26} color={colors.text} />
           </Pressable>
         </View>
@@ -99,7 +129,8 @@ export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetK
         onPress={() => onSubmit(digits)}
         style={[styles.submit, !ready && {opacity: 0.35}]}
         accessibilityRole="button"
-        accessibilityLabel={submitLabel}>
+        accessibilityLabel={submitLabel}
+      >
         <Txt variant="subtitle" style={{color: colors.onPrimary}}>
           {submitLabel}
         </Txt>
@@ -109,21 +140,42 @@ export function PinPad({title, subtitle, error, submitLabel = 'Continue', resetK
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  root: {flex: 1, backgroundColor: colors.bg, justifyContent: 'space-between', paddingVertical: spacing.xxl, paddingHorizontal: spacing.xl},
-  head: {alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl},
-  title: {marginTop: spacing.sm},
-  dots: {flexDirection: 'row', gap: 14, marginTop: spacing.xl, height: 18, alignItems: 'center'},
-  dot: {width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: colors.textMuted},
-  dotOn: {backgroundColor: colors.text, borderColor: colors.text},
-  error: {marginTop: spacing.sm, minHeight: 18},
-  pad: {alignItems: 'center', gap: spacing.md},
-  row: {flexDirection: 'row', gap: spacing.xl},
-  key: {width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent'},
-  keyDown: {backgroundColor: colors.surfaceHover},
-  keyTxt: {fontSize: 28, lineHeight: 34},
-  footer: {alignItems: 'center', marginTop: spacing.md},
-  submit: {height: 54, borderRadius: 27, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.bg,
+      justifyContent: 'space-between',
+      paddingVertical: spacing.xxl,
+      paddingHorizontal: spacing.xl,
+    },
+    head: {alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl},
+    title: {marginTop: spacing.sm},
+    dots: {flexDirection: 'row', gap: 14, marginTop: spacing.xl, height: 18, alignItems: 'center'},
+    dot: {width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: colors.textMuted},
+    dotOn: {backgroundColor: colors.text, borderColor: colors.text},
+    error: {marginTop: spacing.sm, minHeight: 18},
+    pad: {alignItems: 'center', gap: spacing.md},
+    row: {flexDirection: 'row', gap: spacing.xl},
+    key: {
+      width: 76,
+      height: 76,
+      borderRadius: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'transparent',
+    },
+    keyDown: {backgroundColor: colors.surfaceHover},
+    keyTxt: {fontSize: 28, lineHeight: 34},
+    footer: {alignItems: 'center', marginTop: spacing.md},
+    submit: {
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  }),
+);
 
 export default PinPad;

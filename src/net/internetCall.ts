@@ -1,6 +1,7 @@
 import {create} from 'zustand';
 import {Signaling, randomId} from './signaling';
 import type {CallPeer, IceServer, Media, Rtc} from './rtcLinks';
+import {groupCallBusy} from './groupCall';
 
 /**
  * Voice and video calls over the internet (WebRTC), encrypted end to end by WebRTC
@@ -164,7 +165,9 @@ export const useInternetCallStore = create<State>((set, get) => {
         d.setSpeaker?.(video);
         return true;
       } catch (e) {
-        finish(e instanceof Error && e.message === 'permission' ? 'microphone not allowed' : 'could not start the call');
+        finish(
+          e instanceof Error && e.message === 'permission' ? 'microphone not allowed' : 'could not start the call',
+        );
         return false;
       }
     },
@@ -241,14 +244,22 @@ function onSignal(from: string, p: Record<string, unknown>) {
     if (!d.allow(from)) {
       return; // strangers cannot ring me
     }
-    if (st.phase !== 'idle' && st.phase !== 'ended') {
+    if ((st.phase !== 'idle' && st.phase !== 'ended') || groupCallBusy()) {
       d.sig.send(from, {t: 'call-busy', sid: id});
       return;
     }
     sid = id;
     offerSdp = p.sdp;
     const video = p.video === true;
-    useInternetCallStore.setState({...idle, phase: 'incoming', peerKey: from, name: d.nameOf(from), video, speaker: video, endedReason: null});
+    useInternetCallStore.setState({
+      ...idle,
+      phase: 'incoming',
+      peerKey: from,
+      name: d.nameOf(from),
+      video,
+      speaker: video,
+      endedReason: null,
+    });
     ringTimer = setTimeout(() => {
       if (useInternetCallStore.getState().phase === 'incoming') {
         useInternetCallStore.getState().decline();

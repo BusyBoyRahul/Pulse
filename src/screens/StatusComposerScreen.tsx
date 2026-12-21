@@ -61,7 +61,10 @@ export default function StatusComposerScreen() {
     if (r.ok) {
       setPhoto(r.base64);
     } else if (r.reason === 'too-large') {
-      alertDialog('That picture is too detailed', 'Status pictures are kept small so they arrive even without internet. Try another one, or a simpler picture.');
+      alertDialog(
+        'That picture is too detailed',
+        'Status pictures are kept small so they arrive even without internet. Try another one, or a simpler picture.',
+      );
     } else if (closeIfNone) {
       nav.goBack();
     }
@@ -114,7 +117,11 @@ export default function StatusComposerScreen() {
           multiline
           autoFocus={start === 'text' && !photo}
           textAlign="center"
-          style={[styles.input, {fontSize: photo ? 18 : size, lineHeight: (photo ? 18 : size) * 1.3}, photo && styles.caption]}
+          style={[
+            styles.input,
+            {fontSize: photo ? 18 : size, lineHeight: (photo ? 18 : size) * 1.3},
+            photo && styles.caption,
+          ]}
         />
       </View>
 
@@ -123,27 +130,46 @@ export default function StatusComposerScreen() {
           {photo ? (
             <View style={styles.flexFill} />
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.flexFill} contentContainerStyle={styles.swatches}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.flexFill}
+              contentContainerStyle={styles.swatches}
+            >
               {COLOURS.map(col => (
-                <Pressy key={col} onPress={() => setBg(`c:${col}`)} accessibilityRole="button" accessibilityLabel={`Colour ${col}`} accessibilityState={{selected: bg === `c:${col}`}} style={[styles.swatch, {backgroundColor: col}, bg === `c:${col}` && styles.swatchOn]}>
+                <Pressy
+                  key={col}
+                  onPress={() => setBg(`c:${col}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Colour ${col}`}
+                  accessibilityState={{selected: bg === `c:${col}`}}
+                  style={[styles.swatch, {backgroundColor: col}, bg === `c:${col}` && styles.swatchOn]}
+                >
                   {bg === `c:${col}` ? <Icon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
                 </Pressy>
               ))}
               {STATUS_BACKGROUNDS.map(p => (
-                <Pressy key={p} onPress={() => setBg(`p:${p}`)} accessibilityRole="button" accessibilityLabel={`Picture ${p}`} accessibilityState={{selected: bg === `p:${p}`}} style={[styles.swatch, bg === `p:${p}` && styles.swatchOn]}>
+                <Pressy
+                  key={p}
+                  onPress={() => setBg(`p:${p}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Picture ${p}`}
+                  accessibilityState={{selected: bg === `p:${p}`}}
+                  style={[styles.swatch, bg === `p:${p}` && styles.swatchOn]}
+                >
                   <Image source={photos[p]} style={styles.swatchImg} />
                 </Pressy>
               ))}
             </ScrollView>
           )}
-          {/* Same kind of round button as the others: lit edge and a soft shadow. Disabled until there is something to share. */}
           <Pressy
             onPress={share}
             disabled={!photo && !text.trim()}
             scaleTo={0.92}
             accessibilityRole="button"
             accessibilityLabel="Share with my connections"
-            style={[styles.shareFab, !photo && !text.trim() && styles.shareOff]}>
+            style={[styles.shareFab, !photo && !text.trim() && styles.shareOff]}
+          >
             <Rim size={58} />
             <Icon name="send" size={24} color={colors.primary} />
           </Pressy>
@@ -156,21 +182,49 @@ export default function StatusComposerScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  flex: {flex: 1, backgroundColor: '#000'},
-  top: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg},
-  topRight: {flexDirection: 'row', gap: spacing.sm},
-  middle: {flex: 1, justifyContent: 'center', paddingHorizontal: spacing.xl},
-  input: {color: '#FFFFFF', fontWeight: '700', textAlign: 'center', padding: 0},
-  caption: {position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.lg, fontWeight: '600', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 14, padding: spacing.md},
-  bottom: {paddingHorizontal: spacing.lg, gap: spacing.sm},
-  bottomRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  flexFill: {flex: 1},
-  swatches: {gap: spacing.sm, paddingVertical: spacing.xs, paddingRight: spacing.sm},
-  swatch: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)'},
-  swatchOn: {borderColor: '#FFFFFF', borderWidth: 3},
-  swatchImg: {width: '100%', height: '100%'},
-  shareFab: {width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', ...elevation.floating},
-  shareOff: {opacity: 0.5},
-  hint: {color: 'rgba(255,255,255,0.85)', textAlign: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    flex: {flex: 1, backgroundColor: '#000'},
+    top: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg},
+    topRight: {flexDirection: 'row', gap: spacing.sm},
+    middle: {flex: 1, justifyContent: 'center', paddingHorizontal: spacing.xl},
+    input: {color: '#FFFFFF', fontWeight: '700', textAlign: 'center', padding: 0},
+    caption: {
+      position: 'absolute',
+      left: spacing.xl,
+      right: spacing.xl,
+      bottom: spacing.lg,
+      fontWeight: '600',
+      backgroundColor: 'rgba(0,0,0,0.45)',
+      borderRadius: 14,
+      padding: spacing.md,
+    },
+    bottom: {paddingHorizontal: spacing.lg, gap: spacing.sm},
+    bottomRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    flexFill: {flex: 1},
+    swatches: {gap: spacing.sm, paddingVertical: spacing.xs, paddingRight: spacing.sm},
+    swatch: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: 'rgba(255,255,255,0.5)',
+    },
+    swatchOn: {borderColor: '#FFFFFF', borderWidth: 3},
+    swatchImg: {width: '100%', height: '100%'},
+    shareFab: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...elevation.floating,
+    },
+    shareOff: {opacity: 0.5},
+    hint: {color: 'rgba(255,255,255,0.85)', textAlign: 'center'},
+  }),
+);

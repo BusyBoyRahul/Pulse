@@ -19,7 +19,9 @@ async function setup() {
   }
   const all = [A, B, C];
   for (const p of all) {
-    p.pairing.setState({paired: all.filter(o => o !== p).map(o => ({publicKey: o.pub, name: `Phone ${o.id}`, pairedAt: 1}))});
+    p.pairing.setState({
+      paired: all.filter(o => o !== p).map(o => ({publicKey: o.pub, name: `Phone ${o.id}`, pairedAt: 1})),
+    });
   }
   bus.link('A', 'B');
   bus.link('A', 'C');
@@ -29,7 +31,10 @@ async function setup() {
 
 /** A makes a group with the others; everyone accepts. */
 async function groupOf(A: any, others: any[]) {
-  const g = A.groups.getState().create('Trail crew', others.map((o: any) => o.pub));
+  const g = A.groups.getState().create(
+    'Trail crew',
+    others.map((o: any) => o.pub),
+  );
   await tick(200);
   for (const o of others) {
     o.groups.getState().accept(g.id);
@@ -52,8 +57,18 @@ describe('running a group', () => {
     expect(A.groups.getState().get(id)?.name).toBe('Weekend hike');
     expect(B.groups.getState().get(id)?.name).toBe('Weekend hike');
     expect(C.groups.getState().get(id)?.name).toBe('Weekend hike');
-    expect(A.groups.getState().get(id)?.notes?.map((n: {text: string}) => n.text)).toContain('You renamed the group to “Weekend hike”');
-    expect(B.groups.getState().get(id)?.notes?.map((n: {text: string}) => n.text)).toContain('Phone A renamed the group to “Weekend hike”');
+    expect(
+      A.groups
+        .getState()
+        .get(id)
+        ?.notes?.map((n: {text: string}) => n.text),
+    ).toContain('You renamed the group to “Weekend hike”');
+    expect(
+      B.groups
+        .getState()
+        .get(id)
+        ?.notes?.map((n: {text: string}) => n.text),
+    ).toContain('Phone A renamed the group to “Weekend hike”');
   });
 
   it('only an admin can add or remove people (and the creator can never be removed)', async () => {
@@ -101,7 +116,9 @@ describe('running a group', () => {
       const g = p.groups.getState().get(id)!;
       expect(g.desc).toBe('Trail crew — Saturdays at 7');
       expect(g.pic).toBe(pic);
-      expect(g.notes?.map((n: {text: string}) => n.text)).toEqual(expect.arrayContaining(['Phone A changed the group description', 'Phone A changed the group picture']));
+      expect(g.notes?.map((n: {text: string}) => n.text)).toEqual(
+        expect.arrayContaining(['Phone A changed the group description', 'Phone A changed the group picture']),
+      );
     }
     expect(A.groups.getState().setInfo(id, {pic: '', desc: ''})).toBe(true);
     await tick(200);
@@ -124,7 +141,12 @@ describe('running a group', () => {
     await tick(200);
     expect(B.groups.getState().isAdmin(id)).toBe(true);
     expect(C.groups.getState().get(id)?.admins).toEqual([B.pub]);
-    expect(C.groups.getState().get(id)?.notes?.map((n: {text: string}) => n.text)).toContain('Phone A made Phone B admin');
+    expect(
+      C.groups
+        .getState()
+        .get(id)
+        ?.notes?.map((n: {text: string}) => n.text),
+    ).toContain('Phone A made Phone B admin');
 
     // B, now an admin, removes C
     expect(B.groups.getState().removeMember(id, C.pub)).toBe(true);
@@ -270,7 +292,12 @@ describe('running a group', () => {
 
     expect(C.groups.getState().pendingInvites.map((i: {id: string}) => i.id)).toContain(id); // they still have to accept
     expect(B.groups.getState().get(id)?.members).toContain(C.pub);
-    expect(B.groups.getState().get(id)?.notes?.map((n: {text: string}) => n.text)).toContain('Phone A added Phone C');
+    expect(
+      B.groups
+        .getState()
+        .get(id)
+        ?.notes?.map((n: {text: string}) => n.text),
+    ).toContain('Phone A added Phone C');
     // adding someone who is already in does nothing
     expect(A.groups.getState().addMembers(id, [B.pub, C.pub])).toBe(false);
 
@@ -299,7 +326,9 @@ describe('running a group', () => {
     // A message in the group now reaches A, and C (who has no group) gets nothing
     await B.chat.getState().sendText(id, 'group', 'after the change');
     await tick(200);
-    expect((A.chat.getState().byConversation[id] ?? []).map((m: {text?: string}) => m.text)).toContain('after the change');
+    expect((A.chat.getState().byConversation[id] ?? []).map((m: {text?: string}) => m.text)).toContain(
+      'after the change',
+    );
     expect(C.chat.getState().byConversation[id] ?? []).toHaveLength(0);
     // the admin can't remove themself
     expect(A.groups.getState().removeMember(id, A.pub)).toBe(false);

@@ -24,7 +24,15 @@ const RELAY_WIRE_MAX = 16_000;
  */
 export const DEFAULT_ICE: IceServer[] = [
   {urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']},
-  {urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject'},
+  {
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turn:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
 ];
 
 export class InternetTransport implements MeshTransport {
@@ -50,7 +58,13 @@ export class InternetTransport implements MeshTransport {
     this.allow = opts.allow;
     this.pool = opts.pool;
     this.sig = new Signaling(opts.pool, opts.me);
-    this.links = new LinkManager(this.sig, opts.rtc, () => opts.me().publicKey, opts.iceServers ?? (() => DEFAULT_ICE), opts.allow);
+    this.links = new LinkManager(
+      this.sig,
+      opts.rtc,
+      () => opts.me().publicKey,
+      opts.iceServers ?? (() => DEFAULT_ICE),
+      opts.allow,
+    );
   }
 
   private set(s: TransportState) {
@@ -75,7 +89,12 @@ export class InternetTransport implements MeshTransport {
         }
         const pk = decodePacket(p.wire);
         // A connect request from a stranger, or any message from someone I am connected to (see broadcast()).
-        if (pk && pk.origin === from && pk.recipient === this.me().publicKey && (pk.type === 'PAIR' || this.allow(from))) {
+        if (
+          pk &&
+          pk.origin === from &&
+          pk.recipient === this.me().publicKey &&
+          (pk.type === 'PAIR' || this.allow(from))
+        ) {
           this.wireHandlers.forEach(h => h(p.wire as string, from));
         }
       }),
@@ -102,10 +121,6 @@ export class InternetTransport implements MeshTransport {
     } else {
       await this.stop();
     }
-  }
-
-  get isEnabled(): boolean {
-    return this.enabled;
   }
 
   async broadcast(wire: string, exceptDeviceId?: string): Promise<void> {

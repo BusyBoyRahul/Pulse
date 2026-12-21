@@ -52,11 +52,7 @@ const MUTE_CHOICES: {label: string; ms: number | typeof MUTE_FOREVER}[] = [
   {label: 'Until I turn it back on', ms: MUTE_FOREVER},
 ];
 
-/**
- * A group, in full: its picture, name and description (changed right here), who made it and when, quick actions,
- * everything shared in it, its link and join requests, the rules, and who is in it — with what each person is (admin,
- * joined, invited) and what an admin can do with them.
- */
+/** A group's details: picture, name, description, shared media, invite link, rules and members, with admin controls. */
 export default function GroupInfoScreen() {
   const nav = useNavigation<Nav>();
   const {groupId} = useRoute<R>().params;
@@ -88,7 +84,10 @@ export default function GroupInfoScreen() {
   const nameOf = (key: string) =>
     key === me
       ? `${myName} (you)`
-      : api.nameFor(key, paired.find(p => p.publicKey === key)?.name || peers[key]?.name || known[key]?.name || 'Pulse user');
+      : api.nameFor(
+          key,
+          paired.find(p => p.publicKey === key)?.name || peers[key]?.name || known[key]?.name || 'Pulse user',
+        );
 
   // Me first, then admins, then people who joined, then people who haven't yet.
   const members = useMemo(() => {
@@ -121,7 +120,6 @@ export default function GroupInfoScreen() {
     setMuteOpen(false);
   };
 
-  // ---- picture ------------------------------------------------------------------------
   const setPic = (thumb: string | null) => {
     if (!thumb) {
       ToastAndroid.show('That photo is too detailed. Try another.', ToastAndroid.SHORT);
@@ -133,11 +131,12 @@ export default function GroupInfoScreen() {
     alertDialog('Group picture', undefined, [
       {text: 'Choose a photo', onPress: () => void pickProfilePhoto().then(p => p && setPic(p.thumb))},
       {text: 'Take a photo', onPress: () => void takeProfilePhoto().then(p => p && setPic(p.thumb))},
-      ...(group.pic ? [{text: 'Remove picture', style: 'destructive' as const, onPress: () => store.setInfo(groupId, {pic: ''})}] : []),
+      ...(group.pic
+        ? [{text: 'Remove picture', style: 'destructive' as const, onPress: () => store.setInfo(groupId, {pic: ''})}]
+        : []),
       {text: 'Cancel', style: 'cancel' as const},
     ]);
 
-  // ---- name and description ------------------------------------------------------------
   const saveRename = () => {
     const n = draft.trim();
     if (n && n !== group.name) {
@@ -154,19 +153,26 @@ export default function GroupInfoScreen() {
     if (it.kind === 'photo') {
       setViewing(it.image);
     } else if (it.msg.file?.path) {
-      void mediaFiles.open(it.msg.file.path, it.msg.file.mime).then(err => err && ToastAndroid.show('Can’t open this video', ToastAndroid.SHORT));
+      void mediaFiles
+        .open(it.msg.file.path, it.msg.file.mime)
+        .then(err => err && ToastAndroid.show('Can’t open this video', ToastAndroid.SHORT));
     }
   };
 
-  // ---- people ---------------------------------------------------------------------------
   const remove = (key: string) => {
     const joined = group.joined.includes(key);
     alertDialog(
       joined ? `Remove ${nameOf(key)}?` : `Cancel the invite to ${nameOf(key)}?`,
-      joined ? 'They won’t get this group’s messages any more. The group also gets a new secret key, so they can’t read what is said next.' : 'They haven’t joined yet. Their invite is withdrawn.',
+      joined
+        ? 'They won’t get this group’s messages any more. The group also gets a new secret key, so they can’t read what is said next.'
+        : 'They haven’t joined yet. Their invite is withdrawn.',
       [
         {text: 'Keep', style: 'cancel'},
-        {text: joined ? 'Remove' : 'Cancel invite', style: 'destructive', onPress: () => store.removeMember(groupId, key)},
+        {
+          text: joined ? 'Remove' : 'Cancel invite',
+          style: 'destructive',
+          onPress: () => store.removeMember(groupId, key),
+        },
       ],
     );
   };
@@ -193,19 +199,23 @@ export default function GroupInfoScreen() {
     );
 
   const endGroup = () =>
-    alertDialog('Delete this group for everyone?', 'Everybody is removed and the group is gone from every phone. Their copies of the chat stay on their phones.', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Delete group',
-        style: 'destructive',
-        onPress: () => {
-          useChatStore.getState().clearConversation(groupId);
-          store.endGroup(groupId);
-          notifier.clearConversation(groupId);
-          nav.popToTop();
+    alertDialog(
+      'Delete this group for everyone?',
+      'Everybody is removed and the group is gone from every phone. Their copies of the chat stay on their phones.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete group',
+          style: 'destructive',
+          onPress: () => {
+            useChatStore.getState().clearConversation(groupId);
+            store.endGroup(groupId);
+            notifier.clearConversation(groupId);
+            nav.popToTop();
+          },
         },
-      },
-    ]);
+      ],
+    );
 
   const clear = () =>
     alertDialog('Clear this chat?', 'Deletes every message in this group from this phone.', [
@@ -219,15 +229,31 @@ export default function GroupInfoScreen() {
   const menuAdmin = !!menuKey && isAdminOf(group, menuKey);
   const menuIsCreator = menuKey === group.createdBy;
   const closeMenu = () => setMenuFor(null);
+  const forMenuMember = (fn: (key: string) => void) => () => {
+    closeMenu();
+    if (menuKey) {
+      fn(menuKey);
+    }
+  };
 
   return (
     <Screen scroll edges={['left', 'right']} bottomClear={false}>
       <View style={styles.hero}>
-        <Pressable onPress={() => (group.pic ? setViewing(group.pic) : canEdit ? changePic() : undefined)} accessibilityRole="button" accessibilityLabel="Group picture">
+        <Pressable
+          onPress={() => (group.pic ? setViewing(group.pic) : canEdit ? changePic() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Group picture"
+        >
           <GroupAvatar pic={group.pic} size={104} />
         </Pressable>
         {canEdit ? (
-          <Pressable onPress={changePic} hitSlop={8} style={styles.camera} accessibilityRole="button" accessibilityLabel="Change group picture">
+          <Pressable
+            onPress={changePic}
+            hitSlop={8}
+            style={styles.camera}
+            accessibilityRole="button"
+            accessibilityLabel="Change group picture"
+          >
             <Icon name="camera" size={16} color={colors.onPrimary} />
           </Pressable>
         ) : null}
@@ -246,10 +272,22 @@ export default function GroupInfoScreen() {
               onSubmitEditing={saveRename}
               style={styles.renameInput}
             />
-            <Pressable onPress={() => setRenaming(false)} hitSlop={8} style={styles.circle} accessibilityRole="button" accessibilityLabel="Cancel">
+            <Pressable
+              onPress={() => setRenaming(false)}
+              hitSlop={8}
+              style={styles.circle}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
               <Icon name="x" size={18} color={colors.text} />
             </Pressable>
-            <Pressable onPress={saveRename} hitSlop={8} style={[styles.circle, styles.circleOn]} accessibilityRole="button" accessibilityLabel="Save name">
+            <Pressable
+              onPress={saveRename}
+              hitSlop={8}
+              style={[styles.circle, styles.circleOn]}
+              accessibilityRole="button"
+              accessibilityLabel="Save name"
+            >
               <Icon name="check" size={18} color={colors.onPrimary} strokeWidth={3} />
             </Pressable>
           </View>
@@ -267,7 +305,8 @@ export default function GroupInfoScreen() {
                 hitSlop={10}
                 style={styles.circle}
                 accessibilityRole="button"
-                accessibilityLabel="Rename group">
+                accessibilityLabel="Rename group"
+              >
                 <Icon name="edit" size={17} color={colors.text} />
               </Pressable>
             ) : null}
@@ -284,19 +323,30 @@ export default function GroupInfoScreen() {
           </Txt>
         </View>
         <Txt variant="caption" tone="muted" style={styles.created}>
-          Created by {nameOf(group.createdBy)} · {new Date(group.createdAt).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'})}
+          Created by {nameOf(group.createdBy)} ·{' '}
+          {new Date(group.createdAt).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'})}
         </Txt>
       </View>
 
-      {/* the same quick actions as on a person's profile */}
       <View style={styles.actions}>
         <ActionTile icon="chat" label="Message" onPress={goChat} />
-        <ActionTile icon={muted ? 'bellOff' : 'bell'} label={muted ? 'Unmute' : 'Mute'} active={muted} onPress={() => (muted ? setMute(null) : setMuteOpen(true))} />
-        <ActionTile icon="pin" label={prefs?.pinned ? 'Unpin' : 'Pin'} active={!!prefs?.pinned} onPress={() => api.patch(groupId, {pinned: !prefs?.pinned})} />
-        {admin && !full ? <ActionTile icon="userPlus" label="Add" onPress={() => nav.navigate('AddGroupMembers', {groupId})} /> : null}
+        <ActionTile
+          icon={muted ? 'bellOff' : 'bell'}
+          label={muted ? 'Unmute' : 'Mute'}
+          active={muted}
+          onPress={() => (muted ? setMute(null) : setMuteOpen(true))}
+        />
+        <ActionTile
+          icon="pin"
+          label={prefs?.pinned ? 'Unpin' : 'Pin'}
+          active={!!prefs?.pinned}
+          onPress={() => api.patch(groupId, {pinned: !prefs?.pinned})}
+        />
+        {admin && !full ? (
+          <ActionTile icon="userPlus" label="Add" onPress={() => nav.navigate('AddGroupMembers', {groupId})} />
+        ) : null}
       </View>
 
-      {/* what the group is about */}
       {group.desc || canEdit ? (
         <>
           <SettingLabel>ABOUT</SettingLabel>
@@ -317,10 +367,22 @@ export default function GroupInfoScreen() {
                   {descDraft.length}/{MAX_DESC}
                 </Txt>
                 <View style={styles.descBtns}>
-                  <Pressable onPress={() => setEditingDesc(false)} hitSlop={8} style={styles.circle} accessibilityRole="button" accessibilityLabel="Cancel">
+                  <Pressable
+                    onPress={() => setEditingDesc(false)}
+                    hitSlop={8}
+                    style={styles.circle}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel"
+                  >
                     <Icon name="x" size={18} color={colors.text} />
                   </Pressable>
-                  <Pressable onPress={saveDesc} hitSlop={8} style={[styles.circle, styles.circleOn]} accessibilityRole="button" accessibilityLabel="Save description">
+                  <Pressable
+                    onPress={saveDesc}
+                    hitSlop={8}
+                    style={[styles.circle, styles.circleOn]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Save description"
+                  >
                     <Icon name="check" size={18} color={colors.onPrimary} strokeWidth={3} />
                   </Pressable>
                 </View>
@@ -335,7 +397,8 @@ export default function GroupInfoScreen() {
               }}
               style={styles.descCard}
               accessibilityRole={canEdit ? 'button' : undefined}
-              accessibilityLabel="Group description">
+              accessibilityLabel="Group description"
+            >
               <Txt variant="body" tone={group.desc ? 'primary' : 'muted'} style={{flex: 1}}>
                 {group.desc || 'Add a group description'}
               </Txt>
@@ -345,7 +408,11 @@ export default function GroupInfoScreen() {
         </>
       ) : null}
 
-      <MediaStrip messages={messages ?? []} onOpen={openMedia} onSeeAll={() => nav.navigate('Media', {conversationId: groupId, title: group.name})} />
+      <MediaStrip
+        messages={messages ?? []}
+        onOpen={openMedia}
+        onSeeAll={() => nav.navigate('Media', {conversationId: groupId, title: group.name})}
+      />
 
       <SettingLabel>INVITE</SettingLabel>
       <SettingGroup>
@@ -361,7 +428,12 @@ export default function GroupInfoScreen() {
       <SettingLabel>{`MEMBERS · ${group.members.length}/${MAX_MEMBERS}`}</SettingLabel>
       <SettingGroup>
         {admin && !full ? (
-          <Pressable onPress={() => nav.navigate('AddGroupMembers', {groupId})} style={({pressed}) => [styles.member, pressed && {backgroundColor: colors.surfaceHover}]} accessibilityRole="button" accessibilityLabel="Add people">
+          <Pressable
+            onPress={() => nav.navigate('AddGroupMembers', {groupId})}
+            style={({pressed}) => [styles.member, pressed && {backgroundColor: colors.surfaceHover}]}
+            accessibilityRole="button"
+            accessibilityLabel="Add people"
+          >
             <IconTile icon="userPlus" size={40} color={colors.primary} />
             <View style={styles.memberText}>
               <Txt variant="bodyStrong">Add people</Txt>
@@ -381,7 +453,8 @@ export default function GroupInfoScreen() {
               onPress={() => nav.navigate('Contact', {publicKey: key})}
               style={({pressed}) => [styles.member, pressed && {backgroundColor: colors.surfaceHover}]}
               accessibilityRole="button"
-              accessibilityLabel={nameOf(key)}>
+              accessibilityLabel={nameOf(key)}
+            >
               <View>
                 <Avatar name={nameOf(key)} seed={key} uri={peers[key]?.avatar ?? known[key]?.avatar} size={40} />
                 {online ? <View style={styles.onlineDot} /> : null}
@@ -402,7 +475,13 @@ export default function GroupInfoScreen() {
                 </View>
               ) : null}
               {!isMe && admin && key !== group.createdBy ? (
-                <Pressable onPress={() => setMenuFor(key)} hitSlop={10} style={styles.moreBtn} accessibilityRole="button" accessibilityLabel={`More for ${nameOf(key)}`}>
+                <Pressable
+                  onPress={() => setMenuFor(key)}
+                  hitSlop={10}
+                  style={styles.moreBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={`More for ${nameOf(key)}`}
+                >
                   <Icon name="more" size={18} color={colors.textSecondary} />
                 </Pressable>
               ) : !isMe ? (
@@ -421,13 +500,19 @@ export default function GroupInfoScreen() {
               icon="edit"
               title="Only admins can edit the group"
               subtitle="Name, picture and description"
-              toggle={{value: group.perms?.edit === 'admins', onChange: v => store.setPerms(groupId, {...group.perms, edit: v ? 'admins' : undefined})}}
+              toggle={{
+                value: group.perms?.edit === 'admins',
+                onChange: v => store.setPerms(groupId, {...group.perms, edit: v ? 'admins' : undefined}),
+              }}
             />
             <SettingRow
               icon="chat"
               title="Only admins can send messages"
               subtitle="Everyone else can read and react"
-              toggle={{value: group.perms?.send === 'admins', onChange: v => store.setPerms(groupId, {...group.perms, send: v ? 'admins' : undefined})}}
+              toggle={{
+                value: group.perms?.send === 'admins',
+                onChange: v => store.setPerms(groupId, {...group.perms, send: v ? 'admins' : undefined}),
+              }}
             />
           </SettingGroup>
         </>
@@ -435,12 +520,38 @@ export default function GroupInfoScreen() {
 
       <SettingLabel>THIS GROUP</SettingLabel>
       <SettingGroup>
-        <SettingRow icon={muted ? 'bellOff' : 'bell'} title="Mute notifications" value={muteLabel(prefs) ?? 'Off'} onPress={() => (muted ? setMute(null) : setMuteOpen(true))} />
-        <SettingRow icon="pin" title="Pin to top of chats" toggle={{value: !!prefs?.pinned, onChange: v => api.patch(groupId, {pinned: v})}} />
-        <SettingRow icon="star" title="Favorite" toggle={{value: !!prefs?.favorite, onChange: v => api.patch(groupId, {favorite: v})}} />
+        <SettingRow
+          icon={muted ? 'bellOff' : 'bell'}
+          title="Mute notifications"
+          value={muteLabel(prefs) ?? 'Off'}
+          onPress={() => (muted ? setMute(null) : setMuteOpen(true))}
+        />
+        <SettingRow
+          icon="pin"
+          title="Pin to top of chats"
+          toggle={{value: !!prefs?.pinned, onChange: v => api.patch(groupId, {pinned: v})}}
+        />
+        <SettingRow
+          icon="star"
+          title="Favorite"
+          toggle={{value: !!prefs?.favorite, onChange: v => api.patch(groupId, {favorite: v})}}
+        />
         <SettingRow icon="tag" title="Label" value={prefs?.label || 'None'} onPress={() => setLabelOpen(true)} />
-        <SettingRow icon="clock" title="Disappearing messages" value={disappearText(prefs?.disappear)} onPress={() => setDisOpen(true)} />
-        <SettingRow icon="lock" title="Lock chat" subtitle="Moves it to Locked chats. Opens with your chat code" toggle={{value: lockCtl.shown, onChange: () => (lockCtl.locked && !lockCtl.shown ? undefined : lockCtl.toggle())}} />
+        <SettingRow
+          icon="clock"
+          title="Disappearing messages"
+          value={disappearText(prefs?.disappear)}
+          onPress={() => setDisOpen(true)}
+        />
+        <SettingRow
+          icon="lock"
+          title="Lock chat"
+          subtitle="Moves it to Locked chats. Opens with your chat code"
+          toggle={{
+            value: lockCtl.shown,
+            onChange: () => (lockCtl.locked && !lockCtl.shown ? undefined : lockCtl.toggle()),
+          }}
+        />
         <SettingRow icon="star" title="Starred messages" onPress={() => nav.navigate('Starred')} />
       </SettingGroup>
 
@@ -451,56 +562,37 @@ export default function GroupInfoScreen() {
         {admin ? <SettingRow icon="trash" title="Delete group for everyone" danger onPress={endGroup} /> : null}
       </SettingGroup>
 
-      {/* a member's menu: a drop-down, not a pop-up */}
       <Popover visible={!!menuKey} onClose={closeMenu} align="right">
         <PopoverItem
           icon="user"
           label="View profile"
-          onPress={() => {
-            const k = menuKey;
-            closeMenu();
-            if (k) {
-              nav.navigate('Contact', {publicKey: k});
-            }
-          }}
+          onPress={forMenuMember(k => nav.navigate('Contact', {publicKey: k}))}
         />
         {menuPaired ? (
           <PopoverItem
             icon="chat"
             label="Message"
-            onPress={() => {
-              const k = menuKey;
-              closeMenu();
-              if (k) {
-                nav.navigate('Conversation', {conversationId: k, kind: 'direct', title: nameOf(k)});
-              }
-            }}
+            onPress={forMenuMember(k =>
+              nav.navigate('Conversation', {conversationId: k, kind: 'direct', title: nameOf(k)}),
+            )}
           />
         ) : null}
         {menuJoined && !menuIsCreator ? (
           <PopoverItem
             icon="verified"
             label={menuAdmin ? 'Remove as admin' : 'Make admin'}
-            onPress={() => {
-              const k = menuKey;
-              closeMenu();
-              if (k) {
-                store.setAdmin(groupId, k, !menuAdmin);
-              }
-            }}
+            onPress={forMenuMember(k => store.setAdmin(groupId, k, !menuAdmin))}
           />
         ) : null}
         {!menuJoined ? (
           <PopoverItem
             icon="send"
             label="Send invite again"
-            onPress={() => {
-              const k = menuKey;
-              closeMenu();
-              if (k && store.resendInvite(groupId, k)) {
+            onPress={forMenuMember(k => {
+              if (store.resendInvite(groupId, k)) {
                 ToastAndroid.show('Invite sent again', ToastAndroid.SHORT);
               }
-            }}
+            })}
           />
         ) : null}
         <PopoverDivider />
@@ -508,13 +600,7 @@ export default function GroupInfoScreen() {
           icon="userX"
           label={menuJoined ? 'Remove from group' : 'Cancel invite'}
           danger
-          onPress={() => {
-            const k = menuKey;
-            closeMenu();
-            if (k) {
-              remove(k);
-            }
-          }}
+          onPress={forMenuMember(remove)}
         />
       </Popover>
 
@@ -550,27 +636,107 @@ export default function GroupInfoScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  hero: {alignItems: 'center', paddingTop: spacing.xl, paddingBottom: spacing.md},
-  camera: {position: 'absolute', top: spacing.xl + 70, left: '50%', marginLeft: 20, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg},
-  nameRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.lg, maxWidth: '92%'},
-  name: {flexShrink: 1},
-  renameRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg, width: '100%'},
-  renameInput: {flex: 1, height: 48, borderRadius: radius.pill, paddingHorizontal: spacing.lg, color: colors.text, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.primary, fontSize: 17},
-  circle: {width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised},
-  circleOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  encRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.xs},
-  created: {marginTop: spacing.xs},
-  actions: {flexDirection: 'row', justifyContent: 'space-around', marginTop: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: spacing.md},
-  descCard: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  descBox: {padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.primary},
-  descInput: {minHeight: 80, maxHeight: 200, color: colors.text, fontSize: 15, padding: 0, textAlignVertical: 'top'},
-  descFoot: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.md},
-  descBtns: {flexDirection: 'row', gap: spacing.sm},
-  member: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md},
-  memberText: {flex: 1, marginLeft: spacing.md},
-  onlineDot: {position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.meshOnline, borderWidth: 2, borderColor: colors.surfaceRaised},
-  adminPill: {height: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.surfaceHover, alignItems: 'center', justifyContent: 'center', marginRight: spacing.sm},
-  moreBtn: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
-  choice: {paddingVertical: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    hero: {alignItems: 'center', paddingTop: spacing.xl, paddingBottom: spacing.md},
+    camera: {
+      position: 'absolute',
+      top: spacing.xl + 70,
+      left: '50%',
+      marginLeft: 20,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 3,
+      borderColor: colors.bg,
+    },
+    nameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.lg,
+      maxWidth: '92%',
+    },
+    name: {flexShrink: 1},
+    renameRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg, width: '100%'},
+    renameInput: {
+      flex: 1,
+      height: 48,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.lg,
+      color: colors.text,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      fontSize: 17,
+    },
+    circle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceRaised,
+    },
+    circleOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    encRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.xs},
+    created: {marginTop: spacing.xs},
+    actions: {
+      flexDirection: 'row',
+      justifyContent: 'space-around',
+      marginTop: spacing.lg,
+      marginBottom: spacing.sm,
+      paddingHorizontal: spacing.md,
+    },
+    descCard: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.md,
+      padding: spacing.lg,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    descBox: {
+      padding: spacing.lg,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    descInput: {minHeight: 80, maxHeight: 200, color: colors.text, fontSize: 15, padding: 0, textAlignVertical: 'top'},
+    descFoot: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.md},
+    descBtns: {flexDirection: 'row', gap: spacing.sm},
+    member: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md},
+    memberText: {flex: 1, marginLeft: spacing.md},
+    onlineDot: {
+      position: 'absolute',
+      right: -1,
+      bottom: -1,
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: colors.meshOnline,
+      borderWidth: 2,
+      borderColor: colors.surfaceRaised,
+    },
+    adminPill: {
+      height: 24,
+      paddingHorizontal: 10,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceHover,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.sm,
+    },
+    moreBtn: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
+    choice: {paddingVertical: spacing.md},
+  }),
+);

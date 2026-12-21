@@ -17,7 +17,15 @@ type Props = {
 };
 
 /** A frosted-glass panel: translucent, with a bright hairline edge. */
-export function Card({children, style, raised = false, padded = true, solid = false, glowing = false, flat = false}: Props) {
+export function Card({
+  children,
+  style,
+  raised = false,
+  padded = true,
+  solid = false,
+  glowing = false,
+  flat = false,
+}: Props) {
   return (
     <View
       style={[
@@ -28,23 +36,26 @@ export function Card({children, style, raised = false, padded = true, solid = fa
         glowing && styles.accentEdge,
         flat && styles.flat,
         style,
-      ]}>
+      ]}
+    >
       {children}
     </View>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  card: {
-    backgroundColor: colors.glass,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-  },
-  accentEdge: {borderColor: colors.primary},
-  solid: {backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth},
-  padded: {padding: spacing.lg},
-  flat: {backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: colors.glass,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.glassBorder,
+    },
+    accentEdge: {borderColor: colors.primary},
+    solid: {backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth},
+    padded: {padding: spacing.lg},
+    flat: {backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0},
+  }),
+);
 
 export default Card;

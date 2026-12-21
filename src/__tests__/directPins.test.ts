@@ -22,7 +22,8 @@ async function setup() {
   return {A, B, bus};
 }
 
-const pinsOn = (p: any, peer: string): {mid: string; from: string; t: string; by: string}[] => p.prefs.getState().prefs[peer]?.pinMsgs ?? [];
+const pinsOn = (p: any, peer: string): {mid: string; from: string; t: string; by: string}[] =>
+  p.prefs.getState().prefs[peer]?.pinMsgs ?? [];
 const ids = (p: any, peer: string) => pinsOn(p, peer).map(x => x.mid);
 
 async function send(A: any, B: any, text: string) {
@@ -41,7 +42,9 @@ describe('pinned messages in a one-to-one chat', () => {
     const m1 = await send(A, B, 'Meet at 7 at the gate');
     const m2 = await send(A, B, 'Bring water');
 
-    expect(A.chat.getState().pinMessage(B.pub, 'direct', {mid: m1, mine: true, text: 'Meet at 7 at the gate'})).toBe('ok');
+    expect(A.chat.getState().pinMessage(B.pub, 'direct', {mid: m1, mine: true, text: 'Meet at 7 at the gate'})).toBe(
+      'ok',
+    );
     await tick(300);
     expect(pinsOn(A, B.pub)[0]).toMatchObject({mid: m1, from: A.pub, t: 'Meet at 7 at the gate', by: A.pub});
     expect(pinsOn(B, A.pub)[0]).toMatchObject({mid: m1, from: A.pub, by: A.pub});
@@ -54,7 +57,9 @@ describe('pinned messages in a one-to-one chat', () => {
     expect(pinsOn(A, B.pub)[1]).toMatchObject({mid: m2, from: A.pub, by: B.pub});
 
     // pinning the same message twice changes nothing
-    expect(A.chat.getState().pinMessage(B.pub, 'direct', {mid: m1, mine: true, text: 'Meet at 7 at the gate'})).toBe('ok');
+    expect(A.chat.getState().pinMessage(B.pub, 'direct', {mid: m1, mine: true, text: 'Meet at 7 at the gate'})).toBe(
+      'ok',
+    );
     expect(ids(A, B.pub)).toEqual([m1, m2]);
 
     // either side can unpin one; the other stays

@@ -69,9 +69,18 @@ export default function NewSecretChatScreen() {
         {SECRET_TIMERS.map(ms => {
           const on = ms === timer;
           return (
-            <Pressy key={ms} onPress={() => setTimer(ms)} accessibilityRole="button" accessibilityLabel={`Timer ${secretTimerText(ms)}`} accessibilityState={{selected: on}} style={[styles.chip, on && styles.chipOn]}>
+            <Pressy
+              key={ms}
+              onPress={() => setTimer(ms)}
+              accessibilityRole="button"
+              accessibilityLabel={`Timer ${secretTimerText(ms)}`}
+              accessibilityState={{selected: on}}
+              style={[styles.chip, on && styles.chipOn]}
+            >
               <Txt variant="caption" style={{color: on ? colors.onPrimary : colors.textSecondary}}>
-                {ms === 0 ? 'Off' : secretTimerText(ms).replace(' seconds', 's').replace(' minute', ' min').replace(' hour', ' h')}
+                {ms === 0
+                  ? 'Off'
+                  : secretTimerText(ms).replace(' seconds', 's').replace(' minute', ' min').replace(' hour', ' h')}
               </Txt>
             </Pressy>
           );
@@ -91,9 +100,19 @@ export default function NewSecretChatScreen() {
       ) : (
         people.map((p, i) => (
           <Reveal key={p.publicKey} index={i}>
-            <Pressy onPress={() => start(p.publicKey, prefs[p.publicKey]?.nickname || p.name)} accessibilityRole="button" accessibilityLabel={`Start a secret chat with ${p.name}`} scaleTo={0.98}>
+            <Pressy
+              onPress={() => start(p.publicKey, prefs[p.publicKey]?.nickname || p.name)}
+              accessibilityRole="button"
+              accessibilityLabel={`Start a secret chat with ${p.name}`}
+              scaleTo={0.98}
+            >
               <Card flat style={styles.person}>
-                <Avatar name={p.name} seed={p.publicKey} uri={peers[p.publicKey]?.avatar ?? profiles[p.publicKey]?.avatar} size={46} />
+                <Avatar
+                  name={p.name}
+                  seed={p.publicKey}
+                  uri={peers[p.publicKey]?.avatar ?? profiles[p.publicKey]?.avatar}
+                  size={46}
+                />
                 <View style={styles.personText}>
                   <Txt variant="bodyStrong">{prefs[p.publicKey]?.nickname || p.name}</Txt>
                   <Txt variant="caption" tone="muted">
@@ -110,17 +129,27 @@ export default function NewSecretChatScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  hero: {marginTop: spacing.md, gap: 4, paddingHorizontal: spacing.md},
-  promises: {gap: spacing.md, marginTop: spacing.lg},
-  promise: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
-  promiseIcon: {width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primaryDim, alignItems: 'center', justifyContent: 'center'},
-  promiseTxt: {flex: 1},
-  section: {marginTop: spacing.xl, marginBottom: spacing.sm},
-  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
-  chip: {paddingHorizontal: 16, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glass},
-  chipOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-  person: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
-  personText: {flex: 1},
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    hero: {marginTop: spacing.md, gap: 4, paddingHorizontal: spacing.md},
+    promises: {gap: spacing.md, marginTop: spacing.lg},
+    promise: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    promiseTxt: {flex: 1},
+    section: {marginTop: spacing.xl, marginBottom: spacing.sm},
+    chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
+    chip: {
+      paddingHorizontal: 16,
+      height: 38,
+      borderRadius: 19,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.glassBorder,
+      backgroundColor: colors.glass,
+    },
+    chipOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    person: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
+    personText: {flex: 1},
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
+  }),
+);

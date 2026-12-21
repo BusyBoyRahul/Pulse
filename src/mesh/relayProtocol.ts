@@ -3,22 +3,19 @@ import config from '@/config';
 import type {MeshPacket, MeshPacketType} from '@/types';
 
 /**
- * Pure, side-effect-free mesh relay logic. This is the most correctness-
- * critical code in Pulse and is fully unit-tested (see __tests__).
- *
- * Responsibilities:
- *   - generate collision-resistant packet ids
- *   - encode/decode packets to a compact wire string
- *   - remember which packets we've already handled (loop prevention)
- *   - decide whether an incoming packet should be relayed, and prepare it
+ * Pure mesh relay logic: packet ids, the wire encoding, the seen-cache (loop prevention) and the relay decision.
+ * Correctness-critical and unit-tested (see __tests__).
  */
 
 const WIRE_VERSION = 1;
 
 /** RFC4122-ish v4 id without a uuid dependency. */
 export function newPacketId(rand: () => number = Math.random): string {
-  const hex = (n: number) => Math.floor(rand() * 16 ** n).toString(16).padStart(n, '0');
-  return `${hex(8)}-${hex(4)}-4${hex(3)}-${((Math.floor(rand() * 4) + 8).toString(16))}${hex(3)}-${hex(8)}${hex(4)}`;
+  const hex = (n: number) =>
+    Math.floor(rand() * 16 ** n)
+      .toString(16)
+      .padStart(n, '0');
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-${(Math.floor(rand() * 4) + 8).toString(16)}${hex(3)}-${hex(8)}${hex(4)}`;
 }
 
 export type NewPacketInput = {
@@ -46,11 +43,7 @@ export function createPacket(input: NewPacketInput): MeshPacket {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Wire encoding — compact, versioned JSON packed into base64 so it survives
-// BLE characteristic transport. Kept small; BLE MTU is limited.
-// ---------------------------------------------------------------------------
-
+// Wire encoding: compact, versioned JSON packed into base64 so it survives BLE characteristic transport (the BLE MTU is small).
 type WireArray = [
   number, // version
   string, // id
@@ -80,17 +73,7 @@ export function encodePacket(p: MeshPacket): string {
   return naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(arr)));
 }
 
-const VALID_TYPES: MeshPacketType[] = [
-  'SOS',
-  'CHAT',
-  'NOTE',
-  'ACK',
-  'PRESENCE',
-  'PAIR',
-  'GROUP',
-  'CALL',
-  'TYPING',
-];
+const VALID_TYPES: MeshPacketType[] = ['SOS', 'CHAT', 'NOTE', 'ACK', 'PRESENCE', 'PAIR', 'GROUP', 'CALL', 'TYPING'];
 
 export function decodePacket(wire: string): MeshPacket | null {
   try {
@@ -125,11 +108,7 @@ export function decodePacket(wire: string): MeshPacket | null {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Seen cache — a bounded LRU set of packet ids. Prevents re-broadcast storms
-// and infinite loops in the flood mesh.
-// ---------------------------------------------------------------------------
-
+/** A bounded set of packet ids (oldest dropped first). Prevents re-broadcast storms and infinite loops in the flood mesh. */
 export class SeenCache {
   private set = new Set<string>();
   private order: string[] = [];
@@ -160,10 +139,6 @@ export class SeenCache {
     return this.set.size;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Relay decision
-// ---------------------------------------------------------------------------
 
 /** Should we re-broadcast this packet onward? */
 export function shouldRelay(packet: MeshPacket, selfKey: string): boolean {

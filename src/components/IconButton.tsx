@@ -5,11 +5,6 @@ import {colors} from '@/theme/theme';
 import {Icon, IconName} from './Icon';
 import {Pressy} from './Pressy';
 
-/**
- * THE icon-only button. Pulse UI rule: a bar or row with two or more actions is
- * either all icon buttons (this) or all text buttons (<Button/>) — never mixed.
- * Always give it a `label` (read aloud by screen readers).
- */
 type Tone = 'plain' | 'filled' | 'danger';
 
 type Props = {
@@ -24,6 +19,10 @@ type Props = {
   style?: ViewStyle;
 };
 
+/**
+ * THE icon-only button. UI rule: a row with two or more actions is either all icon buttons (this) or all text buttons
+ * (<Button/>), never mixed. Always give it a `label` (read aloud by screen readers).
+ */
 export function IconButton({icon, label, onPress, tone = 'filled', size = 'md', active, disabled, style}: Props) {
   const box = size === 'lg' ? 48 : size === 'sm' ? 34 : 40;
   const iconColor = active ? colors.onPrimary : tone === 'danger' ? colors.dangerBright : colors.text;
@@ -43,17 +42,20 @@ export function IconButton({icon, label, onPress, tone = 'filled', size = 'md', 
         active && styles.active,
         disabled && styles.disabled,
         style,
-      ]}>
+      ]}
+    >
       <Icon name={icon} size={size === 'lg' ? 21 : size === 'sm' ? 17 : 18} color={iconColor} />
     </Pressy>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  base: {alignItems: 'center', justifyContent: 'center'},
-  filled: {backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border},
-  active: {backgroundColor: colors.primary, borderColor: colors.primary},
-  disabled: {opacity: 0.4},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    base: {alignItems: 'center', justifyContent: 'center'},
+    filled: {backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border},
+    active: {backgroundColor: colors.primary, borderColor: colors.primary},
+    disabled: {opacity: 0.4},
+  }),
+);
 
 export default IconButton;

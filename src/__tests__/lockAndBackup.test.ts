@@ -5,7 +5,14 @@ import {sealBackup, openBackup, backupFileName} from '@/services/backup';
 import {storage, snapshotStorage, restoreStorage} from '@/services/storage';
 import {kindOfMime, formatBytes, formatDuration} from '@/services/mediaFiles';
 
-const resetLock = () => useLockStore.setState({saved: {app: null, chat: null}, hydrated: false, appLocked: false, chatsUnlocked: false, bioAvailable: false});
+const resetLock = () =>
+  useLockStore.setState({
+    saved: {app: null, chat: null},
+    hydrated: false,
+    appLocked: false,
+    chatsUnlocked: false,
+    bioAvailable: false,
+  });
 
 describe('PIN lock', () => {
   beforeEach(() => {
@@ -131,7 +138,10 @@ describe('encrypted backup', () => {
     const parts = text.split(':');
     const bytes = naclUtil.decodeBase64(parts[2]);
     bytes[bytes.length - 3] ^= 0xff; // flip some bits near the end
-    expect(openBackup(`${parts[0]}:${parts[1]}:${naclUtil.encodeBase64(bytes)}`, 'correct horse battery')).toEqual({ok: false, reason: 'wrong-passphrase'});
+    expect(openBackup(`${parts[0]}:${parts[1]}:${naclUtil.encodeBase64(bytes)}`, 'correct horse battery')).toEqual({
+      ok: false,
+      reason: 'wrong-passphrase',
+    });
     expect(openBackup('just some text', 'x')).toEqual({ok: false, reason: 'bad-file'});
     expect(openBackup('', 'x')).toEqual({ok: false, reason: 'bad-file'});
   });

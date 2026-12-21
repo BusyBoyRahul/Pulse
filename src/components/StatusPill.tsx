@@ -10,7 +10,8 @@ type Props = {
   style?: ViewStyle;
 };
 
-const dot = (tone: NonNullable<Props['tone']>): string => ({online: colors.meshOnline, relay: colors.meshRelay, danger: colors.danger, idle: colors.textMuted})[tone];
+const dot = (tone: NonNullable<Props['tone']>): string =>
+  ({online: colors.meshOnline, relay: colors.meshRelay, danger: colors.danger, idle: colors.textMuted})[tone];
 
 export function StatusPill({label, tone = 'idle', style}: Props) {
   return (
@@ -23,19 +24,21 @@ export function StatusPill({label, tone = 'idle', style}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  dot: {width: 8, height: 8, borderRadius: 4, marginRight: spacing.sm},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs + 2,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    dot: {width: 8, height: 8, borderRadius: 4, marginRight: spacing.sm},
+  }),
+);
 
 export default StatusPill;

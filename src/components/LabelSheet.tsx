@@ -54,17 +54,24 @@ export function LabelSheet({visible, onClose, current, onPick, title = 'Label'}:
         </Pressable>
       ) : null}
       <View style={styles.new}>
-        <TextField label="New label" placeholder="Work, Family, Hiking…" value={name} onChangeText={t => setName(t.slice(0, 20))} />
+        <TextField
+          label="New label"
+          placeholder="Work, Family, Hiking…"
+          value={name}
+          onChangeText={t => setName(t.slice(0, 20))}
+        />
         <Button label="Create and use" onPress={create} disabled={!name.trim()} />
       </View>
     </Sheet>
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md},
-  name: {flex: 1},
-  new: {marginTop: spacing.lg},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md},
+    name: {flex: 1},
+    new: {marginTop: spacing.lg},
+  }),
+);
 
 export default LabelSheet;

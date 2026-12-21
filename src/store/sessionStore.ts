@@ -25,12 +25,17 @@ type SessionState = {
   hydrate: () => void;
   /** Finish onboarding by creating a fully local profile — works offline. */
   setupLocalProfile: (name: string, phone: string, avatar?: {uri: string; thumb: string | null} | null) => void;
-  setProfile: (patch: {name?: string; phone?: string; bio?: string; avatarUri?: string | null; avatarThumb?: string | null}) => void;
+  setProfile: (patch: {
+    name?: string;
+    phone?: string;
+    bio?: string;
+    avatarUri?: string | null;
+    avatarThumb?: string | null;
+  }) => void;
   /** Attach an optional cloud account (from Settings, when online). */
   linkCloudAccount: (token: string, userId: number, phone: string) => void;
   unlinkCloudAccount: () => void;
-  /** The phone texted its own number and the text arrived: remember the number as confirmed (no server). */
-  /** Returns false (and saves nothing) if another account on this phone already uses the number. */
+  /** Remember the number as confirmed. Returns false (and saves nothing) if another account on this phone already uses it. */
   markPhoneVerified: (v: {phone: string}) => boolean;
   resetProfile: () => void;
 };

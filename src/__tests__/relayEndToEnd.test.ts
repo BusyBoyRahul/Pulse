@@ -383,7 +383,9 @@ describe('notifications, privacy and chat controls (A — B — C)', () => {
     // B asks A to connect -> notification with Accept; pressing it pairs them
     B.pairing.getState().request({publicKey: A.pub, name: 'Phone A', lastSeen: 1, hops: 0});
     await tick(100);
-    const req = A.notify.show.mock.calls.map((c: unknown[]) => c[0] as Shown).find((n: Shown) => n.channel === 'requests');
+    const req = A.notify.show.mock.calls
+      .map((c: unknown[]) => c[0] as Shown)
+      .find((n: Shown) => n.channel === 'requests');
     expect(req.kind).toBe('pair');
     expect(req.actions.map((a: {id: string}) => a.id)).toEqual(['ignore', 'accept']);
     A.bridge.handleAction({action: 'accept', kind: 'pair', conv: B.pub});
@@ -458,7 +460,9 @@ describe('pairing is required, photo privacy and disappearing messages (A — B 
   it('a caption travels inside the photo message (one message, not two), and a timed photo keeps its seconds', async () => {
     const {A, C} = await linked();
     await A.chat.getState().sendImage(C.pub, 'direct', 'QUJD'.repeat(3000), undefined, {caption: '  Trip to Goa  '});
-    await A.chat.getState().sendImage(C.pub, 'direct', 'QUJD'.repeat(3000), undefined, {viewOnce: true, viewSecs: 10, caption: 'quick'});
+    await A.chat
+      .getState()
+      .sendImage(C.pub, 'direct', 'QUJD'.repeat(3000), undefined, {viewOnce: true, viewSecs: 10, caption: 'quick'});
     await tick(300);
     const list = C.chat.getState().byConversation[A.pub];
     expect(list).toHaveLength(2); // two photos, no separate caption messages
@@ -519,7 +523,12 @@ describe('pairing is required, photo privacy and disappearing messages (A — B 
     const {A, C} = await linked();
     const photo = 'QUJD'.repeat(3000);
     for (let i = 0; i < 3; i++) {
-      await A.chat.getState().sendImage(C.pub, 'direct', photo, undefined, {album: {g: 'abc123', i, n: 3}, caption: i === 0 ? 'Trip' : undefined});
+      await A.chat
+        .getState()
+        .sendImage(C.pub, 'direct', photo, undefined, {
+          album: {g: 'abc123', i, n: 3},
+          caption: i === 0 ? 'Trip' : undefined,
+        });
     }
     await A.chat.getState().sendImage(C.pub, 'direct', photo, undefined, {album: {g: 'bad id!', i: 0, n: 2}});
     await A.chat.getState().sendImage(C.pub, 'direct', photo, undefined, {album: {g: 'zzz999', i: 5, n: 2}});
@@ -547,7 +556,9 @@ describe('pairing is required, photo privacy and disappearing messages (A — B 
       await A.chat.getState().forwardMessage(C.pub, 'direct', mine[i], {g: 'fwd777', i, n: mine.length});
     }
     await tick(500);
-    const forwarded = C.chat.getState().byConversation[A.pub].filter((m: {album?: {g: string}}) => m.album?.g === 'fwd777');
+    const forwarded = C.chat
+      .getState()
+      .byConversation[A.pub].filter((m: {album?: {g: string}}) => m.album?.g === 'fwd777');
     expect(forwarded).toHaveLength(2);
   });
 
@@ -604,13 +615,21 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
   }
 
   const makeBytes = (n: number) => Uint8Array.from({length: n}, (_, i) => (i * 31 + 7) % 256);
-  const putFile = (phone: {files: Map<string, Uint8Array>}, path: string, bytes: Uint8Array) => phone.files.set(path, bytes);
+  const putFile = (phone: {files: Map<string, Uint8Array>}, path: string, bytes: Uint8Array) =>
+    phone.files.set(path, bytes);
 
   it('sends a file A → B → C and C stores exactly the same bytes; delivery is confirmed', async () => {
     const {A, C} = await linked();
     const bytes = makeBytes(60_000); // 7 pieces
     putFile(A, '/files/1_report.pdf', bytes);
-    await A.chat.getState().sendFile(C.pub, 'direct', {path: '/files/1_report.pdf', name: 'report.pdf', size: bytes.length, mime: 'application/pdf'});
+    await A.chat
+      .getState()
+      .sendFile(C.pub, 'direct', {
+        path: '/files/1_report.pdf',
+        name: 'report.pdf',
+        size: bytes.length,
+        mime: 'application/pdf',
+      });
     await tick(300);
 
     const atC = C.chat.getState().byConversation[A.pub][0];
@@ -629,7 +648,9 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
     putFile(A, '/files/2_video.mp4', bytes);
     let n = 0;
     bus.drop = to => to === 'C' && ++n % 3 === 0; // every third packet to C is lost
-    await A.chat.getState().sendFile(C.pub, 'direct', {path: '/files/2_video.mp4', name: 'trip.mp4', size: bytes.length, mime: 'video/mp4'});
+    await A.chat
+      .getState()
+      .sendFile(C.pub, 'direct', {path: '/files/2_video.mp4', name: 'trip.mp4', size: bytes.length, mime: 'video/mp4'});
     await tick(200);
     bus.drop = null;
     await tick(60_000);
@@ -644,7 +665,9 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
     const {A, C} = await linked();
     const bytes = makeBytes(20_000);
     putFile(A, '/files/voice-1.m4a', bytes);
-    await A.chat.getState().sendVoice(C.pub, 'direct', {path: '/files/voice-1.m4a', durationMs: 23_000, size: bytes.length});
+    await A.chat
+      .getState()
+      .sendVoice(C.pub, 'direct', {path: '/files/voice-1.m4a', durationMs: 23_000, size: bytes.length});
     await tick(300);
     const atC = C.chat.getState().byConversation[A.pub][0];
     expect(atC.file.kind).toBe('voice');
@@ -656,9 +679,20 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
   it('refuses files that are too big, empty, or for someone you are not connected with', async () => {
     const {A, B, C} = await linked();
     putFile(A, '/files/big.bin', makeBytes(10));
-    await A.chat.getState().sendFile(C.pub, 'direct', {path: '/files/big.bin', name: 'big.bin', size: 26 * 1024 * 1024, mime: 'application/octet-stream'});
-    await A.chat.getState().sendFile(C.pub, 'direct', {path: '/files/big.bin', name: 'empty', size: 0, mime: 'text/plain'});
-    await A.chat.getState().sendFile(B.pub, 'direct', {path: '/files/big.bin', name: 'x', size: 10, mime: 'text/plain'});
+    await A.chat
+      .getState()
+      .sendFile(C.pub, 'direct', {
+        path: '/files/big.bin',
+        name: 'big.bin',
+        size: 26 * 1024 * 1024,
+        mime: 'application/octet-stream',
+      });
+    await A.chat
+      .getState()
+      .sendFile(C.pub, 'direct', {path: '/files/big.bin', name: 'empty', size: 0, mime: 'text/plain'});
+    await A.chat
+      .getState()
+      .sendFile(B.pub, 'direct', {path: '/files/big.bin', name: 'x', size: 10, mime: 'text/plain'});
     await tick(100);
     expect(A.chat.getState().byConversation[C.pub] ?? []).toHaveLength(0);
     expect(A.chat.getState().byConversation[B.pub] ?? []).toHaveLength(0);
@@ -667,7 +701,9 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
   it('deleting a file message (or the whole chat) deletes the file from the phone', async () => {
     const {A, C} = await linked();
     putFile(A, '/files/3_a.txt', makeBytes(5_000));
-    await A.chat.getState().sendFile(C.pub, 'direct', {path: '/files/3_a.txt', name: 'a.txt', size: 5_000, mime: 'text/plain'});
+    await A.chat
+      .getState()
+      .sendFile(C.pub, 'direct', {path: '/files/3_a.txt', name: 'a.txt', size: 5_000, mime: 'text/plain'});
     await tick(300);
     const m = C.chat.getState().byConversation[A.pub][0];
     expect(C.files.has(m.file.path)).toBe(true);
@@ -683,7 +719,9 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
   it('forwarding a file gives the other chat its own copy of the file', async () => {
     const {A, C} = await linked();
     putFile(A, '/files/4_doc.txt', makeBytes(3_000));
-    await A.chat.getState().sendFile(C.pub, 'direct', {path: '/files/4_doc.txt', name: 'doc.txt', size: 3_000, mime: 'text/plain'});
+    await A.chat
+      .getState()
+      .sendFile(C.pub, 'direct', {path: '/files/4_doc.txt', name: 'doc.txt', size: 3_000, mime: 'text/plain'});
     await tick(300);
     const m = A.chat.getState().byConversation[C.pub][0];
     await A.chat.getState().forwardMessage(C.pub, 'direct', m);
@@ -698,7 +736,9 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
     const {A, B} = await linked();
     await A.chat.getState().sendText(A.pub, 'direct', 'remember the code 4417');
     putFile(A, '/files/5_n.txt', makeBytes(2_000));
-    await A.chat.getState().sendFile(A.pub, 'direct', {path: '/files/5_n.txt', name: 'n.txt', size: 2_000, mime: 'text/plain'});
+    await A.chat
+      .getState()
+      .sendFile(A.pub, 'direct', {path: '/files/5_n.txt', name: 'n.txt', size: 2_000, mime: 'text/plain'});
     await tick(500);
     const list = A.chat.getState().byConversation[A.pub];
     expect(list.map((m: {type: string}) => m.type)).toEqual(['text', 'file']);

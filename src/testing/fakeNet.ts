@@ -1,5 +1,5 @@
 import {NostrEvent, Filter, matches, KIND_DIRECTORY} from '@/net/nostr';
-import type {Chan, IceServer, Peer, Rtc} from '@/net/rtcLinks';
+import type {CallPeer, Chan, IceServer, Media, Peer, Rtc} from '@/net/rtcLinks';
 
 /**
  * Test doubles for the internet: an in-memory "Nostr relay" and an in-memory
@@ -7,9 +7,7 @@ import type {Chan, IceServer, Peer, Rtc} from '@/net/rtcLinks';
  * chat, calls and discovery can be run end to end on virtual phones.
  */
 
-// ---------------------------------------------------------------------------
-// relay
-// ---------------------------------------------------------------------------
+// Fake relay.
 class FakeSocket {
   readyState = 0;
   onopen: (() => void) | null = null;
@@ -18,7 +16,10 @@ class FakeSocket {
   onerror: (() => void) | null = null;
   subs = new Map<string, Filter[]>();
 
-  constructor(private hub: FakeRelayHub, readonly url: string) {
+  constructor(
+    private hub: FakeRelayHub,
+    readonly url: string,
+  ) {
     hub.sockets.add(this);
     setTimeout(() => {
       if (hub.down) {
@@ -96,9 +97,7 @@ export class FakeRelayHub {
   }
 }
 
-// ---------------------------------------------------------------------------
-// webrtc
-// ---------------------------------------------------------------------------
+// Fake WebRTC data channels.
 class FakeChan implements Chan {
   open = false;
   other: FakeChan | null = null;
@@ -146,7 +145,10 @@ class FakePeer implements Peer {
   remote: FakePeer | null = null;
   closed = false;
 
-  constructor(private hub: FakeRtcHub, readonly iceServers: IceServer[]) {
+  constructor(
+    private hub: FakeRtcHub,
+    readonly iceServers: IceServer[],
+  ) {
     hub.peers.set(this.id, this);
   }
 
@@ -216,10 +218,7 @@ export class FakeRtcHub implements Rtc {
   }
 }
 
-// ---------------------------------------------------------------------------
-// calls (fake microphone/camera + fake call connection)
-// ---------------------------------------------------------------------------
-import type {CallPeer, Media} from '@/net/rtcLinks';
+// Fake calls: microphone/camera and the call connection.
 
 export class FakeMedia implements Media {
   static count = 0;

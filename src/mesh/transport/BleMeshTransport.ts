@@ -83,16 +83,10 @@ export class BleMeshTransport implements MeshTransport {
     const value = naclUtil.encodeBase64(naclUtil.decodeUTF8(wire));
     // Keep our advertised payload fresh (small packets can ride the beacon).
     await this.peripheral.updatePayload(wire).catch(() => {});
-    // Fan out to every currently-connected peer.
     await Promise.all(
       [...this.connections.keys()].map(id =>
         this.manager
-          .writeCharacteristicWithoutResponseForDevice(
-            id,
-            config.meshServiceUUID,
-            config.meshCharacteristicUUID,
-            value,
-          )
+          .writeCharacteristicWithoutResponseForDevice(id, config.meshServiceUUID, config.meshCharacteristicUUID, value)
           .catch(() => this.dropConnection(id)),
       ),
     );
@@ -113,10 +107,6 @@ export class BleMeshTransport implements MeshTransport {
     return () => this.stateHandlers.delete(handler);
   }
 
-  // -------------------------------------------------------------------------
-  // Internals
-  // -------------------------------------------------------------------------
-
   private async beginRadio(): Promise<void> {
     await this.peripheral.startAdvertising(config.meshServiceUUID, '').catch(() => {});
     this.setState('active');
@@ -128,16 +118,12 @@ export class BleMeshTransport implements MeshTransport {
     if (!this.running) {
       return;
     }
-    this.manager.startDeviceScan(
-      [config.meshServiceUUID],
-      {allowDuplicates: false},
-      (error, device) => {
-        if (error || !device) {
-          return;
-        }
-        this.observeDevice(device);
-      },
-    );
+    this.manager.startDeviceScan([config.meshServiceUUID], {allowDuplicates: false}, (error, device) => {
+      if (error || !device) {
+        return;
+      }
+      this.observeDevice(device);
+    });
 
     this.scanTimer = setTimeout(() => {
       this.manager.stopDeviceScan();

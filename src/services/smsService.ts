@@ -10,14 +10,17 @@ import type {Fix} from './locationService';
  * Pulse has no SMS permission (it makes Google Play Protect block apps installed outside the
  * Play Store). The nearby-phone alert still goes out by itself.
  */
-export type SosSmsResult = {sent: number; failed: number; supported: boolean; /** contacts the text was prepared for (the person taps Send) */ opened?: number};
+export type SosSmsResult = {
+  sent: number;
+  failed: number;
+  supported: boolean;
+  /** contacts the text was prepared for (the person taps Send) */ opened?: number;
+};
 
 function buildMessage(name: string | undefined, fix: Fix | null, note?: string): string {
   const who = name || 'A Pulse user';
   const where =
-    fix != null
-      ? `Location: https://maps.google.com/?q=${fix.latitude},${fix.longitude}`
-      : 'Location unavailable';
+    fix != null ? `Location: https://maps.google.com/?q=${fix.latitude},${fix.longitude}` : 'Location unavailable';
   const extra = note ? ` — "${note}"` : '';
   return `SOS from ${who}. I need help.${extra} ${where}`;
 }

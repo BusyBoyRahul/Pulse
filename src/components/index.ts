@@ -2,6 +2,8 @@ export {Screen} from './Screen';
 export {Button} from './Button';
 export {IconButton} from './IconButton';
 export {Pressy} from './Pressy';
+export {Toggle} from './Toggle';
+export {Chip} from './Chip';
 export {Aurora} from './Aurora';
 export {PhotoBackdrop} from './PhotoBackdrop';
 export {Reveal} from './Reveal';

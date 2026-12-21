@@ -29,13 +29,18 @@ export default function VerifyPhoneScreen() {
     setBusy(false);
     if (r.ok) {
       if (!useSessionStore.getState().markPhoneVerified({phone: r.number})) {
-        alertDialog('Number already in use', 'This number is already on another account on this phone. Choose a different number, or continue without one.');
+        alertDialog(
+          'Number already in use',
+          'This number is already on another account on this phone. Choose a different number, or continue without one.',
+        );
         return;
       }
       setNumber(r.number);
       setStage('done');
     } else if (r.reason === 'none') {
-      setError('No number was found on this phone. Some SIM cards do not store their number. You can continue without one.');
+      setError(
+        'No number was found on this phone. Some SIM cards do not store their number. You can continue without one.',
+      );
     } else if (r.reason === 'unavailable') {
       setError('This needs an Android phone with Google Play services.');
     }
@@ -55,7 +60,8 @@ export default function VerifyPhoneScreen() {
         ) : (
           <Button label="Done" onPress={() => nav.goBack()} />
         )
-      }>
+      }
+    >
       <HeroScene kind="verify" height={220} style={styles.hero} />
 
       {stage === 'pick' ? (
@@ -93,12 +99,14 @@ export default function VerifyPhoneScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  hero: {marginTop: spacing.md, marginBottom: spacing.lg},
-  h: {marginBottom: spacing.sm},
-  sub: {marginBottom: spacing.xl},
-  note: {flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start'},
-  noteTxt: {flex: 1},
-  err: {marginTop: spacing.md},
-  footer: {gap: spacing.xs},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    hero: {marginTop: spacing.md, marginBottom: spacing.lg},
+    h: {marginBottom: spacing.sm},
+    sub: {marginBottom: spacing.xl},
+    note: {flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start'},
+    noteTxt: {flex: 1},
+    err: {marginTop: spacing.md},
+    footer: {gap: spacing.xs},
+  }),
+);

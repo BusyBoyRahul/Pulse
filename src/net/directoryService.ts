@@ -108,7 +108,11 @@ export function startDirectoryService(): void {
   let last = useSettingsStore.getState().app;
   useSettingsStore.subscribe(s => {
     const a = s.app;
-    if (a.findByUsername !== last.findByUsername || a.username !== last.username || a.findByNumber !== last.findByNumber) {
+    if (
+      a.findByUsername !== last.findByUsername ||
+      a.username !== last.username ||
+      a.findByNumber !== last.findByNumber
+    ) {
       syncDirectory();
     }
     last = a;

@@ -16,7 +16,17 @@ export const WALLPAPERS: {kind: WallpaperKind; label: string}[] = [
 ];
 
 /** The picture behind a chat. Fills its parent. Always matches the chosen theme. */
-export function Wallpaper({kind, photo, opacity = 1, blur = 0}: {kind: WallpaperKind; photo?: string | null; opacity?: number; blur?: number}) {
+export function Wallpaper({
+  kind,
+  photo,
+  opacity = 1,
+  blur = 0,
+}: {
+  kind: WallpaperKind;
+  photo?: string | null;
+  opacity?: number;
+  blur?: number;
+}) {
   const plain = <View style={[StyleSheet.absoluteFill, {backgroundColor: colors.bg}]} />;
   switch (kind) {
     case 'black':
@@ -24,7 +34,13 @@ export function Wallpaper({kind, photo, opacity = 1, blur = 0}: {kind: Wallpaper
     case 'slate':
       return <Gradient colors={[colors.surfaceRaised, colors.bg]} angle="vertical" style={StyleSheet.absoluteFill} />;
     case 'dusk':
-      return <Gradient colors={[mix(colors.primary, colors.bg, themeInfo.isDark ? 0.22 : 0.14), colors.bg]} angle="vertical" style={StyleSheet.absoluteFill} />;
+      return (
+        <Gradient
+          colors={[mix(colors.primary, colors.bg, themeInfo.isDark ? 0.22 : 0.14), colors.bg]}
+          angle="vertical"
+          style={StyleSheet.absoluteFill}
+        />
+      );
     case 'dots':
       return (
         <View style={[StyleSheet.absoluteFill, {backgroundColor: colors.bg}]}>
@@ -43,7 +59,12 @@ export function Wallpaper({kind, photo, opacity = 1, blur = 0}: {kind: Wallpaper
         // The picture itself, as it is. How much of it shows (opacity) and how soft it is (blur) are the person's choice;
         // there is no tint laid over it.
         <View style={[StyleSheet.absoluteFill, {backgroundColor: colors.bg}]}>
-          <Image source={{uri: `data:image/jpeg;base64,${photo}`}} style={[StyleSheet.absoluteFill, {opacity}]} resizeMode="cover" blurRadius={blur} />
+          <Image
+            source={{uri: `data:image/jpeg;base64,${photo}`}}
+            style={[StyleSheet.absoluteFill, {opacity}]}
+            resizeMode="cover"
+            blurRadius={blur}
+          />
         </View>
       ) : (
         plain

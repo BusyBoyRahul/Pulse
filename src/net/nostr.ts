@@ -37,8 +37,6 @@ export const KIND_DIRECTORY = 30078; // replaceable app data: relays keep the ne
 
 export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'];
 
-// ---- events --------------------------------------------------------------------------------------
-
 export function newKey(): Uint8Array {
   return schnorr.utils.randomPrivateKey();
 }
@@ -48,8 +46,17 @@ export function eventId(e: Omit<NostrEvent, 'id' | 'sig'>): string {
   return bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]))));
 }
 
-export function signEvent(sk: Uint8Array, e: {kind: number; tags: string[][]; content: string; created_at?: number}): NostrEvent {
-  const base = {pubkey: publicOf(sk), created_at: e.created_at ?? Math.floor(Date.now() / 1000), kind: e.kind, tags: e.tags, content: e.content};
+export function signEvent(
+  sk: Uint8Array,
+  e: {kind: number; tags: string[][]; content: string; created_at?: number},
+): NostrEvent {
+  const base = {
+    pubkey: publicOf(sk),
+    created_at: e.created_at ?? Math.floor(Date.now() / 1000),
+    kind: e.kind,
+    tags: e.tags,
+    content: e.content,
+  };
   const id = eventId(base);
   return {...base, id, sig: bytesToHex(schnorr.sign(hexToBytes(id), sk))};
 }
@@ -96,8 +103,6 @@ export function matches(f: Filter, e: NostrEvent): boolean {
   return true;
 }
 
-// ---- relay pool ---------------------------------------------------------------------------------
-
 type WS = {
   send(data: string): void;
   close(): void;
@@ -110,7 +115,14 @@ type WS = {
 export type WSFactory = (url: string) => WS;
 
 /** `seen` = the events THIS subscription already got, so the same event arriving from two relays (or again after a re-connect) is handled once. It is per subscription: a new search must see the events again. */
-type Sub = {id: string; filters: Filter[]; onEvent: (e: NostrEvent, relay: string) => void; onEose?: () => void; seen: Set<string>; order: string[]};
+type Sub = {
+  id: string;
+  filters: Filter[];
+  onEvent: (e: NostrEvent, relay: string) => void;
+  onEose?: () => void;
+  seen: Set<string>;
+  order: string[];
+};
 
 type Conn = {url: string; ws: WS | null; open: boolean; tries: number; timer: ReturnType<typeof setTimeout> | null};
 
@@ -125,7 +137,10 @@ export class RelayPool {
   private statusHandlers = new Set<(connected: number) => void>();
   private outbox: string[] = [];
 
-  constructor(private relays: string[] = DEFAULT_RELAYS, private makeWs: WSFactory = u => new WebSocket(u) as unknown as WS) {}
+  constructor(
+    private relays: string[] = DEFAULT_RELAYS,
+    private makeWs: WSFactory = u => new WebSocket(u) as unknown as WS,
+  ) {}
 
   setRelays(urls: string[]): void {
     this.relays = urls;

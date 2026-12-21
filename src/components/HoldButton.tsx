@@ -17,14 +17,7 @@ type Props = {
  * A large circular press-and-hold control. The ring fills over `holdMs`; only a
  * completed hold fires `onComplete`, preventing accidental SOS triggers.
  */
-export function HoldButton({
-  label,
-  sublabel,
-  holdMs,
-  onComplete,
-  size = 240,
-  color = colors.danger,
-}: Props) {
+export function HoldButton({label, sublabel, holdMs, onComplete, size = 240, color = colors.danger}: Props) {
   const progress = useRef(new Animated.Value(0)).current;
   const [holding, setHolding] = useState(false);
   const completedRef = useRef(false);
@@ -70,7 +63,8 @@ export function HoldButton({
           styles.outer,
           {width: size, height: size, borderRadius: size / 2, borderColor: color, transform: [{scale: ringScale}]},
           holding && {shadowColor: color, shadowOpacity: 0.25, shadowRadius: 10, elevation: 0},
-        ]}>
+        ]}
+      >
         <View style={[styles.fillClip, {borderRadius: size / 2}]}>
           <Animated.View style={[styles.fill, {height: fillHeight, backgroundColor: color}]} />
         </View>
@@ -89,18 +83,20 @@ export function HoldButton({
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  outer: {
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  fillClip: {...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', overflow: 'hidden'},
-  fill: {width: '100%', opacity: 0.35, borderRadius: radius.sm},
-  content: {alignItems: 'center', paddingHorizontal: 16},
-  label: {marginBottom: 4},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    outer: {
+      borderWidth: 3,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      overflow: 'hidden',
+    },
+    fillClip: {...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', overflow: 'hidden'},
+    fill: {width: '100%', opacity: 0.35, borderRadius: radius.sm},
+    content: {alignItems: 'center', paddingHorizontal: 16},
+    label: {marginBottom: 4},
+  }),
+);
 
 export default HoldButton;

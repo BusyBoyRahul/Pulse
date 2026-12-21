@@ -24,11 +24,7 @@ const toneColor = (tone: Tone): string =>
     success: colors.success,
   })[tone];
 
-/**
- * Typed text primitive. Also guarantees line-height keeps up with font-size:
- * when a caller overrides fontSize (big numbers, emoji, avatars) we auto-grow
- * lineHeight so glyphs are never vertically clipped.
- */
+/** Text with a variant and a tone. If a caller overrides fontSize, lineHeight grows with it so glyphs are never clipped. */
 export function Txt({variant = 'body', tone = 'primary', center, style, children, ...rest}: Props) {
   const merged = StyleSheet.flatten([
     typography[variant] as TextStyle,
@@ -48,8 +44,10 @@ export function Txt({variant = 'body', tone = 'primary', center, style, children
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  center: {textAlign: 'center'},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    center: {textAlign: 'center'},
+  }),
+);
 
 export default Txt;

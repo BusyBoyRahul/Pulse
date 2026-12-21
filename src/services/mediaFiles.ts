@@ -19,7 +19,12 @@ type NativeMedia = {
   usage(): Promise<{count: number; bytes: number}>;
   clearAll(): Promise<boolean>;
   pickFile(mime: string | null, maxBytes: number): Promise<PickedFile>;
-  pickFiles(mime: string | null, maxBytes: number, limit: number, startAt: string | null): Promise<{files: PickedFile[]; skipped: number}>;
+  pickFiles(
+    mime: string | null,
+    maxBytes: number,
+    limit: number,
+    startAt: string | null,
+  ): Promise<{files: PickedFile[]; skipped: number}>;
   storageRoots(): Promise<StorageRoot[]>;
   rotateJpeg(b64: string, degrees: number): Promise<string>;
   fitJpeg(b64: string, maxChars: number): Promise<string>;
@@ -131,7 +136,11 @@ export const mediaFiles = {
   },
 
   /** Pick several files at once. `skipped` counts the ones that were too large or could not be read. */
-  async pickMany(mime: string | undefined, limit: number, startAt?: string): Promise<{ok: true; files: PickedFile[]; skipped: number} | {ok: false; reason: 'cancelled' | 'error'}> {
+  async pickMany(
+    mime: string | undefined,
+    limit: number,
+    startAt?: string,
+  ): Promise<{ok: true; files: PickedFile[]; skipped: number} | {ok: false; reason: 'cancelled' | 'error'}> {
     if (!Native) {
       return {ok: false, reason: 'error'};
     }
@@ -228,16 +237,21 @@ export const mediaFiles = {
     }
   },
 
-  allocate: (path: string, size: number) => (Native ? Native.allocate(path, size).catch(() => false) : Promise.resolve(false)),
-  readChunk: (path: string, offset: number, length: number) => (Native ? Native.readChunk(path, offset, length) : Promise.resolve('')),
-  writeChunk: (path: string, offset: number, b64: string) => (Native ? Native.writeChunk(path, offset, b64).catch(() => false) : Promise.resolve(false)),
-  info: (path: string) => (Native ? Native.fileInfo(path).catch(() => ({exists: false, size: 0})) : Promise.resolve({exists: false, size: 0})),
-  copy: (path: string): Promise<string | null> => (Native ? Native.copyFile(path).catch(() => null) : Promise.resolve(null)),
+  allocate: (path: string, size: number) =>
+    Native ? Native.allocate(path, size).catch(() => false) : Promise.resolve(false),
+  readChunk: (path: string, offset: number, length: number) =>
+    Native ? Native.readChunk(path, offset, length) : Promise.resolve(''),
+  writeChunk: (path: string, offset: number, b64: string) =>
+    Native ? Native.writeChunk(path, offset, b64).catch(() => false) : Promise.resolve(false),
+  info: (path: string) =>
+    Native ? Native.fileInfo(path).catch(() => ({exists: false, size: 0})) : Promise.resolve({exists: false, size: 0}),
+  copy: (path: string): Promise<string | null> =>
+    Native ? Native.copyFile(path).catch(() => null) : Promise.resolve(null),
   remove: (path: string) => (Native ? Native.deleteFile(path).catch(() => false) : Promise.resolve(false)),
   usage: () => (Native ? Native.usage().catch(() => ({count: 0, bytes: 0})) : Promise.resolve({count: 0, bytes: 0})),
   clearAll: () => (Native ? Native.clearAll().catch(() => false) : Promise.resolve(false)),
   mediaInfo: (path: string): Promise<{durationMs?: number; thumb?: string}> =>
-    Native ? Native.mediaInfo(path).catch(() => ({} as {durationMs?: number; thumb?: string})) : Promise.resolve({}),
+    Native ? Native.mediaInfo(path).catch(() => ({}) as {durationMs?: number; thumb?: string}) : Promise.resolve({}),
 
   /** Save a file where the user can find it (Android's own "save as" screen). */
   saveAs: (path: string, name: string, mime: string) => {
@@ -298,7 +312,9 @@ export const mediaFiles = {
   },
 
   /** Progress of the voice note being played: {path, state, pos, dur}. */
-  onPlayer(cb: (e: {path: string; state: 'playing' | 'done' | 'stopped' | 'error'; pos: number; dur: number}) => void): () => void {
+  onPlayer(
+    cb: (e: {path: string; state: 'playing' | 'done' | 'stopped' | 'error'; pos: number; dur: number}) => void,
+  ): () => void {
     if (!Native) {
       return () => {};
     }

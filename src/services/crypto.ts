@@ -26,12 +26,7 @@ type SealedBlob = {e: string; n: string; c: string};
 export function seal(message: string, recipientPublicKey: string): string {
   const ephemeral = box.keyPair();
   const nonce = randomBytes(box.nonceLength);
-  const cipher = box(
-    decodeUTF8(message),
-    nonce,
-    decodeBase64(recipientPublicKey),
-    ephemeral.secretKey,
-  );
+  const cipher = box(decodeUTF8(message), nonce, decodeBase64(recipientPublicKey), ephemeral.secretKey);
   const blob: SealedBlob = {
     e: encodeBase64(ephemeral.publicKey),
     n: encodeBase64(nonce),
@@ -82,11 +77,8 @@ export function openBox(
   return message ? encodeUTF8(message) : null;
 }
 
-// ---------------------------------------------------------------------------
-// Group encryption — symmetric secretbox with a shared group key. Every member
-// holds the same key (delivered to them, sealed, in the group invite), so a
-// broadcast group message is readable by members and opaque to everyone else.
-// ---------------------------------------------------------------------------
+// Group encryption: a symmetric secretbox with one key shared by every member (delivered
+// sealed in the group invite), so a group message is readable by members and opaque to others.
 
 const {secretbox} = nacl;
 

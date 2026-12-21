@@ -53,7 +53,8 @@ export default function Boot() {
   const fade = useRef(new Animated.Value(isLaunchReady() ? 0 : 1)).current;
   const [covered, setCovered] = useState(!isLaunchReady());
   useEffect(() => {
-    const go = () => Animated.timing(fade, {toValue: 0, duration: 420, useNativeDriver: true}).start(() => setCovered(false));
+    const go = () =>
+      Animated.timing(fade, {toValue: 0, duration: 420, useNativeDriver: true}).start(() => setCovered(false));
     if (isLaunchReady()) {
       go();
       return undefined;

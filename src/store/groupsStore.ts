@@ -53,11 +53,30 @@ type InviteWire = {
 // Group-key sealed, sent to each member: someone joined.
 type AcceptWire = {t: 'accept'; pk: string; name: string};
 // From an admin: who is in the group, who is admin, the rules (and a new secret key when someone was removed).
-type RosterWire = {t: 'roster'; id: string; name: string; members: string[]; admins?: string[]; perms?: GroupPerms; key?: string};
+type RosterWire = {
+  t: 'roster';
+  id: string;
+  name: string;
+  members: string[];
+  admins?: string[];
+  perms?: GroupPerms;
+  key?: string;
+};
 // From an admin (or any member when the rules allow): the group's name, picture or description. '' removes it.
 // Pinned messages travel as CHANGES, so there is no limit on how many: pinAdd = one more pin, pinDel = the id of one taken away, pn = how many
 // pins the sender has after the change (a phone whose count differs asks for the whole list, see PinReqWire). pin / pins = older versions.
-type InfoWire = {t: 'info'; id: string; name?: string; desc?: string; pic?: string; pin?: GroupPin | null; pins?: GroupPin[]; pinAdd?: GroupPin; pinDel?: string; pn?: number};
+type InfoWire = {
+  t: 'info';
+  id: string;
+  name?: string;
+  desc?: string;
+  pic?: string;
+  pin?: GroupPin | null;
+  pins?: GroupPin[];
+  pinAdd?: GroupPin;
+  pinDel?: string;
+  pn?: number;
+};
 // "My pin list does not match yours: please send me the whole list."
 type PinReqWire = {t: 'pinq'; id: string};
 // The whole pin list, in parts of PIN_CHUNK so each message stays small (part i of `of`).
@@ -72,22 +91,35 @@ function groupId(): string {
   return `g_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 }
 const b64 = (o: unknown) => naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(o)));
-const unb64 = <T,>(s: string): T | null => {
+const unb64 = <T>(s: string): T | null => {
   try {
     return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as T;
   } catch {
     return null;
   }
 };
-const isKeyList = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 200 && v.every(k => typeof k === 'string' && k.length > 0 && k.length < 100);
+const isKeyList = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.length <= 200 &&
+  v.every(k => typeof k === 'string' && k.length > 0 && k.length < 100);
 const okPic = (s: unknown): s is string => typeof s === 'string' && s.length <= MAX_PIC && /^[A-Za-z0-9+/=]*$/.test(s);
-const cleanText = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max) : '');
+const cleanText = (s: unknown, max: number): string =>
+  typeof s === 'string'
+    ? s
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+        .trim()
+        .slice(0, max)
+    : '';
 const okPerms = (p: unknown): GroupPerms | undefined => {
   if (!p || typeof p !== 'object') {
     return undefined;
   }
   const o = p as GroupPerms;
-  return {...(o.edit === 'admins' ? {edit: 'admins' as const} : {}), ...(o.send === 'admins' ? {send: 'admins' as const} : {})};
+  return {
+    ...(o.edit === 'admins' ? {edit: 'admins' as const} : {}),
+    ...(o.send === 'admins' ? {send: 'admins' as const} : {}),
+  };
 };
 
 /** A pinned message as received: only plain, short text; "by" is who really sent it (not what the message says). */
@@ -98,7 +130,15 @@ function cleanPin(p: unknown, by: string): GroupPin | null {
   const o = p as Partial<GroupPin>;
   const mid = typeof o.mid === 'string' && o.mid.length < 100 ? o.mid : '';
   const text = cleanText(o.text, 160);
-  return mid && text ? {mid, from: typeof o.from === 'string' ? o.from.slice(0, 100) : '', fromName: cleanText(o.fromName, MAX_NAME) || 'Someone', text, by} : null;
+  return mid && text
+    ? {
+        mid,
+        from: typeof o.from === 'string' ? o.from.slice(0, 100) : '',
+        fromName: cleanText(o.fromName, MAX_NAME) || 'Someone',
+        text,
+        by,
+      }
+    : null;
 }
 
 /** The messages pinned in a group (oldest first). Reads the single pin older versions kept, too. */
@@ -127,9 +167,11 @@ const pinAsked = new Map<string, number>();
 /** Is this person an admin of this group? */
 export const isAdminOf = (g: Group, key: string): boolean => g.createdBy === key || !!g.admins?.includes(key);
 /** May this person change the group's name, picture and description? */
-export const canEditInfoOf = (g: Group, key: string): boolean => g.members.includes(key) && (g.perms?.edit !== 'admins' || isAdminOf(g, key));
+export const canEditInfoOf = (g: Group, key: string): boolean =>
+  g.members.includes(key) && (g.perms?.edit !== 'admins' || isAdminOf(g, key));
 /** May this person send messages in the group? */
-export const canSendIn = (g: Group, key: string): boolean => g.members.includes(key) && (g.perms?.send !== 'admins' || isAdminOf(g, key));
+export const canSendIn = (g: Group, key: string): boolean =>
+  g.members.includes(key) && (g.perms?.send !== 'admins' || isAdminOf(g, key));
 
 type GroupsState = {
   groups: Group[];
@@ -191,7 +233,10 @@ function nameOf(key: string): string {
     return 'You';
   }
   const prefs = usePrefsStore.getState();
-  return prefs.nameFor(key, usePairingStore.getState().paired.find(p => p.publicKey === key)?.name || prefs.profiles[key]?.name || 'Someone');
+  return prefs.nameFor(
+    key,
+    usePairingStore.getState().paired.find(p => p.publicKey === key)?.name || prefs.profiles[key]?.name || 'Someone',
+  );
 }
 const namesOf = (keys: string[]) => keys.map(nameOf).join(', ');
 
@@ -250,7 +295,15 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
     ...(g.admins?.length ? {admins: g.admins} : {}),
     ...(g.perms ? {perms: g.perms} : {}),
   });
-  const rosterWire = (g: Group, key?: string): RosterWire => ({t: 'roster', id: g.id, name: g.name, members: g.members, admins: g.admins ?? [], perms: g.perms ?? {}, ...(key ? {key} : {})});
+  const rosterWire = (g: Group, key?: string): RosterWire => ({
+    t: 'roster',
+    id: g.id,
+    name: g.name,
+    members: g.members,
+    admins: g.admins ?? [],
+    perms: g.perms ?? {},
+    ...(key ? {key} : {}),
+  });
   const sendRoster = (g: Group, key?: string) => others(g).forEach(k => sendTo(k, rosterWire(g, key)));
 
   return {
@@ -263,7 +316,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
       set({groups: getJSON<Group[]>(GROUPS_KEY, []), joinRequests: getJSON<JoinRequest[]>(REQUESTS_KEY, [])});
       // The people in my groups may reach me over the internet too, even if we aren't directly connected to each other:
       // they are in the group because somebody I trust put them there.
-      addInternetAllow('groups', k => !usePrefsStore.getState().isBlocked(k) && get().groups.some(g => g.members.includes(k)));
+      addInternetAllow(
+        'groups',
+        k => !usePrefsStore.getState().isBlocked(k) && get().groups.some(g => g.members.includes(k)),
+      );
       if (get().subscribed) {
         return;
       }
@@ -304,7 +360,9 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
                   at: Date.now(),
                   pic: okPic(inv.pic) && inv.pic ? inv.pic : undefined,
                   desc: cleanText(inv.desc, MAX_DESC) || undefined,
-                  admins: Array.isArray(inv.admins) ? inv.admins.filter(k => typeof k === 'string' && inv.members.includes(k)) : undefined,
+                  admins: Array.isArray(inv.admins)
+                    ? inv.admins.filter(k => typeof k === 'string' && inv.members.includes(k))
+                    : undefined,
                   perms: okPerms(inv.perms),
                 },
                 ...state.pendingInvites,
@@ -327,7 +385,9 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
             const newMembers = wire.members;
             const added = newMembers.filter(k => !group.members.includes(k));
             const removed = group.members.filter(k => !newMembers.includes(k));
-            const admins = Array.isArray(wire.admins) ? wire.admins.filter(k => typeof k === 'string' && newMembers.includes(k) && k !== group.createdBy) : group.admins;
+            const admins = Array.isArray(wire.admins)
+              ? wire.admins.filter(k => typeof k === 'string' && newMembers.includes(k) && k !== group.createdBy)
+              : group.admins;
             const perms = wire.perms !== undefined ? okPerms(wire.perms) : group.perms;
             let next: Group = {
               ...group,
@@ -347,7 +407,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
             const newAdmins = (admins ?? []).filter(k => !(group.admins ?? []).includes(k));
             const oldAdmins = (group.admins ?? []).filter(k => !(admins ?? []).includes(k) && newMembers.includes(k));
             if (newAdmins.length) {
-              next = withNote(next, `${who} made ${namesOf(newAdmins)} ${newAdmins.length === 1 && newAdmins[0] === me.publicKey ? 'an admin' : 'admin'}`);
+              next = withNote(
+                next,
+                `${who} made ${namesOf(newAdmins)} ${newAdmins.length === 1 && newAdmins[0] === me.publicKey ? 'an admin' : 'admin'}`,
+              );
             }
             if (oldAdmins.length) {
               next = withNote(next, `${who} removed ${namesOf(oldAdmins)} as admin`);
@@ -375,11 +438,17 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
             if (typeof wire.desc === 'string') {
               const desc = cleanText(wire.desc, MAX_DESC);
               if (desc !== (group.desc ?? '')) {
-                next = withNote({...next, desc: desc || undefined}, desc ? `${who} changed the group description` : `${who} removed the group description`);
+                next = withNote(
+                  {...next, desc: desc || undefined},
+                  desc ? `${who} changed the group description` : `${who} removed the group description`,
+                );
               }
             }
             if (wire.pic !== undefined && okPic(wire.pic) && wire.pic !== (group.pic ?? '')) {
-              next = withNote({...next, pic: wire.pic || undefined}, wire.pic ? `${who} changed the group picture` : `${who} removed the group picture`);
+              next = withNote(
+                {...next, pic: wire.pic || undefined},
+                wire.pic ? `${who} changed the group picture` : `${who} removed the group picture`,
+              );
             }
             // Pinned messages as CHANGES (pinAdd / pinDel). A phone that sees a different count than the sender asks for the whole list.
             let askPins = false;
@@ -393,7 +462,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
               }
               if (typeof wire.pinDel === 'string' && list.some(p => p.mid === wire.pinDel)) {
                 list = list.filter(p => p.mid !== wire.pinDel);
-                next = withNote({...next, pins: list.length ? list : undefined, pinned: undefined}, `${who} unpinned a message`);
+                next = withNote(
+                  {...next, pins: list.length ? list : undefined, pinned: undefined},
+                  `${who} unpinned a message`,
+                );
               }
               if (typeof wire.pn === 'number' && list.length !== wire.pn) {
                 const key = `${wire.id}:${packet.origin}`;
@@ -404,7 +476,13 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
               }
             }
             // Older versions sent the whole list (or one pin / none).
-            const newPins = Array.isArray(wire.pins) ? cleanPins(wire.pins, packet.origin) : wire.pin === null ? [] : wire.pin ? [cleanPin(wire.pin, packet.origin)].filter((p): p is GroupPin => !!p) : undefined;
+            const newPins = Array.isArray(wire.pins)
+              ? cleanPins(wire.pins, packet.origin)
+              : wire.pin === null
+                ? []
+                : wire.pin
+                  ? [cleanPin(wire.pin, packet.origin)].filter((p): p is GroupPin => !!p)
+                  : undefined;
             if (newPins !== undefined) {
               const before = pinsOf(group);
               const added = newPins.filter(p => !before.some(b => b.mid === p.mid)).length;
@@ -440,11 +518,24 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
           if (wire.t === 'pinsync') {
             // The whole pin list, in parts, from someone who may pin. When every part is here it replaces mine.
             const group = get().groups.find(g => g.id === wire.id);
-            if (!group || !canEditInfoOf(group, packet.origin) || !Array.isArray(wire.pins) || !Number.isInteger(wire.i) || !Number.isInteger(wire.of) || wire.of < 1 || wire.of > 400 || wire.i < 0 || wire.i >= wire.of) {
+            if (
+              !group ||
+              !canEditInfoOf(group, packet.origin) ||
+              !Array.isArray(wire.pins) ||
+              !Number.isInteger(wire.i) ||
+              !Number.isInteger(wire.of) ||
+              wire.of < 1 ||
+              wire.of > 400 ||
+              wire.i < 0 ||
+              wire.i >= wire.of
+            ) {
               return;
             }
             const key = `${wire.id}:${packet.origin}`;
-            const got = pinParts.get(key) && pinParts.get(key)!.of === wire.of ? pinParts.get(key)! : {of: wire.of, parts: new Map<number, GroupPin[]>()};
+            const got =
+              pinParts.get(key) && pinParts.get(key)!.of === wire.of
+                ? pinParts.get(key)!
+                : {of: wire.of, parts: new Map<number, GroupPin[]>()};
             got.parts.set(wire.i, cleanPins(wire.pins, packet.origin));
             pinParts.set(key, got);
             if (got.parts.size === got.of) {
@@ -471,13 +562,22 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
               return;
             }
             const members = group.members.filter(k => k !== packet.origin);
-            const createdBy = packet.origin === group.createdBy ? members[0] ?? group.createdBy : group.createdBy;
+            const createdBy = packet.origin === group.createdBy ? (members[0] ?? group.createdBy) : group.createdBy;
             let next: Group = withNote(
-              {...group, members, joined: group.joined.filter(k => k !== packet.origin), createdBy, admins: (group.admins ?? []).filter(k => k !== packet.origin && k !== createdBy)},
+              {
+                ...group,
+                members,
+                joined: group.joined.filter(k => k !== packet.origin),
+                createdBy,
+                admins: (group.admins ?? []).filter(k => k !== packet.origin && k !== createdBy),
+              },
               `${nameOf(packet.origin)} left`,
             );
             if (createdBy !== group.createdBy) {
-              next = withNote(next, createdBy === me.publicKey ? 'You are now the admin' : `${nameOf(createdBy)} is now the admin`);
+              next = withNote(
+                next,
+                createdBy === me.publicKey ? 'You are now the admin' : `${nameOf(createdBy)} is now the admin`,
+              );
             }
             replace(next);
             return;
@@ -497,7 +597,16 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
             if (get().joinRequests.some(r => r.id === id) || get().joinRequests.length >= MAX_REQUESTS) {
               return;
             }
-            saveRequests([{id, gid: group.id, key: packet.origin, name: cleanText(wire.name, MAX_NAME) || nameOf(packet.origin), at: Date.now()}, ...get().joinRequests]);
+            saveRequests([
+              {
+                id,
+                gid: group.id,
+                key: packet.origin,
+                name: cleanText(wire.name, MAX_NAME) || nameOf(packet.origin),
+                at: Date.now(),
+              },
+              ...get().joinRequests,
+            ]);
           }
           return;
         }
@@ -515,7 +624,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
         const acc = json ? (JSON.parse(json) as AcceptWire) : null;
         if (acc?.t === 'accept' && group.members.includes(acc.pk) && !group.joined.includes(acc.pk)) {
           const known = nameOf(acc.pk);
-          const who = known === 'Someone' && typeof acc.name === 'string' && acc.name.trim() ? acc.name.trim().slice(0, 40) : known;
+          const who =
+            known === 'Someone' && typeof acc.name === 'string' && acc.name.trim()
+              ? acc.name.trim().slice(0, 40)
+              : known;
           replace(withNote({...group, joined: [...group.joined, acc.pk]}, `${who} joined`));
           if (group.createdBy === getIdentity().publicKey) {
             sendPins(group, acc.pk); // a new member sees what is already pinned
@@ -573,9 +685,14 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
 
       // Tell everybody in the group I joined: one addressed copy each (so it also travels over the internet and waits for
       // people who are away), encrypted with the group key.
-      const {cipher, nonce} = sealGroup(JSON.stringify({t: 'accept', pk: me.publicKey, name: myName()} as AcceptWire), inv.key);
+      const {cipher, nonce} = sealGroup(
+        JSON.stringify({t: 'accept', pk: me.publicKey, name: myName()} as AcceptWire),
+        inv.key,
+      );
       const payload = b64({gid: inv.id, c: cipher, n: nonce});
-      inv.members.filter(k => k !== me.publicKey).forEach(k => void getMeshEngine().send({type: 'GROUP', recipient: k, ttl: 5, payload}));
+      inv.members
+        .filter(k => k !== me.publicKey)
+        .forEach(k => void getMeshEngine().send({type: 'GROUP', recipient: k, ttl: 5, payload}));
     },
 
     decline: inviteId => {
@@ -614,12 +731,18 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
       if (patch.desc !== undefined) {
         const desc = cleanText(patch.desc, MAX_DESC);
         if (desc !== (group.desc ?? '')) {
-          next = withNote({...next, desc: desc || undefined}, desc ? 'You changed the group description' : 'You removed the group description');
+          next = withNote(
+            {...next, desc: desc || undefined},
+            desc ? 'You changed the group description' : 'You removed the group description',
+          );
           wire.desc = desc;
         }
       }
       if (patch.pic !== undefined && okPic(patch.pic) && patch.pic !== (group.pic ?? '')) {
-        next = withNote({...next, pic: patch.pic || undefined}, patch.pic ? 'You changed the group picture' : 'You removed the group picture');
+        next = withNote(
+          {...next, pic: patch.pic || undefined},
+          patch.pic ? 'You changed the group picture' : 'You removed the group picture',
+        );
         wire.pic = patch.pic;
       }
       if (next === group) {
@@ -671,7 +794,9 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
       if (!group) {
         return false;
       }
-      const fresh = [...new Set(publicKeys)].filter(k => !group.members.includes(k)).slice(0, Math.max(0, MAX_MEMBERS - group.members.length));
+      const fresh = [...new Set(publicKeys)]
+        .filter(k => !group.members.includes(k))
+        .slice(0, Math.max(0, MAX_MEMBERS - group.members.length));
       if (fresh.length === 0) {
         return false;
       }
@@ -693,7 +818,13 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
       const members = group.members.filter(k => k !== publicKey);
       const key = generateGroupKey(); // the person leaving the group never gets this one
       const updated = withNote(
-        {...group, members, joined: group.joined.filter(k => k !== publicKey), key, admins: (group.admins ?? []).filter(k => k !== publicKey)},
+        {
+          ...group,
+          members,
+          joined: group.joined.filter(k => k !== publicKey),
+          key,
+          admins: (group.admins ?? []).filter(k => k !== publicKey),
+        },
         `You removed ${nameOf(publicKey)}`,
       );
       replace(updated);
@@ -712,7 +843,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
         return false;
       }
       const admins = on ? [...(group.admins ?? []), publicKey] : (group.admins ?? []).filter(k => k !== publicKey);
-      const updated = withNote({...group, admins}, on ? `You made ${nameOf(publicKey)} an admin` : `You removed ${nameOf(publicKey)} as admin`);
+      const updated = withNote(
+        {...group, admins},
+        on ? `You made ${nameOf(publicKey)} an admin` : `You removed ${nameOf(publicKey)} as admin`,
+      );
       replace(updated);
       sendRoster(updated);
       return true;
@@ -727,7 +861,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
       if (JSON.stringify(clean) === JSON.stringify(group.perms ?? {})) {
         return false;
       }
-      const updated = withNote({...group, perms: Object.keys(clean).length ? clean : undefined}, 'You changed the group’s rules');
+      const updated = withNote(
+        {...group, perms: Object.keys(clean).length ? clean : undefined},
+        'You changed the group’s rules',
+      );
       replace(updated);
       sendRoster(updated);
       return true;

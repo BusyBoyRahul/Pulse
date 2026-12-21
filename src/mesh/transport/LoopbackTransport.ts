@@ -46,7 +46,10 @@ export class LoopbackTransport implements MeshTransport {
   private deviceHandlers = new Set<(d: NearbyDevice[]) => void>();
   private stateHandlers = new Set<(s: TransportState) => void>();
 
-  constructor(private bus: LoopbackBus, id?: string) {
+  constructor(
+    private bus: LoopbackBus,
+    id?: string,
+  ) {
     this.id = id ?? `loop-${counter++}`;
   }
 
@@ -79,7 +82,6 @@ export class LoopbackTransport implements MeshTransport {
     return () => this.stateHandlers.delete(handler);
   }
 
-  // --- called by the bus ---
   deliver(wire: string, from: string) {
     this.wireHandlers.forEach(h => h(wire, from));
   }

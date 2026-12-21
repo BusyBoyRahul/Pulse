@@ -34,7 +34,10 @@ describe('phone-number privacy', () => {
 
   it('never puts a number in an SOS broadcast (contacts are texted from the SIM instead)', () => {
     const wire = encodeSosBroadcast(
-      buildSosBroadcast({latitude: 1.5, longitude: 2.5, accuracy: 9, timestamp: 1}, {name: 'Alex', note: 'help', at: 1}),
+      buildSosBroadcast(
+        {latitude: 1.5, longitude: 2.5, accuracy: 9, timestamp: 1},
+        {name: 'Alex', note: 'help', at: 1},
+      ),
     );
     const readable = decode(wire);
     expect(readable).not.toContain(MY_NUMBER);

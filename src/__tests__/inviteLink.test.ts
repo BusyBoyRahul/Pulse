@@ -1,6 +1,14 @@
 import nacl from 'tweetnacl';
 import naclUtil from 'tweetnacl-util';
-import {makeLink, parseLink, findInvite, makeGroupLink, parseGroupLink, findGroupLink, LINK_BASE} from '@/services/inviteLink';
+import {
+  makeLink,
+  parseLink,
+  findInvite,
+  makeGroupLink,
+  parseGroupLink,
+  findGroupLink,
+  LINK_BASE,
+} from '@/services/inviteLink';
 
 const key = () => naclUtil.encodeBase64(nacl.box.keyPair().publicKey);
 
@@ -93,8 +101,16 @@ describe('web links and the older pulse:// links', () => {
     const url = k.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     expect(parseLink(`pulse://add?k=${url}&n=Old`)).toEqual({key: k, name: 'Old'});
     expect(parseLink(`${LINK_BASE}/add#k=${url}&n=New`)).toEqual({key: k, name: 'New'});
-    expect(parseGroupLink(`pulse://group?g=g_abc123xyz&a=${url}&n=Old`)).toEqual({id: 'g_abc123xyz', admin: k, name: 'Old'});
-    expect(parseGroupLink(`${LINK_BASE}/join#g=g_abc123xyz&a=${url}&n=New%20crew`)).toEqual({id: 'g_abc123xyz', admin: k, name: 'New crew'});
+    expect(parseGroupLink(`pulse://group?g=g_abc123xyz&a=${url}&n=Old`)).toEqual({
+      id: 'g_abc123xyz',
+      admin: k,
+      name: 'Old',
+    });
+    expect(parseGroupLink(`${LINK_BASE}/join#g=g_abc123xyz&a=${url}&n=New%20crew`)).toEqual({
+      id: 'g_abc123xyz',
+      admin: k,
+      name: 'New crew',
+    });
     expect(findInvite(`hi, add me: ${makeLink(k, 'Maya')} thanks`)).toEqual({key: k, name: 'Maya'});
     expect(findInvite(`old style pulse://add?k=${url}&n=Maya ok`)?.key).toBe(k);
     expect(findGroupLink(`join: ${makeGroupLink('g_abc123xyz', k, 'Crew')}`)?.id).toBe('g_abc123xyz');

@@ -16,11 +16,7 @@ type Props = {
   disabled?: boolean;
 };
 
-/**
- * A round icon with its name underneath. Rows of these are the "quick actions" on a profile or a group.
- * Calm, in the app's own colours: a dark circle with an accent-coloured symbol; solid accent when switched on.
- * Same rule as every row of actions: icons only, never mixed with text buttons.
- */
+/** A round icon with its name underneath: the "quick actions" on a profile or a group. Solid accent when switched on. */
 export function ActionTile({icon, label, onPress, active, disabled}: Props) {
   return (
     <View style={[styles.wrap, disabled && styles.disabled]}>
@@ -31,7 +27,8 @@ export function ActionTile({icon, label, onPress, active, disabled}: Props) {
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{disabled: !!disabled, selected: !!active}}
-        style={[styles.circle, active && styles.circleOn]}>
+        style={[styles.circle, active && styles.circleOn]}
+      >
         {active ? <Rim size={54} /> : null}
         <Icon name={icon} size={24} color={active ? colors.onPrimary : colors.primaryBright} strokeWidth={2.1} />
       </Pressy>
@@ -42,11 +39,23 @@ export function ActionTile({icon, label, onPress, active, disabled}: Props) {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  wrap: {alignItems: 'center', gap: 7, minWidth: 64},
-  disabled: {opacity: 0.4},
-  circle: {width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, ...elevation.card},
-  circleOn: {backgroundColor: colors.primary, borderColor: colors.primary},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    wrap: {alignItems: 'center', gap: 7, minWidth: 64},
+    disabled: {opacity: 0.4},
+    circle: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...elevation.card,
+    },
+    circleOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+  }),
+);
 
 export default ActionTile;

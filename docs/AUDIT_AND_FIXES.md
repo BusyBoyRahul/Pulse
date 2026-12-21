@@ -231,3 +231,14 @@ recording flow; long-press selects and lets you add more; Message info is its ow
 **Links.** Share links are web addresses so chat apps make them tappable (`site/` is published with GitHub Pages); `pulse://` links still work.
 
 **Open.** Group voice and video calls are not built. A three-phone field test (see [TESTING.md](TESTING.md)) has not been done.
+
+## Update — December 2026 (version 1.2)
+
+**Motion.** Menus, pop-ups and dialogs closed instantly because a Modal disappears the moment it is hidden. A small hook (`usePresence`) now keeps them on screen until the closing animation ends. Menus grow out of their corner, pop-ups can be pulled down to close, switches are Pulse's own (`Toggle`), the tab bar and badges animate, header search grows out of its icon, and a pushed screen can be left by swiping in from the left edge (`EdgeSwipeBack`; on phones whose system gesture already owns the edge, the system gesture does the same job). In chats a new message springs in from its side. Checked on an emulator: menu open and close, settings, toggle, swipe-back, search field. **Not seen in motion** (a screenshot cannot catch it): the send animation, older messages sliding up, the attach panel spring.
+
+**Pinned chats.** Sorting existed (hold the pin icon, then drag) but was hard to find. While chats are selected, pinned chats now show a grip that drags at once; a one-time hint explains it. Checked on an emulator.
+
+**Cleanup.** Unused code, stale comments and some same-file duplicates were removed and the project was formatted with Prettier. No behaviour was changed on purpose. Type-check is clean; 279 tests pass on a PC with free memory.
+
+**Known and not fixed.** Ending a secret chat sends the "end" message before wiping, so two phones on a synchronous link answer each other in a loop (the old code does the same; a "Maximum call stack" line is logged and the test still passes). The Appearance screen still says "Pulse restarts once to apply a new look" although themes apply live. `CodeInput.tsx` and `PhotoBackdrop.tsx` look unused. Group calls and the new animations still need a **real-phone check**.
+

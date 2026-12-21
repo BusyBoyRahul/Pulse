@@ -21,11 +21,8 @@ function normalize(status: string): PermissionResult {
   }
 }
 
-async function requestMany(perms: string[]): Promise<PermissionResult> {
-  const valid = perms.filter(p => !!(PermissionsAndroid.PERMISSIONS as Record<string, string>)[keyOf(p)]);
-  const toRequest = valid.length ? valid : perms;
-  const res = await PermissionsAndroid.requestMultiple(toRequest as never);
-  const statuses = Object.values(res);
+/** One answer for a batch of permission results: all granted, or blocked if any was "never ask again". */
+function overall(statuses: string[]): PermissionResult {
   if (statuses.every(s => s === PermissionsAndroid.RESULTS.GRANTED)) {
     return 'granted';
   }
@@ -33,6 +30,12 @@ async function requestMany(perms: string[]): Promise<PermissionResult> {
     return 'blocked';
   }
   return 'denied';
+}
+
+async function requestMany(perms: string[]): Promise<PermissionResult> {
+  const valid = perms.filter(p => !!(PermissionsAndroid.PERMISSIONS as Record<string, string>)[keyOf(p)]);
+  const toRequest = valid.length ? valid : perms;
+  return overall(Object.values(await PermissionsAndroid.requestMultiple(toRequest as never)));
 }
 
 // Map a permission string back to its PERMISSIONS key (best-effort guard).
@@ -47,9 +50,7 @@ export async function requestNotifications(): Promise<PermissionResult> {
   if (Platform.Version < 33) {
     return 'granted'; // POST_NOTIFICATIONS only exists on Android 13+
   }
-  const status = await PermissionsAndroid.request(
-    'android.permission.POST_NOTIFICATIONS' as never,
-  );
+  const status = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as never);
   return normalize(status);
 }
 
@@ -99,24 +100,14 @@ export async function requestMeshPermissions(): Promise<PermissionResult> {
   // Request the raw permission strings directly — do NOT route through the
   // key-filtering helper, which can silently drop NEARBY_WIFI_DEVICES on RN
   // versions whose PERMISSIONS map lacks that constant.
-  const res = await PermissionsAndroid.requestMultiple(perms as never);
-  const statuses = Object.values(res);
-  if (statuses.every(s => s === PermissionsAndroid.RESULTS.GRANTED)) {
-    return 'granted';
-  }
-  if (statuses.some(s => s === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)) {
-    return 'blocked';
-  }
-  return 'denied';
+  return overall(Object.values(await PermissionsAndroid.requestMultiple(perms as never)));
 }
 
 export async function requestLocation(): Promise<PermissionResult> {
   if (Platform.OS !== 'android') {
     return 'granted';
   }
-  const status = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-  );
+  const status = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
   return normalize(status);
 }
 
@@ -127,7 +118,11 @@ const SELECTED = 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED';
 const sdk = () => Number(Platform.Version);
 
 const GALLERY_PERMS = (): string[] =>
-  sdk() >= 34 ? [IMAGES, VIDEO, SELECTED] : sdk() >= 33 ? [IMAGES, VIDEO] : ['android.permission.READ_EXTERNAL_STORAGE'];
+  sdk() >= 34
+    ? [IMAGES, VIDEO, SELECTED]
+    : sdk() >= 33
+      ? [IMAGES, VIDEO]
+      : ['android.permission.READ_EXTERNAL_STORAGE'];
 
 /** Is Pulse already allowed to list your photos and videos (for the attach panel)? Picking only some photos counts. */
 export async function hasGalleryAccess(): Promise<boolean> {
@@ -149,7 +144,11 @@ export async function requestGalleryAccess(): Promise<PermissionResult> {
   markExternal(); // the dialog pauses the app for a moment: that is not "leaving" (no lock, no reset)
   const res = (await PermissionsAndroid.requestMultiple(GALLERY_PERMS() as never)) as Record<string, string>;
   const ok = (p: string) => res[p] === PermissionsAndroid.RESULTS.GRANTED;
-  if (sdk() >= 34 ? (ok(IMAGES) && ok(VIDEO)) || ok(SELECTED) : Object.values(res).every(s => s === PermissionsAndroid.RESULTS.GRANTED)) {
+  if (
+    sdk() >= 34
+      ? (ok(IMAGES) && ok(VIDEO)) || ok(SELECTED)
+      : Object.values(res).every(s => s === PermissionsAndroid.RESULTS.GRANTED)
+  ) {
     return 'granted';
   }
   return Object.values(res).some(s => s === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) ? 'blocked' : 'denied';
@@ -175,13 +174,10 @@ export async function requestCallPermissions(video: boolean): Promise<Permission
   if (Platform.OS !== 'android') {
     return 'granted';
   }
-  const wanted = video ? ['android.permission.RECORD_AUDIO', 'android.permission.CAMERA'] : ['android.permission.RECORD_AUDIO'];
-  const res = await PermissionsAndroid.requestMultiple(wanted as never);
-  const statuses = Object.values(res);
-  if (statuses.every(s => s === PermissionsAndroid.RESULTS.GRANTED)) {
-    return 'granted';
-  }
-  return statuses.some(s => s === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) ? 'blocked' : 'denied';
+  const wanted = video
+    ? ['android.permission.RECORD_AUDIO', 'android.permission.CAMERA']
+    : ['android.permission.RECORD_AUDIO'];
+  return overall(Object.values(await PermissionsAndroid.requestMultiple(wanted as never)));
 }
 
 /** RECORD_AUDIO — needed to place or answer an in-app voice call. */

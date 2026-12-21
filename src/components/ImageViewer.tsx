@@ -1,8 +1,26 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useState} from 'react';
-import {Image, Keyboard, Modal, Pressable, ScrollView, StatusBar, StyleSheet, TextInput, View, useWindowDimensions} from 'react-native';
+import {
+  Image,
+  Keyboard,
+  Modal,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import {Gesture, GestureDetector, GestureHandlerRootView} from 'react-native-gesture-handler';
-import Animated, {FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, themeInfo} from '@/theme/theme';
 import {notifier} from '@/services/notifier';
@@ -31,9 +49,8 @@ const QUICK = ['❤️', '🙏'];
 const MAX_ZOOM = 5;
 
 /**
- * Full-screen photo on black. Tap the photo to hide or show the buttons (the status bar goes too),
- * double-tap or pinch to zoom, drag to move around when zoomed. The buttons sit on dark discs with a
- * light edge, so they stay visible even over a white photo.
+ * Full-screen photo. Tap to hide or show the buttons (and the status bar), double-tap or pinch to zoom, drag to move
+ * around when zoomed. The buttons sit on discs with an edge, so they stay visible over a white photo.
  */
 export function ImageViewer({image, caption, onClose, onSave, actions, onReply, gallery, saveLabel}: Props) {
   const {width, height} = useWindowDimensions();
@@ -163,28 +180,57 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
 
   return (
     <Modal visible={!!image} transparent={false} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <StatusBar barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.bg} hidden={!chrome} />
+      <StatusBar
+        barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.bg}
+        hidden={!chrome}
+      />
       <GestureHandlerRootView style={styles.root}>
         <GestureDetector gesture={gesture}>
           <Animated.View style={[{width, height}, photoStyle]}>
-            {image ? <Image source={{uri: `data:image/jpeg;base64,${image}`}} style={{width, height}} resizeMode="contain" /> : null}
+            {image ? (
+              <Image source={{uri: `data:image/jpeg;base64,${image}`}} style={{width, height}} resizeMode="contain" />
+            ) : null}
           </Animated.View>
         </GestureDetector>
 
         {chrome ? (
           <>
-            <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[styles.top, {paddingTop: insets.top + 8}]} pointerEvents="box-none">
-              <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close photo" style={styles.btn}>
+            <Animated.View
+              entering={FadeIn.duration(140)}
+              exiting={FadeOut.duration(120)}
+              style={[styles.top, {paddingTop: insets.top + 8}]}
+              pointerEvents="box-none"
+            >
+              <Pressable
+                onPress={onClose}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Close photo"
+                style={styles.btn}
+              >
                 <Icon name="x" size={22} color={colors.text} />
               </Pressable>
               <View style={styles.topRight}>
                 {onSave ? (
-                  <Pressable onPress={onSave} hitSlop={12} accessibilityRole="button" accessibilityLabel={saveLabel ?? 'Save photo to gallery'} style={styles.btn}>
+                  <Pressable
+                    onPress={onSave}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={saveLabel ?? 'Save photo to gallery'}
+                    style={styles.btn}
+                  >
                     <Icon name="download" size={22} color={colors.text} />
                   </Pressable>
                 ) : null}
                 {actions && actions.length ? (
-                  <Pressable onPress={() => setMenu(m => !m)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.btn}>
+                  <Pressable
+                    onPress={() => setMenu(m => !m)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="More"
+                    style={styles.btn}
+                  >
                     <Icon name="more" size={22} color={colors.text} />
                   </Pressable>
                 ) : null}
@@ -197,10 +243,25 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
                     {gallery.index + 1} / {count}
                   </Txt>
                 </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.strip, {top: insets.top + 8 + 54}]} contentContainerStyle={styles.stripRow}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={[styles.strip, {top: insets.top + 8 + 54}]}
+                  contentContainerStyle={styles.stripRow}
+                >
                   {gallery.images.map((img, i) => (
-                    <Pressable key={i} onPress={() => gallery.onIndex(i)} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1}`} style={[styles.thumb, i === gallery.index && styles.thumbOn]}>
-                      <Image source={{uri: `data:image/jpeg;base64,${img}`}} style={styles.thumbImg} resizeMode="cover" />
+                    <Pressable
+                      key={i}
+                      onPress={() => gallery.onIndex(i)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Photo ${i + 1}`}
+                      style={[styles.thumb, i === gallery.index && styles.thumbOn]}
+                    >
+                      <Image
+                        source={{uri: `data:image/jpeg;base64,${img}`}}
+                        style={styles.thumbImg}
+                        resizeMode="cover"
+                      />
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -208,8 +269,16 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
             ) : null}
             {menu && actions ? (
               <>
-                <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)} accessibilityLabel="Close menu" />
-                <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(90)} style={[styles.menu, {top: insets.top + 64}]}>
+                <Pressable
+                  style={StyleSheet.absoluteFill}
+                  onPress={() => setMenu(false)}
+                  accessibilityLabel="Close menu"
+                />
+                <Animated.View
+                  entering={FadeIn.duration(120)}
+                  exiting={FadeOut.duration(90)}
+                  style={[styles.menu, {top: insets.top + 64}]}
+                >
                   {actions.map(a => (
                     <Pressable
                       key={a.label}
@@ -217,7 +286,8 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
                         setMenu(false);
                         a.onPress();
                       }}
-                      style={({pressed}) => [styles.menuItem, pressed && {backgroundColor: colors.surfaceHover}]}>
+                      style={({pressed}) => [styles.menuItem, pressed && {backgroundColor: colors.surfaceHover}]}
+                    >
                       <Icon name={a.icon} size={20} color={colors.textSecondary} />
                       <Txt variant="body" style={styles.menuTxt}>
                         {a.label}
@@ -228,7 +298,11 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
               </>
             ) : null}
             {onReply ? (
-              <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[styles.replyBar, {bottom: kb > 0 ? kb + 8 : insets.bottom + 12}]}>
+              <Animated.View
+                entering={FadeIn.duration(140)}
+                exiting={FadeOut.duration(120)}
+                style={[styles.replyBar, {bottom: kb > 0 ? kb + 8 : insets.bottom + 12}]}
+              >
                 <View style={styles.replyBox}>
                   <TextInput
                     value={reply}
@@ -253,12 +327,19 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
                     }}
                     accessibilityRole="button"
                     accessibilityLabel="Send reply"
-                    style={styles.btn}>
+                    style={styles.btn}
+                  >
                     <Icon name="send" size={20} color={colors.text} />
                   </Pressable>
                 ) : (
                   QUICK.map(e => (
-                    <Pressable key={e} onPress={() => onReply(e)} accessibilityRole="button" accessibilityLabel={`React ${e}`} style={styles.btn}>
+                    <Pressable
+                      key={e}
+                      onPress={() => onReply(e)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`React ${e}`}
+                      style={styles.btn}
+                    >
                       <Txt style={styles.emoji}>{e}</Txt>
                     </Pressable>
                   ))
@@ -266,7 +347,17 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
               </Animated.View>
             ) : null}
             {caption ? (
-              <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[styles.caption, onReply ? {bottom: (kb > 0 ? kb + 8 : insets.bottom + 12) + 58, paddingBottom: 12} : {paddingBottom: insets.bottom + 16}]} pointerEvents="none">
+              <Animated.View
+                entering={FadeIn.duration(140)}
+                exiting={FadeOut.duration(120)}
+                style={[
+                  styles.caption,
+                  onReply
+                    ? {bottom: (kb > 0 ? kb + 8 : insets.bottom + 12) + 58, paddingBottom: 12}
+                    : {paddingBottom: insets.bottom + 16},
+                ]}
+                pointerEvents="none"
+              >
                 <Txt variant="caption" center style={styles.captionTxt}>
                   {caption}
                 </Txt>
@@ -279,45 +370,90 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  root: {flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center'},
-  top: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-  },
-  btn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topRight: {flexDirection: 'row', gap: 10},
-  counter: {position: 'absolute', alignSelf: 'center', height: 26, paddingHorizontal: 12, borderRadius: 13, justifyContent: 'center', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  strip: {position: 'absolute', left: 0, right: 0, height: 54},
-  stripRow: {gap: 8, paddingHorizontal: 16, alignItems: 'center'},
-  thumb: {width: 46, height: 46, borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', opacity: 0.7},
-  thumbOn: {borderColor: colors.primary, opacity: 1},
-  thumbImg: {width: '100%', height: '100%'},
-  menu: {position: 'absolute', left: 0, right: 0, paddingVertical: 4, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border},
-  menuItem: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, height: 52},
-  menuTxt: {color: colors.text},
-  replyBar: {position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10},
-  replyBox: {flex: 1, height: 48, borderRadius: 24, justifyContent: 'center', paddingHorizontal: 18, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border},
-  replyInput: {color: colors.text, fontSize: 16, padding: 0},
-  emoji: {fontSize: 20},
-  caption: {position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 12, paddingHorizontal: 24, backgroundColor: colors.surface},
-  captionTxt: {color: colors.text},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    root: {flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center'},
+    top: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+    },
+    btn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    topRight: {flexDirection: 'row', gap: 10},
+    counter: {
+      position: 'absolute',
+      alignSelf: 'center',
+      height: 26,
+      paddingHorizontal: 12,
+      borderRadius: 13,
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    strip: {position: 'absolute', left: 0, right: 0, height: 54},
+    stripRow: {gap: 8, paddingHorizontal: 16, alignItems: 'center'},
+    thumb: {
+      width: 46,
+      height: 46,
+      borderRadius: 10,
+      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: 'transparent',
+      opacity: 0.7,
+    },
+    thumbOn: {borderColor: colors.primary, opacity: 1},
+    thumbImg: {width: '100%', height: '100%'},
+    menu: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      paddingVertical: 4,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    menuItem: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, height: 52},
+    menuTxt: {color: colors.text},
+    replyBar: {position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10},
+    replyBox: {
+      flex: 1,
+      height: 48,
+      borderRadius: 24,
+      justifyContent: 'center',
+      paddingHorizontal: 18,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    replyInput: {color: colors.text, fontSize: 16, padding: 0},
+    emoji: {fontSize: 20},
+    caption: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingTop: 12,
+      paddingHorizontal: 24,
+      backgroundColor: colors.surface,
+    },
+    captionTxt: {color: colors.text},
+  }),
+);
 
 export default ImageViewer;

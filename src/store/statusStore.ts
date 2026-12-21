@@ -83,7 +83,11 @@ function audience(): string[] {
   return usePairingStore
     .getState()
     .paired.map(p => p.publicKey)
-    .filter(k => !prefs.isBlocked(k) && (mode === 'only' ? !!prefs.prefs[k]?.showStatus : mode === 'except' ? !prefs.prefs[k]?.hideStatus : true));
+    .filter(
+      k =>
+        !prefs.isBlocked(k) &&
+        (mode === 'only' ? !!prefs.prefs[k]?.showStatus : mode === 'except' ? !prefs.prefs[k]?.hideStatus : true),
+    );
 }
 
 const lastSent = new Map<string, number>(); // `${peer}:${id}` -> when
@@ -224,7 +228,10 @@ export const useStatusStore = create<State>((set, get) => ({
     return (get().feeds[author]?.items ?? []).filter(i => i.exp > now);
   },
 
-  unseenCount: author => get().itemsOf(author).filter(i => !get().seen[i.id]).length,
+  unseenCount: author =>
+    get()
+      .itemsOf(author)
+      .filter(i => !get().seen[i.id]).length,
 
   prune: () => {
     const now = Date.now();
@@ -240,7 +247,13 @@ export const useStatusStore = create<State>((set, get) => ({
     const alive = new Set([...mine.map(i => i.id), ...Object.values(feeds).flatMap(f => f.items.map(i => i.id))]);
     const seen = Object.fromEntries(Object.entries(s.seen).filter(([id]) => alive.has(id)));
     const views = Object.fromEntries(Object.entries(s.views).filter(([id]) => alive.has(id)));
-    if (mine.length !== s.mine.length || Object.keys(feeds).length !== Object.keys(s.feeds).length || Object.keys(seen).length !== Object.keys(s.seen).length || Object.values(feeds).reduce((n, f) => n + f.items.length, 0) !== Object.values(s.feeds).reduce((n, f) => n + f.items.length, 0)) {
+    if (
+      mine.length !== s.mine.length ||
+      Object.keys(feeds).length !== Object.keys(s.feeds).length ||
+      Object.keys(seen).length !== Object.keys(s.seen).length ||
+      Object.values(feeds).reduce((n, f) => n + f.items.length, 0) !==
+        Object.values(s.feeds).reduce((n, f) => n + f.items.length, 0)
+    ) {
       set({mine, feeds, seen, views});
       save(get());
     }

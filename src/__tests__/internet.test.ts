@@ -30,7 +30,8 @@ async function setup(opts: {startC?: boolean} = {}) {
   return {bus, relay, rtc, A, B, C};
 }
 
-const texts = (p: any, conv: string) => ((p.chat.getState().byConversation[conv] ?? []) as {text?: string}[]).map(m => m.text);
+const texts = (p: any, conv: string) =>
+  ((p.chat.getState().byConversation[conv] ?? []) as {text?: string}[]).map(m => m.text);
 
 describe('chat over the internet', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -110,7 +111,10 @@ describe('chat over the internet', () => {
 
   it('two people writing at the same moment still end up with one link and both messages', async () => {
     const {A, C} = await setup();
-    await Promise.all([A.chat.getState().sendText(C.pub, 'direct', 'from A'), C.chat.getState().sendText(A.pub, 'direct', 'from C')]);
+    await Promise.all([
+      A.chat.getState().sendText(C.pub, 'direct', 'from A'),
+      C.chat.getState().sendText(A.pub, 'direct', 'from C'),
+    ]);
     await tick(30_000);
     expect(texts(C, A.pub)).toContain('from A');
     expect(texts(A, C.pub)).toContain('from C');

@@ -34,7 +34,8 @@ export default function BlockedScreen() {
       ) : (
         <View style={styles.list}>
           {keys.map(key => {
-            const name = prefs[key].nickname || paired.find(p => p.publicKey === key)?.name || profiles[key]?.name || 'Pulse user';
+            const name =
+              prefs[key].nickname || paired.find(p => p.publicKey === key)?.name || profiles[key]?.name || 'Pulse user';
             return (
               <Card key={key} flat style={styles.row}>
                 <Pressable style={styles.who} onPress={() => nav.navigate('Contact', {publicKey: key})}>
@@ -43,7 +44,13 @@ export default function BlockedScreen() {
                     {name}
                   </Txt>
                 </Pressable>
-                <Button label="Unblock" variant="secondary" size="sm" fullWidth={false} onPress={() => usePrefsStore.getState().patch(key, {blocked: false})} />
+                <Button
+                  label="Unblock"
+                  variant="secondary"
+                  size="sm"
+                  fullWidth={false}
+                  onPress={() => usePrefsStore.getState().patch(key, {blocked: false})}
+                />
               </Card>
             );
           })}
@@ -53,10 +60,12 @@ export default function BlockedScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.xl},
-  list: {gap: spacing.sm, marginTop: spacing.lg},
-  row: {flexDirection: 'row', alignItems: 'center'},
-  who: {flex: 1, flexDirection: 'row', alignItems: 'center'},
-  name: {marginLeft: spacing.md, flex: 1},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.xl},
+    list: {gap: spacing.sm, marginTop: spacing.lg},
+    row: {flexDirection: 'row', alignItems: 'center'},
+    who: {flex: 1, flexDirection: 'row', alignItems: 'center'},
+    name: {marginLeft: spacing.md, flex: 1},
+  }),
+);

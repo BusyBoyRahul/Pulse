@@ -93,13 +93,23 @@ describe('status updates', () => {
     A.prefs.getState().patch(C.pub, {showStatus: true});
     A.status.getState().post({kind: 'text', text: 'just you', bg: 'c:#14B8C6'});
     await tick(3000);
-    expect(C.status.getState().itemsOf(A.pub).map((i: {text?: string}) => i.text)).toEqual(['just you']);
+    expect(
+      C.status
+        .getState()
+        .itemsOf(A.pub)
+        .map((i: {text?: string}) => i.text),
+    ).toEqual(['just you']);
   });
 
   it('ignores updates from a person you are not connected to', async () => {
     const {A, B} = await setup();
     // B is not paired with A, so A's phone should drop B's update even if it somehow arrived.
-    A.status.getState().apply({k: 'st', id: 'x1', kind: 'text', text: 'spam', bg: 'c:#000000', at: Date.now(), exp: Date.now() + 1000}, B.pub);
+    A.status
+      .getState()
+      .apply(
+        {k: 'st', id: 'x1', kind: 'text', text: 'spam', bg: 'c:#000000', at: Date.now(), exp: Date.now() + 1000},
+        B.pub,
+      );
     expect(A.status.getState().itemsOf(B.pub)).toHaveLength(0);
   });
 

@@ -78,7 +78,9 @@ export const notifier = {
     }
     const locked = !!prefs.prefs[m.conversationId]?.locked || isSecretId(m.conversationId);
     const at = Date.now();
-    const history = locked ? [] : [...(lines.get(m.conversationId) ?? []), {sender: m.sender, text: m.text, at}].slice(-MAX_LINES);
+    const history = locked
+      ? []
+      : [...(lines.get(m.conversationId) ?? []), {sender: m.sender, text: m.text, at}].slice(-MAX_LINES);
     lines.set(m.conversationId, history);
     NativeNotifyModule.show({
       id: idFor(`msg:${m.conversationId}`),

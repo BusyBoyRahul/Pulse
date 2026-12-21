@@ -4,7 +4,19 @@ import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import {RouteProp, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Txt, Card, Avatar, Button, Icon, Reveal, Sheet, SettingGroup, SettingRow, useHeaderSearch} from '@/components';
+import {
+  Screen,
+  Txt,
+  Card,
+  Avatar,
+  Button,
+  Icon,
+  Reveal,
+  Sheet,
+  SettingGroup,
+  SettingRow,
+  useHeaderSearch,
+} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {directory, numberCheck} from '@/net/directoryService';
@@ -51,7 +63,14 @@ export default function FindPeopleScreen() {
   }, [params?.invite]);
 
   const offline = mode === 'off';
-  const statusOf = (key: string) => (paired.some(p => p.publicKey === key) ? 'paired' : incoming.some(r => r.publicKey === key) ? 'incoming' : outgoing.includes(key) ? 'outgoing' : 'none');
+  const statusOf = (key: string) =>
+    paired.some(p => p.publicKey === key)
+      ? 'paired'
+      : incoming.some(r => r.publicKey === key)
+        ? 'incoming'
+        : outgoing.includes(key)
+          ? 'outgoing'
+          : 'none';
 
   const connect = (key: string, name: string) => {
     const st = statusOf(key);
@@ -82,7 +101,13 @@ export default function FindPeopleScreen() {
     const found = await directory().findUsername(q);
     setBusy(null);
     // Only the owner of the name is listed (the oldest claim). The short code is part of who they are: the same name can look alike, the code can't.
-    setRows(found.map((c: Candidate) => ({key: c.key, name: c.name || cleanUsername(q), sub: `@${cleanUsername(q)} · ${shortId(c.key)}`})));
+    setRows(
+      found.map((c: Candidate) => ({
+        key: c.key,
+        name: c.name || cleanUsername(q),
+        sub: `@${cleanUsername(q)} · ${shortId(c.key)}`,
+      })),
+    );
   };
 
   submit.current = () => void search();
@@ -95,14 +120,22 @@ export default function FindPeopleScreen() {
     const list = await readContacts();
     if (!list) {
       setBusy(null);
-      setMsg('Pulse needs permission to read your contacts. They are compared as one-way scrambles and never uploaded as numbers.');
+      setMsg(
+        'Pulse needs permission to read your contacts. They are compared as one-way scrambles and never uploaded as numbers.',
+      );
       return;
     }
     const byNumber = await directory().findNumbers(list.map(c => c.number));
     const out: Row[] = [];
     for (const c of list) {
       for (const cand of byNumber.get(c.number) ?? []) {
-        out.push({key: cand.key, name: cand.name || c.name, sub: `In your contacts as “${c.name}”`, number: c.number, contact: c.name});
+        out.push({
+          key: cand.key,
+          name: cand.name || c.name,
+          sub: `In your contacts as “${c.name}”`,
+          number: c.number,
+          contact: c.name,
+        });
       }
     }
     setBusy(null);
@@ -145,7 +178,11 @@ export default function FindPeopleScreen() {
     if (res === 'confirmed') {
       usePrefsStore.getState().remember(r.key, {numberOk: true});
     } else {
-      setMsg(res === 'unavailable' ? 'Could not send the check text. Allow text messages and make sure you are online.' : `${r.name} could not prove that number. They may not really own it — be careful.`);
+      setMsg(
+        res === 'unavailable'
+          ? 'Could not send the check text. Allow text messages and make sure you are online.'
+          : `${r.name} could not prove that number. They may not really own it — be careful.`,
+      );
     }
   };
 
@@ -157,10 +194,20 @@ export default function FindPeopleScreen() {
           <View style={styles.noticeText}>
             <Txt variant="bodyStrong">{offline ? 'The internet is off' : 'Connecting to the internet…'}</Txt>
             <Txt variant="caption" tone="muted">
-              {offline ? 'Searching needs the internet. Turn it on in Internet settings.' : 'Searching works once Pulse is connected.'}
+              {offline
+                ? 'Searching needs the internet. Turn it on in Internet settings.'
+                : 'Searching works once Pulse is connected.'}
             </Txt>
           </View>
-          {offline ? <Button label="Settings" size="sm" variant="secondary" fullWidth={false} onPress={() => nav.navigate('SettingsInternet')} /> : null}
+          {offline ? (
+            <Button
+              label="Settings"
+              size="sm"
+              variant="secondary"
+              fullWidth={false}
+              onPress={() => nav.navigate('SettingsInternet')}
+            />
+          ) : null}
         </Card>
       ) : null}
 
@@ -171,10 +218,26 @@ export default function FindPeopleScreen() {
       ) : null}
 
       <SettingGroup>
-        <SettingRow icon="users" title="Find friends from my contacts" subtitle="Only people who chose to be found by number" onPress={() => void fromContacts()} disabled={offline} />
+        <SettingRow
+          icon="users"
+          title="Find friends from my contacts"
+          subtitle="Only people who chose to be found by number"
+          onPress={() => void fromContacts()}
+          disabled={offline}
+        />
         <SettingRow icon="qr" title="Scan a code" subtitle="A friend’s QR code" onPress={() => void scan()} />
-        <SettingRow icon="copy" title="Paste an invite" subtitle="From a message your friend sent" onPress={() => void pasteInvite()} />
-        <SettingRow icon="user" title="My code and link" subtitle="Share it, and choose who can find you" onPress={() => nav.navigate('MyCode')} />
+        <SettingRow
+          icon="copy"
+          title="Paste an invite"
+          subtitle="From a message your friend sent"
+          onPress={() => void pasteInvite()}
+        />
+        <SettingRow
+          icon="user"
+          title="My code and link"
+          subtitle="Share it, and choose who can find you"
+          onPress={() => nav.navigate('MyCode')}
+        />
       </SettingGroup>
 
       {msg ? (
@@ -198,7 +261,9 @@ export default function FindPeopleScreen() {
             <Card flat style={styles.empty}>
               <Icon name="search" size={24} color={colors.textMuted} />
               <Txt variant="caption" tone="muted" center>
-                {title === 'Results' ? 'Nobody with that username. Check the spelling, or ask them for their code.' : 'None of your contacts are findable on Pulse yet.'}
+                {title === 'Results'
+                  ? 'Nobody with that username. Check the spelling, or ask them for their code.'
+                  : 'None of your contacts are findable on Pulse yet.'}
               </Txt>
             </Card>
           ) : (
@@ -221,7 +286,16 @@ export default function FindPeopleScreen() {
                       ) : null}
                     </View>
                     <View style={styles.actions}>
-                      {r.number && !ok ? <Button label={checking === r.key ? 'Checking…' : 'Confirm'} size="sm" variant="secondary" fullWidth={false} loading={checking === r.key} onPress={() => void confirmNumber(r)} /> : null}
+                      {r.number && !ok ? (
+                        <Button
+                          label={checking === r.key ? 'Checking…' : 'Confirm'}
+                          size="sm"
+                          variant="secondary"
+                          fullWidth={false}
+                          loading={checking === r.key}
+                          onPress={() => void confirmNumber(r)}
+                        />
+                      ) : null}
                       {st === 'paired' ? (
                         <Txt variant="caption" tone="muted">
                           Connected
@@ -231,7 +305,12 @@ export default function FindPeopleScreen() {
                           Requested…
                         </Txt>
                       ) : (
-                        <Button label={st === 'incoming' ? 'Accept' : 'Connect'} size="sm" fullWidth={false} onPress={() => connect(r.key, r.name)} />
+                        <Button
+                          label={st === 'incoming' ? 'Accept' : 'Connect'}
+                          size="sm"
+                          fullWidth={false}
+                          onPress={() => connect(r.key, r.name)}
+                        />
                       )}
                     </View>
                   </Card>
@@ -273,17 +352,19 @@ export default function FindPeopleScreen() {
   );
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  notice: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md},
-  noticeText: {flex: 1, gap: 2},
-  hint: {marginBottom: spacing.md},
-  msg: {marginTop: spacing.md},
-  loading: {marginTop: spacing.xl, alignItems: 'center'},
-  section: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
-  empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
-  row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
-  rowText: {flex: 1, gap: 2},
-  actions: {alignItems: 'flex-end', gap: spacing.xs},
-  sheet: {alignItems: 'center', gap: spacing.sm},
-  sheetBtns: {alignSelf: 'stretch', gap: spacing.xs, marginTop: spacing.md},
-}));
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    notice: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md},
+    noticeText: {flex: 1, gap: 2},
+    hint: {marginBottom: spacing.md},
+    msg: {marginTop: spacing.md},
+    loading: {marginTop: spacing.xl, alignItems: 'center'},
+    section: {marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs},
+    empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl},
+    row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm},
+    rowText: {flex: 1, gap: 2},
+    actions: {alignItems: 'flex-end', gap: spacing.xs},
+    sheet: {alignItems: 'center', gap: spacing.sm},
+    sheetBtns: {alignSelf: 'stretch', gap: spacing.xs, marginTop: spacing.md},
+  }),
+);

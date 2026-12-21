@@ -17,6 +17,8 @@ export type CallEntry = {
   outcome: CallOutcome;
   video: boolean;
   via: 'mesh' | 'internet';
+  /** A call with a whole group: `peerKey` is then the group's id and `name` the group's name. */
+  group?: boolean;
   at: number;
   /** Talking time in ms (answered calls). */
   durationMs: number;
@@ -78,5 +80,6 @@ export const useCallLogStore = create<State>((set, get) => ({
     set({seenAt});
   },
 
-  unseenMissed: () => get().calls.filter(c => c.direction === 'incoming' && c.outcome === 'missed' && c.at > get().seenAt).length,
+  unseenMissed: () =>
+    get().calls.filter(c => c.direction === 'incoming' && c.outcome === 'missed' && c.at > get().seenAt).length,
 }));

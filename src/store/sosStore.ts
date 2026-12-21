@@ -112,9 +112,7 @@ async function dispatch(packetId: string, note?: string): Promise<void> {
   // 1) Broadcast a help alert to every nearby Pulse phone (readable — that's the
   //    point). Multi-hop so it reaches phones a couple of relays away too.
   try {
-    const payload = encodeSosBroadcast(
-      buildSosBroadcast(fix, {name: profileName ?? undefined, note, at: Date.now()}),
-    );
+    const payload = encodeSosBroadcast(buildSosBroadcast(fix, {name: profileName ?? undefined, note, at: Date.now()}));
     await getMeshEngine().send({
       type: 'SOS',
       payload,

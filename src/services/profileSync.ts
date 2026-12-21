@@ -15,7 +15,12 @@ import {useSettingsStore} from '@/store/settingsStore';
  *
  * My name is always shared (people need something to call me).
  */
-export type ProfileWire = {k: 'prof'; n: string; /** photo thumb (''=removed) */ a?: string; /** about (''=removed) */ b?: string};
+export type ProfileWire = {
+  k: 'prof';
+  n: string;
+  /** photo thumb (''=removed) */ a?: string;
+  /** about (''=removed) */ b?: string;
+};
 
 type SendFn = (peerKey: string, ev: ProfileWire) => void;
 let sender: SendFn | null = null;
@@ -33,8 +38,8 @@ function build(): ProfileWire {
   return {
     k: 'prof',
     n: s.profileName || 'Pulse user',
-    a: a.photoAudience === 'nobody' ? '' : s.avatarThumb ?? '',
-    b: a.aboutAudience === 'nobody' ? '' : s.bio ?? '',
+    a: a.photoAudience === 'nobody' ? '' : (s.avatarThumb ?? ''),
+    b: a.aboutAudience === 'nobody' ? '' : (s.bio ?? ''),
   };
 }
 
