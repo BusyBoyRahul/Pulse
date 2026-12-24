@@ -93,6 +93,56 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="pulse" android:host="group" />
         </intent-filter>
+        <!-- Android's Share menu: pictures, stickers and GIFs shared from other apps open in Pulse. -->
+        <intent-filter>
+            <action android:name="android.intent.action.SEND" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:mimeType="image/*" />
+        </intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.SEND_MULTIPLE" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:mimeType="image/*" />
+        </intent-filter>
+        <!-- Sticker packs shared from other apps: a zip, a WhatsApp .wastickers or Pulse's own .pulsestickers file
+             (these usually arrive as zip / octet-stream; ShareBridge checks the file name). -->
+        <intent-filter>
+            <action android:name="android.intent.action.SEND" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:mimeType="application/zip" />
+            <data android:mimeType="application/x-zip-compressed" />
+            <data android:mimeType="application/octet-stream" />
+        </intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.SEND_MULTIPLE" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:mimeType="application/zip" />
+            <data android:mimeType="application/x-zip-compressed" />
+            <data android:mimeType="application/octet-stream" />
+        </intent-filter>
+        <!-- A pack file tapped in a file manager / chat app opens in Pulse (by its type). -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="content" />
+            <data android:mimeType="application/zip" />
+            <data android:mimeType="application/x-zip-compressed" />
+            <data android:mimeType="application/octet-stream" />
+        </intent-filter>
+        <!-- The same, when the app reports no useful type: match the file name instead (a path rule needs a host). -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="content" android:host="*" android:mimeType="*/*" />
+            <data android:pathPattern=".*\\.pulsestickers" />
+            <data android:pathPattern=".*\\..*\\.pulsestickers" />
+            <data android:pathPattern=".*\\..*\\..*\\.pulsestickers" />
+            <data android:pathPattern=".*\\.wastickers" />
+            <data android:pathPattern=".*\\..*\\.wastickers" />
+            <data android:pathPattern=".*\\..*\\..*\\.wastickers" />
+        </intent-filter>
       </activity>
 
       <!-- Keeps this phone relaying for others with the screen off. -->

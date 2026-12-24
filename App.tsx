@@ -11,7 +11,8 @@ import {NavigationContainer, DefaultTheme, DarkTheme, useFocusEffect} from '@rea
 import type {NavigationState} from '@react-navigation/native';
 import Reanimated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
-import {Linking} from 'react-native';
+import {AppState, Linking} from 'react-native';
+import {mediaFiles} from '@/services/mediaFiles';
 import {parseLink, parseGroupLink} from '@/services/inviteLink';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
@@ -74,6 +75,9 @@ import InternetCallScreen from '@/screens/InternetCallScreen';
 import GroupCallScreen from '@/screens/GroupCallScreen';
 import StatusScreen from '@/screens/StatusScreen';
 import CallsScreen from '@/screens/CallsScreen';
+import CallDetailScreen from '@/screens/CallDetailScreen';
+import ShareInScreen from '@/screens/ShareInScreen';
+import StickerManagerScreen from '@/screens/StickerManagerScreen';
 import StatusComposerScreen from '@/screens/StatusComposerScreen';
 import StatusViewerScreen from '@/screens/StatusViewerScreen';
 
@@ -178,6 +182,37 @@ export default function App() {
     const sub = Linking.addEventListener('url', e => open(e.url));
     return () => sub.remove();
   }, []);
+
+  // Pictures shared to Pulse from another app (Android's Share menu) open the "Share to Pulse" screen: at start-up, and
+  // whenever Pulse comes to the front with something new.
+  useEffect(() => {
+    if (!isReady) {
+      return undefined;
+    }
+    const check = () => {
+      void mediaFiles.takeShared().then(items => {
+        if (items.length === 0) {
+          return;
+        }
+        let tries = 0;
+        const go = () => {
+          if (navigationRef.isReady()) {
+            navigationRef.navigate('ShareIn', {items});
+          } else if (tries++ < 6) {
+            setTimeout(go, 700);
+          }
+        };
+        go();
+      });
+    };
+    check();
+    const off = mediaFiles.onShared(check);
+    const sub = AppState.addEventListener('change', s => s === 'active' && check());
+    return () => {
+      off();
+      sub.remove();
+    };
+  }, [isReady]);
 
   // The blue start-up screen (owned by Boot) is told the first screen is drawn, and fades itself away.
   const hideCover = () => {
@@ -308,6 +343,21 @@ export default function App() {
                     name="GroupInfo"
                     component={themed(withEdgeBack(GroupInfoScreen))}
                     options={{title: 'Group info'}}
+                  />
+                  <Stack.Screen
+                    name="CallDetail"
+                    component={themed(withEdgeBack(CallDetailScreen))}
+                    options={{title: 'Call details'}}
+                  />
+                  <Stack.Screen
+                    name="StickerManager"
+                    component={themed(withEdgeBack(StickerManagerScreen))}
+                    options={{title: 'Stickers'}}
+                  />
+                  <Stack.Screen
+                    name="ShareIn"
+                    component={themed(withEdgeBack(ShareInScreen))}
+                    options={{title: 'Share to Pulse'}}
                   />
                   <Stack.Screen
                     name="SettingsNotifications"

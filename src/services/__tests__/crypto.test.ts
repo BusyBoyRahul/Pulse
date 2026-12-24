@@ -70,3 +70,42 @@ describe('crypto — authenticated directed box', () => {
     expect(plain).toBe('meet at the north exit');
   });
 });
+
+describe('crypto — the shared key is kept', () => {
+  it('many messages between the same two people all open, in both directions, and agree with plain tweetnacl', () => {
+    const a = nacl.box.keyPair();
+    const b = nacl.box.keyPair();
+    const aPub = naclUtil.encodeBase64(a.publicKey);
+    const bPub = naclUtil.encodeBase64(b.publicKey);
+    const aSec = naclUtil.encodeBase64(a.secretKey);
+    const bSec = naclUtil.encodeBase64(b.secretKey);
+    for (let i = 0; i < 5; i++) {
+      const out = boxTo(`hello ${i}`, bPub, aSec);
+      expect(openBox(out.cipher, out.nonce, aPub, bSec)).toBe(`hello ${i}`);
+      const back = boxTo(`reply ${i}`, aPub, bSec);
+      expect(openBox(back.cipher, back.nonce, bPub, aSec)).toBe(`reply ${i}`);
+    }
+    // Something sealed by plain tweetnacl opens with ours, and the other way round.
+    const nonce = nacl.randomBytes(nacl.box.nonceLength);
+    const plain = nacl.box(naclUtil.decodeUTF8('from the library'), nonce, b.publicKey, a.secretKey);
+    expect(openBox(naclUtil.encodeBase64(plain), naclUtil.encodeBase64(nonce), aPub, bSec)).toBe('from the library');
+    const ours = boxTo('from us', bPub, aSec);
+    const opened = nacl.box.open(
+      naclUtil.decodeBase64(ours.cipher),
+      naclUtil.decodeBase64(ours.nonce),
+      a.publicKey,
+      b.secretKey,
+    );
+    expect(naclUtil.encodeUTF8(opened as Uint8Array)).toBe('from us');
+  });
+
+  it('a different key still cannot open it (the kept key is per pair)', () => {
+    const a = nacl.box.keyPair();
+    const b = nacl.box.keyPair();
+    const eve = nacl.box.keyPair();
+    const out = boxTo('private', naclUtil.encodeBase64(b.publicKey), naclUtil.encodeBase64(a.secretKey));
+    expect(
+      openBox(out.cipher, out.nonce, naclUtil.encodeBase64(a.publicKey), naclUtil.encodeBase64(eve.secretKey)),
+    ).toBeNull();
+  });
+});

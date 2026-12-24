@@ -29,6 +29,8 @@ class MainActivity : ReactActivity() {
     ViewCompat.requestApplyInsets(window.decorView)
     // Opened by tapping a notification (cold start): hold the tap until JS is ready.
     NotifyBridge.fromIntent(intent)?.let { NotifyBridge.dispatch(it) }
+    // Pictures shared into Pulse from another app (cold start): kept until JS asks for them.
+    ShareBridge.fromIntent(intent, contentResolver, packageName)
   }
 
   // Tapping a notification while Pulse is already running.
@@ -36,6 +38,8 @@ class MainActivity : ReactActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     NotifyBridge.fromIntent(intent)?.let { NotifyBridge.dispatch(it) }
+    // Pictures shared into Pulse while it is already running.
+    ShareBridge.fromIntent(intent, contentResolver, packageName)
   }
 
   /**

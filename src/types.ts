@@ -199,12 +199,22 @@ export type ChatMessage = {
   hops?: number;
   /** Incoming message: we already told the sender we opened it. */
   ackedSeen?: boolean;
+  /** A picture message (type 'image') that is a sticker or a GIF: drawn without the photo treatment (no bubble / animated). */
+  media?: 'sticker' | 'gif';
+  /** The picture's format when it is not a JPEG (stickers are PNG or WebP, GIFs are GIF). */
+  mime?: string;
+  /** Stickers shared as a whole pack: the pack's name (the stickers arrive together, as an album). */
+  pack?: string;
   /** Photo bytes are no longer stored on this phone (cleared to save space). */
   mediaGone?: boolean;
   /** Starred by me (kept in the Starred list). */
   starred?: boolean;
   /** The sender changed the text after sending. */
   edited?: boolean;
+  /** The older versions of an edited text, oldest first (the last few), each with the time it was current from. */
+  edits?: {text: string; at: number}[];
+  /** When the text was last changed. */
+  editedAt?: number;
   /** When the other phone confirmed it arrived / opened it (message info). */
   deliveredAt?: number;
   seenAt?: number;
@@ -212,6 +222,12 @@ export type ChatMessage = {
   acks?: Record<string, {d?: number; s?: number}>;
   /** Photo is hidden (blurred) until the receiver taps it. */
   spoiler?: boolean;
+  /** Sent in HD (a larger, sharper copy). */
+  hd?: boolean;
+  /** An HD photo whose sharp copy has not been downloaded yet: `image` is the quick preview, `n` pieces / `size` characters wait on the sender's phone. */
+  hdPending?: {n: number; size: number};
+  /** 0..1 while the sharp copy is coming in (it was asked for). */
+  hdProgress?: number;
   /** Photo can be opened once, then it is deleted. */
   viewOnce?: boolean;
   /** With viewOnce: the photo also closes by itself this many seconds after it is opened. */

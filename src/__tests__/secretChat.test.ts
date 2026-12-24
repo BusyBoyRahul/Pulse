@@ -178,6 +178,27 @@ describe('secret chats', () => {
     expect(A.chat.getState().byConversation[id] ?? []).toHaveLength(0);
   });
 
+  it('ending sends one message to the other phone, which wipes without answering', async () => {
+    const {A, C, id, seen} = await makeSecret();
+    C.secret.getState().accept(id);
+    await tick(3000);
+
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const warns = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const before = seen.filter(p => p.type === 'PAIR').length;
+    C.secret.getState().end(id);
+    await tick(10_000);
+    const after = seen.filter(p => p.type === 'PAIR').length;
+
+    expect(A.secret.getState().chats[id]).toBeUndefined();
+    expect(C.secret.getState().chats[id]).toBeUndefined();
+    expect(after - before).toBe(1);
+    const logged = [...errors.mock.calls, ...warns.mock.calls].map(c => String(c[0]) + String(c[1] ?? ''));
+    expect(logged.some(l => l.includes('call stack'))).toBe(false);
+    errors.mockRestore();
+    warns.mockRestore();
+  });
+
   it('a person who is not connected to you cannot send you an invite', async () => {
     const {A, B} = await setup();
     B.secret.getState().start(A.pub, 'Phone A');

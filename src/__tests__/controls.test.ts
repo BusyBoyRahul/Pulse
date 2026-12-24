@@ -81,3 +81,22 @@ describe('notification ids', () => {
     expect(idFor('msg:a')).toBeGreaterThanOrEqual(10000);
   });
 });
+
+describe('pinned chat order', () => {
+  it('is set in one go: first in the list is on top, and unpinned chats are left alone', () => {
+    const s = usePrefsStore.getState();
+    s.patch('pin-a', {pinned: true});
+    s.patch('pin-b', {pinned: true});
+    s.patch('pin-c', {pinned: true});
+    s.patch('plain', {favorite: true});
+    let calls = 0;
+    const stop = usePrefsStore.subscribe(() => (calls += 1));
+    usePrefsStore.getState().setPinOrder(['pin-c', 'pin-a', 'pin-b', 'plain']);
+    stop();
+    expect(calls).toBe(1);
+    const p = usePrefsStore.getState().prefs;
+    expect(p['pin-c'].pinnedAt!).toBeGreaterThan(p['pin-a'].pinnedAt!);
+    expect(p['pin-a'].pinnedAt!).toBeGreaterThan(p['pin-b'].pinnedAt!);
+    expect(p['plain'].pinned).toBeUndefined();
+  });
+});

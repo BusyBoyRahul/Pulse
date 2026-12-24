@@ -51,6 +51,26 @@ export function open(sealed: string, recipientSecretKey: string): string | null 
   }
 }
 
+/**
+ * The key two people share (their Curve25519 agreement). Working it out is the slow part of a box (tens of
+ * milliseconds in plain JavaScript), and it is the same every time for the same two keys, so it is kept in memory.
+ */
+const SHARED_MAX = 64;
+const shared = new Map<string, Uint8Array>();
+function sharedKey(publicKey: string, secretKey: string): Uint8Array {
+  const id = `${publicKey}|${secretKey}`;
+  const hit = shared.get(id);
+  if (hit) {
+    return hit;
+  }
+  const key = box.before(decodeBase64(publicKey), decodeBase64(secretKey));
+  if (shared.size >= SHARED_MAX) {
+    shared.delete(shared.keys().next().value as string); // forget the oldest
+  }
+  shared.set(id, key);
+  return key;
+}
+
 /** Authenticated box for known-sender directed messages (e.g. 1:1 chat). */
 export function boxTo(
   message: string,
@@ -58,7 +78,7 @@ export function boxTo(
   senderSecretKey: string,
 ): {cipher: string; nonce: string} {
   const nonce = randomBytes(box.nonceLength);
-  const cipher = box(decodeUTF8(message), nonce, decodeBase64(recipientPublicKey), decodeBase64(senderSecretKey));
+  const cipher = box.after(decodeUTF8(message), nonce, sharedKey(recipientPublicKey, senderSecretKey));
   return {cipher: encodeBase64(cipher), nonce: encodeBase64(nonce)};
 }
 
@@ -68,11 +88,10 @@ export function openBox(
   senderPublicKey: string,
   recipientSecretKey: string,
 ): string | null {
-  const message = box.open(
+  const message = box.open.after(
     decodeBase64(cipher),
     decodeBase64(nonce),
-    decodeBase64(senderPublicKey),
-    decodeBase64(recipientSecretKey),
+    sharedKey(senderPublicKey, recipientSecretKey),
   );
   return message ? encodeUTF8(message) : null;
 }

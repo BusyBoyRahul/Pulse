@@ -5,13 +5,16 @@ import {
   AppState,
   BackHandler,
   FlatList,
+  FlatListProps,
   Image,
   Keyboard,
   KeyboardAvoidingView,
+  LayoutChangeEvent,
   PanResponder,
   Platform,
   Pressable,
   ScrollView,
+  StyleProp,
   StyleSheet,
   Text,
   TextInput,
@@ -34,6 +37,7 @@ import Reanimated, {
   FadeOut,
   ZoomIn,
   LinearTransition,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -57,19 +61,37 @@ import {
   Popover,
   Pressy,
   IconTile,
-  Rim,
   AttachPanel,
+  SchedulePicker,
+  ScheduledSheet,
   MediaComposer,
   PollCreator,
   PollView,
   PhotoEditor,
   AlbumGrid,
   HeaderSearchField,
+  DustField,
+  DustImage,
+  SpoilerDust,
+  StickyAvatars,
+  StickerBubble,
+  StickerPackCard,
+  PictureSheet,
+  ChatPanel,
+  type PanelTab,
+  type RowBoxes,
+  type StickyApi,
 } from '@/components';
 import {alpha, colors, elevation, radius, spacing, typography, shadowTone} from '@/theme/theme';
 import {useChatStore} from '@/store/chatStore';
 import {useSettingsStore} from '@/store/settingsStore';
 import {stripFormatting} from '@/services/richText';
+import {buildRuns} from '@/services/stickyAvatar';
+import {addToStickers, saveGif} from '@/services/stickerFlow';
+import {deleteBefore, insertAt} from '@/services/emojiText';
+import {useStickerStore} from '@/store/stickerStore';
+import {downloadPicture, OnlinePicture} from '@/services/gifSearch';
+import {onlineMaxBytes} from '@/components/OnlinePictures';
 import {BIT, Mark, fromMarked, serialize, shiftMasks, toRuns, toggleMark} from '@/services/composerFormat';
 import {useCallStore} from '@/store/callStore';
 import {useMeshStore} from '@/mesh/meshStore';
@@ -83,9 +105,11 @@ import {placeCall, placeGroupCall} from '@/net/callRouter';
 import {useGroupCallStore, groupCallMax} from '@/net/groupCall';
 import {usePrefsStore, muteLabel, MUTE_FOREVER} from '@/store/prefsStore';
 import {useCallLogStore, CallEntry} from '@/store/callLogStore';
-import {pickChatPhotos, takeChatPhoto, MAX_PHOTO_BYTES} from '@/services/imagePicker';
+import {pickChatPhotos, takeChatPhoto, MAX_PHOTO_BYTES, MAX_HD_PHOTO_BYTES, HD_STEPS} from '@/services/imagePicker';
 import {notifier} from '@/services/notifier';
 import {mediaFiles, formatBytes, formatDuration, kindOfMime, PickedFile, GalleryItem} from '@/services/mediaFiles';
+import {quickChoices, whenLabel} from '@/services/schedule';
+import {scheduledFor, useScheduleStore} from '@/store/scheduleStore';
 import {activeMention, applyMention, firstWord} from '@/services/mentions';
 import {markExternal} from '@/services/appLifecycle';
 import {loadBlob, saveBlob} from '@/services/storage';
@@ -144,7 +168,19 @@ const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_OUT = 10;
 
 /** Something chosen to send, waiting in the tray. */
-type Outgoing = {key: string; kind: 'photo'; base64: string} | {key: string; kind: 'file'; file: PickedFile};
+type Outgoing =
+  | {
+      key: string;
+      kind: 'photo';
+      base64: string;
+      /** Where the original is, so it can be sent again as HD (or back to standard). */
+      uri?: string;
+      /** The picture in `base64` is an HD copy. */
+      hd?: boolean;
+      /** Turned or edited by hand: its pixels are no longer the original, so HD does not redo it. */
+      edited?: boolean;
+    }
+  | {key: string; kind: 'file'; file: PickedFile};
 let outKey = 0;
 
 type Row =
@@ -160,6 +196,15 @@ type Row =
       showSender: boolean;
       /** Photos sent together, first to last (the row stands for all of them). */ album?: ChatMessage[];
     };
+
+/**
+ * The chat list. It is the same animated list as `Reanimated.FlatList`, except that this screen supplies its own row
+ * wrapper (to learn where each message sits, for the sender's picture); the wrapper does the rows' slide that
+ * `itemLayoutAnimation` would have done.
+ */
+const RowList = Reanimated.createAnimatedComponent(FlatList) as unknown as React.ComponentType<
+  Omit<FlatListProps<Row>, 'onScroll'> & {onScroll?: unknown; ref?: React.Ref<FlatList<Row>>}
+>;
 
 /** What a photo / file inside a bubble must do so it behaves like the rest of the bubble: long-press opens the menu, and a tap selects it while selecting. */
 type Press = {selecting: boolean; toggle: () => void; longPress: () => void};
@@ -194,7 +239,11 @@ export function previewOf(m: ChatMessage): string {
   return m.type === 'image'
     ? m.viewOnce
       ? 'View-once photo'
-      : 'Photo'
+      : m.media === 'sticker'
+        ? 'Sticker'
+        : m.media === 'gif'
+          ? 'GIF'
+          : 'Photo'
     : m.type === 'poll'
       ? 'Poll'
       : m.type === 'contact'
@@ -239,7 +288,8 @@ export default function ConversationScreen() {
   const votes = useChatStore(s => s.votes);
   const {sendText, sendImage, sendPoll, sendContact, sendFile, sendVoice, react, vote, markSeen} =
     useChatStore.getState();
-  const devices = useMeshStore(s => s.devices);
+  // Only the number is needed: the whole list changes with every Bluetooth scan and would redraw the chat each time.
+  const deviceCount = useMeshStore(s => s.devices.length);
   // A secret chat is its own conversation, but it is with one person: that person's key is what the radio sees.
   const secret = useSecretStore(s => s.chats[conversationId]);
   const peerKey = secret?.peerKey ?? conversationId;
@@ -248,6 +298,7 @@ export default function ConversationScreen() {
   const hops = usePeersStore(s => (kind === 'direct' ? s.hopsTo(peerKey) : null));
   const peerAvatar = usePeersStore(s => (kind === 'direct' ? s.peers[peerKey]?.avatar : undefined));
   const knownAvatar = usePrefsStore(s => (kind === 'direct' ? s.profiles[peerKey]?.avatar : undefined));
+  const peerHasNumber = usePrefsStore(s => kind === 'direct' && !!s.profiles[peerKey]?.sim);
   const prefs = usePrefsStore(s => s.prefs[conversationId]);
   const group = useGroupsStore(s => (kind === 'group' ? s.groups.find(g => g.id === conversationId) : undefined));
   const paired = usePairingStore(s => s.paired);
@@ -315,6 +366,11 @@ export default function ConversationScreen() {
    * If the keyboard was up when it was opened, it takes the keyboard's place instead (same spot, so nothing moves either).
    */
   const [attachInFlow, setAttachInFlow] = useState(false);
+  /** The emoji / GIF / sticker panel (it shares the attach panel's place under the message box); null = closed. */
+  const [chatPanel, setChatPanel] = useState<PanelTab | null>(null);
+  const lastPanelTab = useRef<PanelTab>('emoji');
+  /** A sticker, GIF or photo tapped in the chat: its pop-up (to keep it). */
+  const [picSheet, setPicSheet] = useState<ChatMessage | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // Which pin the bar shows (0 = the newest); it starts again at the newest whenever the number of pins changes.
@@ -350,6 +406,10 @@ export default function ConversationScreen() {
   // Height of the floating message box, so the last message is never hidden behind it.
   const [dockH, setDockH] = useState(0);
   const [photoSpoiler, setPhotoSpoiler] = useState(false);
+  const [photoHd, setPhotoHd] = useState(false);
+  const [hdBusy, setHdBusy] = useState(false);
+  /** Goes up each time photos have just been upgraded to HD, so the preview plays its dust animation. */
+  const [hdPulse, setHdPulse] = useState(0);
   /** Photo timer for the next send: 0 = none, -1 = one look, otherwise seconds after they open it. */
   const [photoTimer, setPhotoTimer] = useState(0);
   const [editKey, setEditKey] = useState<string | null>(null);
@@ -365,7 +425,15 @@ export default function ConversationScreen() {
   const [viewLeft, setViewLeft] = useState(0);
   const [viewCap, setViewCap] = useState('');
   /** An album open in the swipeable viewer: its photos (as they were when opened) and which one is showing. */
-  const [gallery, setGallery] = useState<{images: string[]; index: number} | null>(null);
+  const [gallery, setGallery] = useState<{images: string[]; ids: string[]; index: number} | null>(null);
+  /** The message whose photo is open (so an HD copy that arrives while it is open replaces what is shown). */
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  // Send later: the menu on the send button, the time picker (for a new message or to move a waiting one), and the waiting list.
+  const [laterMenu, setLaterMenu] = useState(false);
+  const [picker, setPicker] = useState<{id?: string; at?: number} | null>(null);
+  const [waitingOpen, setWaitingOpen] = useState(false);
+  const scheduledAll = useScheduleStore(s => s.items);
+  const waiting = scheduledFor(scheduledAll, conversationId);
   const [disOpen, setDisOpen] = useState(false);
   const [sel, setSel] = useState({start: 0, end: 0});
   const [forcedSel, setForcedSel] = useState<{start: number; end: number} | undefined>(undefined);
@@ -421,7 +489,7 @@ export default function ConversationScreen() {
       : typingNow
         ? 'typing…'
         : kind === 'nearby'
-          ? `${devices.length} in range`
+          ? `${deviceCount} in range`
           : kind === 'group'
             ? groupTypers
               ? typersText
@@ -683,6 +751,7 @@ export default function ConversationScreen() {
               <Txt variant="subtitle" numberOfLines={1} style={{flexShrink: 1}}>
                 {title}
               </Txt>
+              {peerHasNumber ? <Icon name="sim" size={14} color={colors.textSecondary} /> : null}
               {muted ? <Icon name="bellOff" size={12} color={colors.textMuted} /> : null}
             </View>
             <View style={styles.statusRow}>
@@ -720,11 +789,13 @@ export default function ConversationScreen() {
     conversationId,
     peerAvatar,
     knownAvatar,
+    peerHasNumber,
     selecting,
     selected,
     blocked,
     muted,
-    messages,
+    // The header only reads the messages while some are selected; otherwise a photo coming in rebuilt it for nothing.
+    selecting ? messages : null,
     connected,
     lockedOut,
     isSelf,
@@ -805,8 +876,24 @@ export default function ConversationScreen() {
   useEffect(() => {
     if (selecting || searching) {
       setAttachOpen(false);
+      setChatPanel(null);
     }
   }, [selecting, searching]);
+
+  useEffect(() => useStickerStore.getState().hydrate(), []);
+
+  // The keyboard and the emoji panel share the same spot: typing closes the panel.
+  useEffect(() => {
+    if (!chatPanel) {
+      return undefined;
+    }
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      if (TextInput.State.currentlyFocusedInput?.() === (inputRef.current as unknown)) {
+        setChatPanel(null);
+      }
+    });
+    return () => sub.remove();
+  }, [chatPanel]);
 
   useEffect(() => {
     if (!attachOpen) {
@@ -855,6 +942,10 @@ export default function ConversationScreen() {
         }
         return true;
       }
+      if (chatPanel) {
+        setChatPanel(null);
+        return true;
+      }
       if (editing) {
         setEditing(null);
         setText('');
@@ -864,7 +955,7 @@ export default function ConversationScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [selecting, searching, editing, attachOpen, attachExpanded]);
+  }, [selecting, searching, editing, attachOpen, attachExpanded, chatPanel]);
 
   const allCalls = useCallLogStore(s => s.calls);
   const callsHere = useMemo(
@@ -947,6 +1038,56 @@ export default function ConversationScreen() {
 
   // The list is inverted (grows upward from the bottom) so it opens on the newest message; it needs newest first.
   const listRows = useMemo(() => [...rows].reverse(), [rows]);
+
+  // Group chats: the sender's picture stays in view along a run of their messages (see StickyAvatars).
+  const runs = useMemo(() => (kind === 'group' ? buildRuns(rows) : []), [rows, kind]);
+  /** Where each row on screen sits in the list, filled in by the row wrapper below. */
+  const boxes = useRef<RowBoxes>(new Map());
+  const stickyApi = useRef<StickyApi | null>(null);
+  const scrollY = useSharedValue(0);
+  const viewH = useSharedValue(0);
+  const dockSV = useSharedValue(0);
+  const [listTop, setListTop] = useState(0);
+  useEffect(() => {
+    dockSV.value = dockH;
+  }, [dockH, dockSV]);
+  const onListScroll = useAnimatedScrollHandler(e => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const onRowsShown = useRef(({viewableItems}: {viewableItems: {key?: string | null}[]}) => {
+    stickyApi.current?.setVisible(viewableItems.map(v => String(v.key)));
+  }).current;
+  const Cell = useRef(function Cell({
+    cellKey,
+    children,
+    onLayout,
+    style,
+  }: {
+    cellKey: string;
+    children?: React.ReactNode;
+    onLayout?: (e: LayoutChangeEvent) => void;
+    style?: StyleProp<ViewStyle>;
+  }) {
+    useEffect(
+      () => () => {
+        boxes.current.delete(cellKey);
+      },
+      [cellKey],
+    );
+    return (
+      <Reanimated.View
+        layout={CELL_LAYOUT}
+        style={style}
+        onLayout={e => {
+          boxes.current.set(cellKey, {y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height});
+          stickyApi.current?.moved();
+          onLayout?.(e);
+        }}
+      >
+        {children}
+      </Reanimated.View>
+    );
+  }).current;
 
   const startReply = (m: ChatMessage) => {
     setReplyTo({name: m.mine ? 'You' : m.fromName, text: previewOf(m)});
@@ -1034,6 +1175,25 @@ export default function ConversationScreen() {
     await sendText(conversationId, kind, t, r);
   };
 
+  /** Keep the typed message and send it at `at` instead of now. */
+  const scheduleText = (at: number) => {
+    const t = serialize(text, masks).trim();
+    setLaterMenu(false);
+    setPicker(null);
+    if (!t) {
+      return;
+    }
+    const made = useScheduleStore.getState().add({conversationId, kind, text: t, reply: replyTo ?? undefined, at});
+    if (!made) {
+      toast('Couldn’t schedule that. Up to 30 messages can wait at a time');
+      return;
+    }
+    useChatStore.getState().setTyping(conversationId, false);
+    clearComposer();
+    setReplyTo(null);
+    toast('Will send ' + whenLabel(at));
+  };
+
   /** Put chosen things in the tray (up to MAX_OUT) and say so if some were left out. */
   const addToTray = (items: Outgoing[], skipped: number) => {
     const room = MAX_OUT - outbox.length;
@@ -1042,6 +1202,8 @@ export default function ConversationScreen() {
     if (taken.length) {
       if (outbox.length === 0) {
         setPhotoSpoiler(false);
+        setPhotoHd(false);
+        setHdPulse(0);
         setPhotoTimer(0);
       }
       setOutbox(o => [...o, ...taken]);
@@ -1055,6 +1217,52 @@ export default function ConversationScreen() {
     }
   };
 
+  /** The original photo as an HD copy, or null when it cannot be read or will not fit even after shrinking a little. */
+  const encodeHd = async (uri: string): Promise<string | null> => {
+    for (const step of HD_STEPS) {
+      const b64 = await mediaFiles.galleryPhoto(uri, step.maxDim, step.quality);
+      if (b64 && b64.length <= MAX_HD_PHOTO_BYTES) {
+        return b64;
+      }
+    }
+    return null;
+  };
+
+  /** Switch the untouched photos in `list` to HD (on) or back to standard (off). Photos that were turned or edited keep what they are. */
+  const applyHd = async (list: Outgoing[], on: boolean): Promise<Outgoing[]> =>
+    Promise.all(
+      list.map(async it => {
+        if (it.kind !== 'photo' || !it.uri || it.edited || !!it.hd === on) {
+          return it;
+        }
+        const b64 = on ? await encodeHd(it.uri) : await mediaFiles.galleryPhoto(it.uri);
+        return b64 ? {...it, base64: b64, hd: on || undefined} : it;
+      }),
+    );
+
+  /** New photos join the tray as HD when HD is already on. */
+  const withHd = async (list: Outgoing[]): Promise<Outgoing[]> => (photoHd ? applyHd(list, true) : list);
+
+  const toggleHd = async (on: boolean) => {
+    setPhotoHd(on);
+    setHdBusy(true);
+    const next = await applyHd(outbox, on);
+    const changed = next.filter((x, i) => x !== outbox[i]);
+    setOutbox(o => o.map(x => next.find(n => n.key === x.key) ?? x));
+    setHdBusy(false);
+    if (on && changed.length > 0) {
+      setHdPulse(n => n + 1);
+    }
+    const left = outbox.filter(x => x.kind === 'photo' && (x.edited || !x.uri)).length;
+    if (left > 0) {
+      toast(
+        left === 1
+          ? 'One photo was edited, so it stays as it is'
+          : left + ' photos were edited, so they stay as they are',
+      );
+    }
+  };
+
   const attachPhoto = async () => {
     setAttachOpen(false);
     const room = MAX_OUT - outbox.length;
@@ -1064,7 +1272,9 @@ export default function ConversationScreen() {
     const r = await pickChatPhotos(room);
     if (r.ok) {
       addToTray(
-        r.photos.map(p => ({key: String(outKey++), kind: 'photo' as const, base64: p})),
+        await withHd(
+          r.photos.map((p, i) => ({key: String(outKey++), kind: 'photo' as const, base64: p, uri: r.uris[i]})),
+        ),
         r.skipped,
       );
     } else if (r.reason === 'error') {
@@ -1079,7 +1289,7 @@ export default function ConversationScreen() {
     }
     const r = await takeChatPhoto();
     if (r.ok) {
-      addToTray([{key: String(outKey++), kind: 'photo', base64: r.base64}], 0);
+      addToTray(await withHd([{key: String(outKey++), kind: 'photo', base64: r.base64, uri: r.uri}]), 0);
     } else if (r.reason === 'too-large') {
       toast('That photo is too large to send');
     }
@@ -1115,7 +1325,7 @@ export default function ConversationScreen() {
       if (g.kind === 'image') {
         const b64 = await mediaFiles.galleryPhoto(g.uri);
         if (b64 && b64.length <= MAX_PHOTO_BYTES) {
-          out.push({key: String(outKey++), kind: 'photo', base64: b64});
+          out.push({key: String(outKey++), kind: 'photo', base64: b64, uri: g.uri});
         } else {
           skipped++;
         }
@@ -1128,7 +1338,7 @@ export default function ConversationScreen() {
         }
       }
     }
-    addToTray(out, skipped);
+    addToTray(await withHd(out), skipped);
   };
 
   const startRecording = async () => {
@@ -1401,8 +1611,20 @@ export default function ConversationScreen() {
       const reply = i === 0 ? r : undefined; // only the first one quotes the message being replied to
       const caption = i === 0 && cap ? cap : undefined; // one caption, on the first item, inside the same message
       if (it.kind === 'photo') {
-        await sendImage(conversationId, kind, it.base64, reply, {
+        // An HD photo goes out as a small preview first; the sharp copy follows when the other person asks for it.
+        let preview = it.base64;
+        let sharp: string | undefined;
+        if (it.hd && it.uri) {
+          const small = await mediaFiles.galleryPhoto(it.uri);
+          if (small && small.length < it.base64.length) {
+            preview = small;
+            sharp = it.base64;
+          }
+        }
+        await sendImage(conversationId, kind, preview, reply, {
           spoiler,
+          hd: it.hd,
+          hdData: sharp,
           viewOnce: timer !== 0,
           viewSecs: timer > 0 ? timer : undefined,
           caption,
@@ -1422,13 +1644,124 @@ export default function ConversationScreen() {
     }
     const r = await mediaFiles.rotatePhoto(it.base64, 90);
     if (r) {
-      setOutbox(o => o.map(x => (x.key === key && x.kind === 'photo' ? {...x, base64: r} : x)));
+      setOutbox(o => o.map(x => (x.key === key && x.kind === 'photo' ? {...x, base64: r, edited: true} : x)));
     } else {
       toast('Couldn’t turn that photo');
     }
   };
 
+  // ---- emoji, stickers and GIFs ---------------------------------------------------------------------------------
+
+  /** Open the emoji / GIF / sticker panel in the keyboard's place, on the tab used last; or close it (the keyboard comes back). */
+  const toggleChatPanel = () => {
+    if (chatPanel) {
+      setChatPanel(null);
+      inputRef.current?.focus(); // the keyboard comes back
+      return;
+    }
+    setAttachOpen(false);
+    // Below the message box, in the keyboard's place (like WhatsApp and Telegram): the box stays in view, so what is typed or
+    // picked shows there, and the button next to it brings the keyboard back.
+    setAttachInFlow(true);
+    Keyboard.dismiss();
+    setChatPanel(lastPanelTab.current);
+  };
+
+  const showPanelTab = (tab: PanelTab) => {
+    lastPanelTab.current = tab;
+    setChatPanel(tab);
+  };
+
+  /** Type an emoji where the cursor is. */
+  const putEmoji = (emoji: string) => {
+    const r = insertAt(text, sel.start, sel.end, emoji, 500);
+    if (!r) {
+      return;
+    }
+    onType(r.text);
+    setForcedSel({start: r.cursor, end: r.cursor});
+  };
+
+  /** The panel's delete button: the emoji (or letter) before the cursor, or the selection. */
+  const backspaceEmoji = () => {
+    const r = deleteBefore(text, sel.start, sel.end);
+    if (r.text === text) {
+      return;
+    }
+    onType(r.text);
+    setForcedSel({start: r.cursor, end: r.cursor});
+  };
+
+  /** Send a sticker or a saved GIF from the panel. The panel stays open so several can be sent. */
+  const sendPicture = async (kindOfPicture: 'sticker' | 'gif', id: string, mime: string) => {
+    if (kind === 'nearby') {
+      toast('Pictures can’t be sent in the open room');
+      return;
+    }
+    const data = await useStickerStore.getState().dataOf(kindOfPicture, id);
+    if (!data) {
+      toast(kindOfPicture === 'gif' ? 'That GIF is no longer saved' : 'That sticker is no longer saved');
+      return;
+    }
+    const r = replyTo ?? undefined;
+    setReplyTo(null);
+    if (kindOfPicture === 'sticker') {
+      useStickerStore.getState().used(id);
+    }
+    await sendImage(conversationId, kind, data, r, {media: kindOfPicture, mime});
+  };
+
+  /** Send a GIF or sticker picked in the online search: download it first, then send it like any other. */
+  const sendOnline = async (pic: OnlinePicture) => {
+    if (kind === 'nearby') {
+      toast('Pictures can’t be sent in the open room');
+      return;
+    }
+    const got = await downloadPicture(pic, onlineMaxBytes(pic.kind));
+    if (!got) {
+      toast('Couldn’t get that one. Check your internet');
+      return;
+    }
+    if ('tooLarge' in got) {
+      toast('That one is too big to send');
+      return;
+    }
+    const r = replyTo ?? undefined;
+    setReplyTo(null);
+    await sendImage(conversationId, kind, got.b64, r, {media: pic.kind, mime: got.mime});
+  };
+
+  /** Send a whole pack: its stickers go together as one album, shown on the other side as a card with "Add pack". */
+  const sharePack = async (packId: string) => {
+    const pack = useStickerStore.getState().packs.find(p => p.id === packId);
+    if (!pack || pack.items.length < 2) {
+      return;
+    }
+    if (kind === 'nearby') {
+      toast('Pictures can’t be sent in the open room');
+      return;
+    }
+    const g = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    toast(`Sending “${pack.name}”`);
+    for (let i = 0; i < pack.items.length; i++) {
+      const item = pack.items[i];
+      const data = await useStickerStore.getState().dataOf('sticker', item.id);
+      if (data) {
+        await sendImage(conversationId, kind, data, undefined, {
+          media: 'sticker',
+          mime: item.mime,
+          pack: pack.name,
+          album: {g, i, n: pack.items.length},
+        });
+      }
+    }
+  };
+
   const openPhoto = (m: ChatMessage) => {
+    if (m.media) {
+      setPicSheet(m); // a sticker or a GIF: its pop-up (keep it), not the photo viewer
+      return;
+    }
     if (!m.image) {
       return;
     }
@@ -1443,6 +1776,7 @@ export default function ConversationScreen() {
       setViewLeft(m.viewSecs ?? 0);
     }
     setViewing(m.image);
+    setViewingId(m.id);
   };
 
   /** Open the swipeable viewer on one photo of an album (only the photos that have arrived can be opened). */
@@ -1457,11 +1791,12 @@ export default function ConversationScreen() {
       return;
     }
     setViewCap(members.find(m => m.caption)?.caption ?? '');
-    setGallery({images: have.map(m => m.image as string), index: at});
+    setGallery({images: have.map(m => m.image as string), ids: have.map(m => m.id), index: at});
   };
 
   const closeViewer = () => {
     setViewing(null);
+    setViewingId(null);
     setGallery(null);
     if (viewingOnce) {
       useChatStore.getState().markOpened(conversationId, kind, viewingOnce);
@@ -1471,7 +1806,13 @@ export default function ConversationScreen() {
     }
   };
 
-  const curImage = gallery ? (gallery.images[gallery.index] ?? null) : viewing;
+  // What is open is read from the live message, so a sharp HD copy that finishes downloading replaces the preview.
+  const liveImage = (id: string | null | undefined, was: string | null) =>
+    (id ? messages.find(m => m.id === id)?.image : undefined) ?? was;
+  const galleryImages = gallery ? gallery.images.map((img, i) => liveImage(gallery.ids[i], img) ?? img) : [];
+  const curId = gallery ? gallery.ids[gallery.index] : viewingId;
+  const curMsg = curId ? messages.find(m => m.id === curId) : undefined;
+  const curImage = gallery ? (galleryImages[gallery.index] ?? null) : liveImage(viewingId, viewing);
 
   // A timed photo counts down while it is open, and closes (and is deleted) at zero.
   useEffect(() => {
@@ -1594,8 +1935,7 @@ export default function ConversationScreen() {
     const m = messages.find(x => x.id === p.mid);
     const thumb =
       m && !m.viewOnce ? (m.type === 'image' ? m.image : m.type === 'file' ? m.file?.thumb : undefined) : undefined;
-    const time = m ? new Date(m.timestamp).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}) : '';
-    return {...p, thumb, when: m ? `${dayLabel(m.timestamp)} · ${time}` : ''};
+    return {...p, thumb};
   });
   const pinIds = new Set(pinList.map(p => p.mid));
   const canPin =
@@ -1658,6 +1998,40 @@ export default function ConversationScreen() {
     ]);
   };
 
+  // What every bubble is given. These are the same functions for as long as the chat is open, and each one calls the newest
+  // version of the real handler, so a bubble is only redrawn when something it shows has changed (not on every key typed).
+  const latest = useRef<BubbleHandlers>(null as never);
+  latest.current = {
+    // Long-press selects the message and starts selecting: tap more messages to add them. No pop-up list.
+    onLongPress: msg => {
+      if (selecting) {
+        toggleSelect(msg.id);
+      } else {
+        Vibration.vibrate(15);
+        Keyboard.dismiss();
+        setSelecting(true);
+        setSelected(albumMembers(msg).map(x => x.id));
+      }
+    },
+    onToggle: toggleSelect,
+    onReply: startReply,
+    onOpenImage: openPhoto,
+    onJump: jumpToQuote,
+    onShowReactions: id => setReactionsFor(id),
+    onReveal: id => setRevealed(prev => [...prev, id]),
+    onOpenAlbum: openAlbum,
+  };
+  const bubbleFns = useRef({
+    onLongPress: (...a: Parameters<BubbleProps['onLongPress']>) => latest.current.onLongPress(...a),
+    onToggle: (...a: Parameters<BubbleProps['onToggle']>) => latest.current.onToggle(...a),
+    onReply: (...a: Parameters<BubbleProps['onReply']>) => latest.current.onReply(...a),
+    onOpenImage: (...a: Parameters<BubbleProps['onOpenImage']>) => latest.current.onOpenImage(...a),
+    onJump: (...a: Parameters<BubbleProps['onJump']>) => latest.current.onJump(...a),
+    onShowReactions: (...a: Parameters<BubbleProps['onShowReactions']>) => latest.current.onShowReactions(...a),
+    onReveal: (...a: Parameters<BubbleProps['onReveal']>) => latest.current.onReveal(...a),
+    onOpenAlbum: (...a: Parameters<BubbleProps['onOpenAlbum']>) => latest.current.onOpenAlbum(...a),
+  }).current;
+
   const renderRow = ({item}: {item: Row}) => {
     if (item.kind === 'date') {
       return (
@@ -1698,48 +2072,19 @@ export default function ConversationScreen() {
         msg={item.msg}
         grouped={item.grouped}
         showSender={item.showSender}
-        // In a group everybody's messages show their picture (the first of a run), so two people with the same name are easy to tell apart.
-        groupAvatar={
-          kind === 'group' && !item.msg.mine
-            ? item.showSender
-              ? {
-                  name: item.msg.fromName,
-                  seed: item.msg.from,
-                  uri:
-                    usePeersStore.getState().peers[item.msg.from]?.avatar ??
-                    usePrefsStore.getState().profiles[item.msg.from]?.avatar,
-                }
-              : null
-            : undefined
-        }
-        onOpenPerson={key => nav.navigate('Contact', {publicKey: key})}
+        // In a group everybody else's messages leave room for the sender's picture, which StickyAvatars draws over the list.
+        pictureColumn={kind === 'group' && !item.msg.mine}
         flash={!!flashId && (item.msg.id === flashId || !!item.album?.some(a => a.id === flashId))}
         pinned={pinIds.has(item.msg.id) || !!item.album?.some(a => pinIds.has(a.id))}
         selecting={selecting}
         selected={(item.album ?? [item.msg]).every(x => selected.includes(x.id))}
         album={item.album}
-        onOpenAlbum={openAlbum}
         reactions={aggregate((reactions[item.msg.id] ?? []).map(r => r.emoji))}
-        votes={votes[item.msg.id] ?? {}}
+        votes={votes[item.msg.id] ?? NO_VOTES}
+        // (Only ever changes with the conversation, which a bubble is never moved between, so it is not compared.)
         onVote={i => vote(conversationId, kind, item.msg.id, i)}
-        // Long-press selects the message and starts selecting: tap more messages to add them. No pop-up list.
-        onLongPress={msg => {
-          if (selecting) {
-            toggleSelect(msg.id);
-          } else {
-            Vibration.vibrate(15);
-            Keyboard.dismiss();
-            setSelecting(true);
-            setSelected(albumMembers(msg).map(x => x.id));
-          }
-        }}
-        onToggle={toggleSelect}
-        onReply={startReply}
         revealed={revealed.includes(item.msg.id)}
-        onReveal={id => setRevealed(prev => [...prev, id])}
-        onOpenImage={openPhoto}
-        onJump={jumpToQuote}
-        onShowReactions={id => setReactionsFor(id)}
+        {...bubbleFns}
       />
     );
   };
@@ -1832,6 +2177,27 @@ export default function ConversationScreen() {
                 .map(x => x.image)
                 .filter((s): s is string => !!s);
               void (imgs.length > 1 ? saveAll(imgs) : saveImage(singleMsg.image!));
+              exitSelecting();
+            },
+          },
+        ]
+      : []),
+    // Keep a sticker, a photo (as a sticker) or a GIF: it goes into My stickers / Saved GIFs. A shared pack has its own button.
+    ...(singleMsg &&
+    !secret &&
+    singleMsg.type === 'image' &&
+    singleMsg.image &&
+    !singleMsg.viewOnce &&
+    albumMembers(singleMsg).length <= 1
+      ? [
+          {
+            icon: 'sticker' as IconName,
+            label: singleMsg.media === 'gif' ? 'Save GIF' : 'Add to stickers',
+            onPress: () => {
+              const img = singleMsg.image!;
+              void (singleMsg.media === 'gif' ? saveGif(img, singleMsg.mime) : addToStickers(img, singleMsg.mime)).then(
+                toast,
+              );
               exitSelecting();
             },
           },
@@ -1951,6 +2317,27 @@ export default function ConversationScreen() {
       />
     ) : null;
 
+  const chatPanelEl =
+    chatPanel && !editing ? (
+      <ChatPanel
+        height={kbHeight}
+        tab={chatPanel}
+        onTab={showPanelTab}
+        onEmoji={putEmoji}
+        onBackspace={backspaceEmoji}
+        onSticker={s => void sendPicture('sticker', s.id, s.mime)}
+        onGif={(id, mime) => void sendPicture('gif', id, mime)}
+        onOnline={pic => void sendOnline(pic)}
+        onSharePack={id => void sharePack(id)}
+        onManage={() => {
+          setChatPanel(null);
+          nav.navigate('StickerManager');
+        }}
+      />
+    ) : null;
+  // Whichever panel is open takes the keyboard's place.
+  const panelEl = attachPanel ?? chatPanelEl;
+
   return (
     <FileCtx.Provider value={fileCtxValue}>
       <KeyboardAvoidingView
@@ -1961,27 +2348,41 @@ export default function ConversationScreen() {
         <Screen padded={false} edges={['left', 'right']} bottomClear={false} aurora={false}>
           <Wallpaper kind={wallpaper} photo={wpPhoto} opacity={wpOpacity} blur={wpBlur} />
 
-          <Reanimated.FlatList
+          <RowList
             ref={listRef}
             data={listRows}
             inverted
-            itemLayoutAnimation={LinearTransition.duration(200)}
+            CellRendererComponent={Cell}
+            onScroll={onListScroll}
+            scrollEventThrottle={16}
+            onViewableItemsChanged={onRowsShown}
+            onLayout={e => {
+              viewH.value = e.nativeEvent.layout.height;
+              setListTop(e.nativeEvent.layout.y);
+            }}
             // Tapping the chat puts the attach panel away, like tapping out of the keyboard.
             onTouchStart={e => {
               tapAt.current = {x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, t: Date.now()};
             }}
             onTouchEnd={e => {
               if (
-                attachOpen &&
+                (attachOpen || chatPanel) &&
                 Math.abs(e.nativeEvent.pageX - tapAt.current.x) + Math.abs(e.nativeEvent.pageY - tapAt.current.y) <
                   10 &&
                 Date.now() - tapAt.current.t < 300
               ) {
                 setAttachOpen(false);
+                setChatPanel(null);
               }
             }}
             keyExtractor={r => r.id}
             renderItem={renderRow}
+            // Draw about a screenful or two at first and a few screens around what is visible (the default keeps ten screens
+            // of heavy bubbles alive on each side).
+            initialNumToRender={14}
+            maxToRenderPerBatch={10}
+            windowSize={11}
+            updateCellsBatchingPeriod={40}
             showsVerticalScrollIndicator={false}
             // Room for the floating message box (this is the bottom of the chat, because the list is inverted).
             ListHeaderComponent={<View style={{height: dockH}} />}
@@ -2031,6 +2432,20 @@ export default function ConversationScreen() {
             }
           />
 
+          {kind === 'group' ? (
+            <StickyAvatars
+              runs={runs}
+              boxes={boxes}
+              apiRef={stickyApi}
+              scrollY={scrollY}
+              viewH={viewH}
+              dock={dockSV}
+              top={listTop}
+              selecting={selecting}
+              onOpen={key => nav.navigate('Contact', {publicKey: key})}
+            />
+          ) : null}
+
           {/* A call is going on in this group: tap to join it (it was started by somebody else, or you left it). */}
           {liveCall && !selecting ? (
             <Reanimated.View entering={FadeInUp.duration(240)} exiting={FadeOutUp.duration(160)} style={styles.callBar}>
@@ -2069,7 +2484,7 @@ export default function ConversationScreen() {
             <Reanimated.View
               entering={FadeInUp.duration(240)}
               exiting={FadeOutUp.duration(160)}
-              style={[styles.pinBar, liveCall ? {top: spacing.xs + 62} : null]}
+              style={[styles.pinBar, liveCall ? {top: 62} : null]}
             >
               <Pressable
                 onPress={() => {
@@ -2101,7 +2516,6 @@ export default function ConversationScreen() {
                 <View style={{flex: 1}}>
                   <Txt variant="label" tone="accent" numberOfLines={1}>
                     {pinList.length > 1 ? `Pinned message #${pinNumber}` : 'Pinned message'}
-                    {pinNow.when ? `  ·  ${pinNow.when}` : ''}
                   </Txt>
                   <Txt variant="caption" tone="secondary" numberOfLines={1}>
                     {pinNow.who === 'You' || kind === 'direct' ? '' : `${pinNow.who}: `}
@@ -2321,6 +2735,27 @@ export default function ConversationScreen() {
                     </Pressable>
                   </Reanimated.View>
                 ) : null}
+                {waiting.length > 0 && !editing && !replyTo ? (
+                  <Reanimated.View entering={FadeInDown.duration(200)} exiting={FadeOutDown.duration(140)}>
+                    <Pressable
+                      onPress={() => setWaitingOpen(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${waiting.length} scheduled messages`}
+                      style={styles.replyBar}
+                    >
+                      <Icon name="clock" size={18} color={colors.primary} />
+                      <View style={styles.replyBarText}>
+                        <Txt variant="label" tone="accent">
+                          {waiting.length === 1 ? '1 scheduled message' : `${waiting.length} scheduled messages`}
+                        </Txt>
+                        <Txt variant="caption" tone="muted" numberOfLines={1}>
+                          Next: {whenLabel(waiting[0].at)}
+                        </Txt>
+                      </View>
+                      <Icon name="chevronRight" size={18} color={colors.textSecondary} />
+                    </Pressable>
+                  </Reanimated.View>
+                ) : null}
 
                 {recording !== null && locked ? (
                   <View style={styles.lockPanel}>
@@ -2384,9 +2819,25 @@ export default function ConversationScreen() {
                         </View>
                       ) : (
                         <View style={styles.boxRow}>
+                          {editing ? null : (
+                            <Pressy
+                              onPress={toggleChatPanel}
+                              accessibilityRole="button"
+                              accessibilityLabel={chatPanel ? 'Back to the keyboard' : 'Emoji, GIFs and stickers'}
+                              scaleTo={0.9}
+                              style={styles.clip}
+                            >
+                              <Icon
+                                name={chatPanel ? 'keyboard' : 'smile'}
+                                size={22}
+                                color={chatPanel ? colors.primaryBright : colors.textSecondary}
+                              />
+                            </Pressy>
+                          )}
                           <TextInput
                             ref={inputRef}
-                            style={styles.input}
+                            // Between the two round-icon buttons the text keeps equal room on both sides.
+                            style={[styles.input, !editing && {paddingHorizontal: spacing.xs}]}
                             placeholder={editing ? 'Edit message…' : 'Write a message'}
                             placeholderTextColor={colors.textMuted}
                             onChangeText={onType}
@@ -2415,7 +2866,8 @@ export default function ConversationScreen() {
                                   return;
                                 }
                                 // Photo access is asked (once) first, while the chat is still; the panel opens after the answer.
-                                const keyboardUp = Keyboard.isVisible();
+                                const keyboardUp = Keyboard.isVisible() || !!chatPanel;
+                                setChatPanel(null);
                                 void askGalleryOnce().then(() => {
                                   setAttachInFlow(keyboardUp);
                                   Keyboard.dismiss();
@@ -2437,12 +2889,12 @@ export default function ConversationScreen() {
                       <Reanimated.View entering={ZoomIn.duration(170)}>
                         <Pressy
                           onPress={submit}
+                          onLongPress={editing || kind === 'nearby' ? undefined : () => setLaterMenu(true)}
                           accessibilityRole="button"
-                          accessibilityLabel={editing ? 'Save edit' : 'Send'}
+                          accessibilityLabel={editing ? 'Save edit' : 'Send. Hold to send later'}
                           scaleTo={0.92}
                           style={[styles.tile, styles.tileOn, styles.sendRing]}
                         >
-                          <Rim size={48} />
                           <Icon name={editing ? 'check' : 'send'} size={21} color={colors.onPrimary} />
                         </Pressy>
                       </Reanimated.View>
@@ -2489,7 +2941,6 @@ export default function ConversationScreen() {
                             {transform: [{translateX: slide.x}, {translateY: slide.y}]},
                           ]}
                         >
-                          <Rim size={48} />
                           <Icon name="mic" size={22} color={colors.onPrimary} />
                         </Animated.View>
                       </Reanimated.View>
@@ -2497,7 +2948,7 @@ export default function ConversationScreen() {
                   </View>
                 )}
                 {/* The keyboard was up: the panel takes its place, in the same spot. */}
-                {attachInFlow ? attachPanel : null}
+                {attachInFlow ? panelEl : null}
               </>
             )}
           </View>
@@ -2505,7 +2956,7 @@ export default function ConversationScreen() {
           {/* Otherwise it floats over the bottom of the chat and takes no room: the chat does not move. */}
           {!attachInFlow && !blocked && connected && !selecting && !(secret && secret.status !== 'ready') ? (
             <View style={styles.attachOverlay} pointerEvents="box-none">
-              {attachPanel}
+              {panelEl}
             </View>
           ) : null}
         </Screen>
@@ -2523,6 +2974,8 @@ export default function ConversationScreen() {
             />
           ))}
         </Popover>
+
+        <PictureSheet msg={picSheet} onClose={() => setPicSheet(null)} />
 
         <Sheet visible={emojiOpen} onClose={() => setEmojiOpen(false)} title="React with…">
           <View style={styles.emojiGrid}>
@@ -2576,6 +3029,78 @@ export default function ConversationScreen() {
             </Txt>
           ) : null}
         </Sheet>
+
+        <Popover visible={laterMenu} onClose={() => setLaterMenu(false)} align="right" from="bottom">
+          {quickChoices().map(c => (
+            <PopoverItem
+              key={c.key}
+              icon="clock"
+              label={c.label}
+              value={whenLabel(c.at)}
+              onPress={() => scheduleText(c.at)}
+            />
+          ))}
+          <PopoverItem
+            icon="edit"
+            label="Pick date and time"
+            onPress={() => {
+              setLaterMenu(false);
+              setPicker({});
+            }}
+          />
+          {waiting.length > 0 ? (
+            <PopoverItem
+              icon="send"
+              label="Scheduled messages"
+              value={String(waiting.length)}
+              onPress={() => {
+                setLaterMenu(false);
+                setWaitingOpen(true);
+              }}
+            />
+          ) : null}
+        </Popover>
+
+        <SchedulePicker
+          visible={!!picker}
+          onClose={() => setPicker(null)}
+          initial={picker?.at}
+          confirmLabel={picker?.id ? 'Move' : 'Schedule'}
+          onPick={at => {
+            if (picker?.id) {
+              useScheduleStore.getState().retime(picker.id, at);
+              setPicker(null);
+              toast('Moved to ' + whenLabel(at));
+            } else {
+              scheduleText(at);
+            }
+          }}
+        />
+
+        <ScheduledSheet
+          visible={waitingOpen}
+          onClose={() => setWaitingOpen(false)}
+          items={waiting}
+          onSendNow={id => {
+            useScheduleStore.getState().sendNow(id);
+            if (useScheduleStore.getState().items.some(x => x.id === id)) {
+              toast('Couldn’t send. This chat is not connected');
+            }
+            if (waiting.length <= 1) {
+              setWaitingOpen(false);
+            }
+          }}
+          onMove={id => {
+            setWaitingOpen(false);
+            setPicker({id, at: waiting.find(x => x.id === id)?.at});
+          }}
+          onDelete={id => {
+            useScheduleStore.getState().remove(id);
+            if (waiting.length <= 1) {
+              setWaitingOpen(false);
+            }
+          }}
+        />
 
         <Popover visible={moreOpen} onClose={() => setMoreOpen(false)} align="right">
           <PopoverItem
@@ -2684,7 +3209,7 @@ export default function ConversationScreen() {
           gallery={
             gallery
               ? {
-                  images: gallery.images,
+                  images: galleryImages,
                   index: gallery.index,
                   onIndex: i => setGallery(g => (g ? {...g, index: i} : g)),
                 }
@@ -2693,12 +3218,29 @@ export default function ConversationScreen() {
           onClose={closeViewer}
           onSave={
             gallery
-              ? () => void saveAll(gallery.images)
-              : viewing && !viewingOnce
-                ? () => void saveImage(viewing)
+              ? () => void saveAll(galleryImages)
+              : viewing && !viewingOnce && curImage
+                ? () => {
+                    if (curMsg?.hdPending) {
+                      // Saving gives the sharp copy: fetch it first.
+                      useChatStore.getState().requestHd(curMsg.conversationId, curMsg.convKind, curMsg.id);
+                      toast('Getting the HD photo first. Tap save again when it is done');
+                      return;
+                    }
+                    void saveImage(curImage);
+                  }
                 : undefined
           }
           saveLabel={gallery && gallery.images.length > 1 ? `Save all ${gallery.images.length} photos` : undefined}
+          hd={
+            curMsg?.hdPending && !viewingOnce
+              ? {
+                  label: `Download HD · ${formatBytes(Math.round(curMsg.hdPending.size * 0.75))}`,
+                  progress: curMsg.hdProgress,
+                  onGet: () => useChatStore.getState().requestHd(curMsg.conversationId, curMsg.convKind, curMsg.id),
+                }
+              : undefined
+          }
           actions={
             curImage && !viewingOnce
               ? [
@@ -2745,6 +3287,10 @@ export default function ConversationScreen() {
           maxItems={MAX_OUT}
           spoiler={photoSpoiler}
           onSpoiler={setPhotoSpoiler}
+          hd={photoHd}
+          onHd={v => void toggleHd(v)}
+          hdBusy={hdBusy}
+          hdPulse={hdPulse}
           timer={kind === 'direct' ? photoTimer : undefined}
           onTimer={setPhotoTimer}
           onRotate={key => void rotateItem(key)}
@@ -2774,7 +3320,9 @@ export default function ConversationScreen() {
           })()}
           onCancel={() => setEditKey(null)}
           onDone={b64 => {
-            setOutbox(o => o.map(x => (x.key === editKey && x.kind === 'photo' ? {...x, base64: b64} : x)));
+            setOutbox(o =>
+              o.map(x => (x.key === editKey && x.kind === 'photo' ? {...x, base64: b64, edited: true} : x)),
+            );
             setEditKey(null);
           }}
         />
@@ -2869,7 +3417,50 @@ function runStyle(mask: number): TextStyle {
   return st;
 }
 
-export function MessageBubble({
+/** How the messages slide when one is added or changes size (one shared value, not a new one on every draw). */
+const CELL_LAYOUT = LinearTransition.duration(200);
+
+type BubbleProps = React.ComponentProps<typeof MessageBubbleView>;
+/** The taps a bubble reports (the chat screen hands every bubble the same ones, see `bubbleFns`). */
+type BubbleHandlers = Pick<
+  BubbleProps,
+  'onLongPress' | 'onToggle' | 'onReply' | 'onOpenImage' | 'onJump' | 'onShowReactions' | 'onReveal' | 'onOpenAlbum'
+>;
+/** Nobody has voted (one shared object, so "no votes" is not a new value every time). */
+const NO_VOTES: Record<number, string[]> = {};
+
+const sameReactions = (a: [string, number][], b: [string, number][]) =>
+  a === b || (a.length === b.length && a.every(([e, n], i) => e === b[i][0] && n === b[i][1]));
+const sameAlbum = (a?: ChatMessage[], b?: ChatMessage[]) =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((m, i) => m === b[i]));
+const sameVotes = (a: Record<number, string[]>, b: Record<number, string[]>) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** A bubble is only drawn again when something it shows has changed. */
+const sameBubble = (a: BubbleProps, b: BubbleProps) =>
+  a.msg === b.msg &&
+  a.grouped === b.grouped &&
+  a.showSender === b.showSender &&
+  a.selecting === b.selecting &&
+  a.selected === b.selected &&
+  a.flash === b.flash &&
+  a.pinned === b.pinned &&
+  a.revealed === b.revealed &&
+  a.pictureColumn === b.pictureColumn &&
+  sameAlbum(a.album, b.album) &&
+  sameReactions(a.reactions, b.reactions) &&
+  sameVotes(a.votes, b.votes) &&
+  a.onLongPress === b.onLongPress &&
+  a.onToggle === b.onToggle &&
+  a.onReply === b.onReply &&
+  a.onOpenImage === b.onOpenImage &&
+  a.onJump === b.onJump &&
+  a.onShowReactions === b.onShowReactions &&
+  a.onReveal === b.onReveal &&
+  a.onOpenAlbum === b.onOpenAlbum;
+// (`onVote` is not compared: it belongs to one message in one chat, so it never differs for a bubble that is kept.)
+
+function MessageBubbleView({
   msg,
   grouped,
   showSender,
@@ -2888,8 +3479,7 @@ export function MessageBubble({
   onReveal,
   album,
   onOpenAlbum,
-  groupAvatar,
-  onOpenPerson,
+  pictureColumn,
   flash,
   pinned,
 }: {
@@ -2897,9 +3487,8 @@ export function MessageBubble({
   flash?: boolean;
   /** This message is pinned: a small pin mark on its corner. */
   pinned?: boolean;
-  /** Group chats: undefined = no picture column; null = column kept but empty (a follow-on message); otherwise whose picture to show. */
-  groupAvatar?: {name: string; seed: string; uri?: string} | null;
-  onOpenPerson?: (key: string) => void;
+  /** Group chats: leave an empty column at the left for the sender's picture (drawn over the list by StickyAvatars). */
+  pictureColumn?: boolean;
   album?: ChatMessage[];
   onOpenAlbum: (members: ChatMessage[], index: number) => void;
   msg: ChatMessage;
@@ -2922,12 +3511,11 @@ export function MessageBubble({
   const ref = useRef<View>(null);
   // A message that has just been sent or received springs in from its side (yours rise out of the message box); older ones only fade.
   const fresh = useRef(Date.now() - msg.timestamp < 2500).current;
-  const appear = useRef(new Animated.Value(0)).current;
+  // Older messages are simply there: fading each one in as it scrolled into view made scrolling a long chat stutter.
+  const appear = useRef(new Animated.Value(fresh ? 0 : 1)).current;
   useEffect(() => {
     if (fresh) {
       Animated.spring(appear, {toValue: 1, speed: 14, bounciness: 7, useNativeDriver: true}).start();
-    } else {
-      Animated.timing(appear, {toValue: 1, duration: 240, useNativeDriver: true}).start();
     }
   }, [appear, fresh]);
   const fromSide = msg.mine ? 18 : -18;
@@ -2959,7 +3547,11 @@ export function MessageBubble({
     ref.current?.measureInWindow((x, y, w, h) => onLongPress(msg, x, y, w, h));
   };
   // Photos and videos sit almost edge to edge in their bubble (a thin frame, not a thick one).
-  const isMedia = (msg.type === 'image' && !msg.viewOnce) || (msg.type === 'file' && msg.file?.kind === 'video');
+  // A shared sticker pack is a card in an ordinary bubble; a lone sticker has no bubble at all (see-through, on the wallpaper).
+  const isPack = msg.type === 'image' && msg.media === 'sticker' && !!album && album.length > 0;
+  const bare = msg.type === 'image' && msg.media === 'sticker' && !isPack;
+  const isMedia =
+    !isPack && ((msg.type === 'image' && !msg.viewOnce) || (msg.type === 'file' && msg.file?.kind === 'video'));
 
   return (
     <Animated.View
@@ -2989,26 +3581,13 @@ export function MessageBubble({
       <Animated.View
         style={[
           styles.swipeIcon,
-          groupAvatar !== undefined ? {left: 46} : null,
+          pictureColumn ? {left: 46} : null,
           {opacity: tx.interpolate({inputRange: [0, 40], outputRange: [0, 1]})},
         ]}
       >
         <Icon name="reply" size={16} color={colors.primaryBright} />
       </Animated.View>
-      {groupAvatar !== undefined ? (
-        <View style={styles.avatarSlot}>
-          {groupAvatar ? (
-            <Pressable
-              onPress={selecting ? () => onToggle(msg.id) : () => onOpenPerson?.(groupAvatar.seed)}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={`${groupAvatar.name}’s profile`}
-            >
-              <Avatar name={groupAvatar.name} seed={groupAvatar.seed} uri={groupAvatar.uri} size={32} />
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+      {pictureColumn ? <View style={styles.avatarSlot} /> : null}
       <Animated.View
         style={{
           transform: [
@@ -3026,7 +3605,12 @@ export function MessageBubble({
           <View
             ref={ref}
             collapsable={false}
-            style={[styles.bubble, msg.mine ? styles.mine : styles.their, isMedia && styles.bubbleMedia]}
+            style={[
+              styles.bubble,
+              msg.mine ? styles.mine : styles.their,
+              (isMedia || isPack) && styles.bubbleMedia,
+              bare && styles.bubbleBare,
+            ]}
           >
             <BubbleContent
               media={isMedia}
@@ -3070,6 +3654,8 @@ export function MessageBubble({
     </Animated.View>
   );
 }
+
+export const MessageBubble = React.memo(MessageBubbleView, sameBubble);
 
 /** The paperclip tilts and grows a little while the attach panel is open. */
 function ClipIcon({open}: {open: boolean}) {
@@ -3179,22 +3765,29 @@ function BubbleContent({
       ) : null}
       {msg.type === 'text' ? (
         <RichText
+          clip
           text={(msg.text ?? '').trim().replace(/\n{3,}/g, '\n\n')}
           color={msg.mine ? colors.onPrimary : colors.text}
         />
       ) : null}
       {msg.type === 'image' && album && onOpenAlbum ? (
-        <AlbumGrid
-          members={album}
-          total={msg.album?.n ?? album.length}
-          hidden={!!msg.spoiler && !revealed && !msg.mine}
-          onOpen={i => onOpenAlbum(album, i)}
-          onReveal={() => onReveal(msg.id)}
-          selecting={press?.selecting}
-          onToggle={press?.toggle}
-          onLongPress={press?.longPress}
-          corners={corners}
-        />
+        msg.media === 'sticker' ? (
+          <StickerPackCard members={album} press={press} />
+        ) : (
+          <AlbumGrid
+            members={album}
+            total={msg.album?.n ?? album.length}
+            hidden={!!msg.spoiler && !revealed && !msg.mine}
+            onOpen={i => onOpenAlbum(album, i)}
+            onReveal={() => onReveal(msg.id)}
+            selecting={press?.selecting}
+            onToggle={press?.toggle}
+            onLongPress={press?.longPress}
+            corners={corners}
+          />
+        )
+      ) : msg.type === 'image' && msg.media ? (
+        <StickerBubble msg={msg} onOpen={onOpenImage} press={press} />
       ) : msg.type === 'image' ? (
         <ImageBubble
           msg={msg}
@@ -3208,7 +3801,7 @@ function BubbleContent({
       {msg.type === 'file' && msg.file ? <FileBubble msg={msg} press={press} corners={corners} /> : null}
       {(msg.type === 'image' || msg.type === 'file') && msg.caption && !msg.viewOnce ? (
         <View style={[styles.bubbleCaption, media && styles.mediaPad]}>
-          <RichText text={msg.caption} color={msg.mine ? colors.onPrimary : colors.text} />
+          <RichText clip text={msg.caption} color={msg.mine ? colors.onPrimary : colors.text} />
         </View>
       ) : null}
       {msg.type === 'contact' && msg.contact ? <ContactBubble msg={msg} /> : null}
@@ -3551,6 +4144,27 @@ function ImageBubble({
   const transferring = msg.progress !== undefined && msg.progress < 1;
   const pct = Math.round((msg.progress ?? 0) * 100);
 
+  // A photo that has just been sent, or has just finished arriving, forms itself out of dust (never for hidden spoilers or old photos).
+  const hiddenSpoiler = !!msg.spoiler && !msg.mine;
+  const arrived = useRef(!!msg.image);
+  const [play, setPlay] = useState(() => (msg.image && !hiddenSpoiler && Date.now() - msg.timestamp < 4000 ? 1 : 0));
+  useEffect(() => {
+    if (msg.image && !arrived.current) {
+      arrived.current = true;
+      if (!hiddenSpoiler) {
+        setPlay(1);
+      }
+    }
+  }, [msg.image, hiddenSpoiler]);
+  // The sharp copy of an HD photo just came in over the preview: it forms out of dust.
+  const wasPending = useRef(!!msg.hdPending);
+  useEffect(() => {
+    if (wasPending.current && !msg.hdPending && !hiddenSpoiler) {
+      setPlay(p => p + 1);
+    }
+    wasPending.current = !!msg.hdPending;
+  }, [msg.hdPending, hiddenSpoiler]);
+
   // View-once photo: no preview, ever. Opened ones leave only a note behind.
   if (msg.viewOnce && (msg.opened || msg.image || msg.mine)) {
     const what = msg.viewSecs ? `${msg.viewSecs >= 60 ? '1 min' : msg.viewSecs + ' sec'} photo` : 'View-once photo';
@@ -3604,6 +4218,9 @@ function ImageBubble({
     // Incoming photo not fully arrived yet.
     return (
       <View style={[styles.image, styles.imagePlaceholder, corners]}>
+        {msg.status !== 'failed' && !msg.mediaGone ? (
+          <DustField width={240} height={240} density={1400} color={colors.textMuted} />
+        ) : null}
         <Icon name="image" size={26} color={colors.textMuted} />
         <Txt variant="caption" tone="muted" style={styles.imagePct}>
           {msg.status === 'failed'
@@ -3627,12 +4244,51 @@ function ImageBubble({
       style={[styles.image, corners]}
       accessibilityLabel={hidden ? 'Spoiler photo, tap to reveal' : 'Open photo'}
     >
-      <Image
-        source={{uri: `data:image/jpeg;base64,${msg.image}`}}
+      <DustImage
+        uri={`data:image/jpeg;base64,${msg.image}`}
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
         blurRadius={hidden ? 40 : 0}
+        play={play}
       />
+      {msg.hdPending && !hidden && !msg.viewOnce ? (
+        <Pressable
+          onPress={() =>
+            press?.selecting
+              ? press.toggle()
+              : msg.hdProgress === undefined
+                ? useChatStore.getState().requestHd(msg.conversationId, msg.convKind, msg.id)
+                : undefined
+          }
+          style={styles.hdGet}
+          accessibilityRole="button"
+          accessibilityLabel={
+            msg.hdProgress === undefined
+              ? `Download HD photo, ${formatBytes(Math.round(msg.hdPending.size * 0.75))}`
+              : `Downloading HD photo, ${Math.round(msg.hdProgress * 100)} percent`
+          }
+        >
+          <Icon name="download" size={14} color="#FFFFFF" />
+          <Txt variant="label" style={styles.hdTagTxt}>
+            {msg.hdProgress === undefined
+              ? `HD · ${formatBytes(Math.round(msg.hdPending.size * 0.75))}`
+              : `HD · ${Math.round(msg.hdProgress * 100)}%`}
+          </Txt>
+        </Pressable>
+      ) : null}
+      {msg.hd && !msg.hdPending && !hidden ? (
+        <Reanimated.View
+          entering={ZoomIn.delay(play ? 900 : 0)
+            .springify()
+            .damping(12)}
+          style={styles.hdTag}
+          pointerEvents="none"
+        >
+          <Txt variant="label" style={styles.hdTagTxt}>
+            HD
+          </Txt>
+        </Reanimated.View>
+      ) : null}
       {hidden ? (
         <View style={styles.spoilerVeil}>
           <Icon name="spoiler" size={22} color="#fff" />
@@ -3641,6 +4297,7 @@ function ImageBubble({
           </Txt>
         </View>
       ) : null}
+      <SpoilerDust on={hidden} width={240} height={240} />
       {transferring ? (
         <View style={styles.imageOverlay}>
           <Txt variant="label" style={styles.imageOverlayTxt}>
@@ -3655,7 +4312,8 @@ function ImageBubble({
 const styles = themedStyles(() =>
   StyleSheet.create({
     flex: {flex: 1, backgroundColor: colors.bg},
-    headerWrap: {flexDirection: 'row', alignItems: 'center'},
+    // Android leaves a wide gap after the back arrow; pull the profile in so it sits right next to it.
+    headerWrap: {flexDirection: 'row', alignItems: 'center', marginLeft: -14},
     headerText: {marginLeft: spacing.sm, flexShrink: 1},
     titleRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
     statusRow: {flexDirection: 'row', alignItems: 'center', gap: 4},
@@ -3704,6 +4362,8 @@ const styles = themedStyles(() =>
     callText: {flexShrink: 1, gap: 1},
     callBadge: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
     bubbleMedia: {paddingHorizontal: 3, paddingVertical: 3},
+    // A sticker: no bubble, so its see-through parts show the wallpaper.
+    bubbleBare: {backgroundColor: 'transparent', borderWidth: 0, padding: 0, minWidth: 0},
     mediaPad: {marginHorizontal: 8},
     mediaPadMeta: {marginHorizontal: 8, marginBottom: 3},
     // no caption: the time and tick float on the photo itself, in a small dark pill
@@ -3789,6 +4449,30 @@ const styles = themedStyles(() =>
       borderColor: colors.border,
     },
     imagePct: {marginTop: 6},
+    hdTag: {
+      position: 'absolute',
+      top: 8,
+      left: 8,
+      paddingHorizontal: 8,
+      height: 20,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    hdTagTxt: {color: '#FFFFFF', fontSize: 10, lineHeight: 12, fontWeight: '800', letterSpacing: 0.4},
+    hdGet: {
+      position: 'absolute',
+      top: 8,
+      left: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: 'rgba(0,0,0,0.55)',
+    },
     imageOverlay: {
       position: 'absolute',
       left: 0,
@@ -3895,7 +4579,7 @@ const styles = themedStyles(() =>
     replyAccent: {width: 3, alignSelf: 'stretch', backgroundColor: colors.primaryBright, borderRadius: 2},
     replyBarText: {flex: 1},
     boxRow: {flexDirection: 'row', alignItems: 'flex-end'},
-    clip: {width: 44, height: 46, alignItems: 'center', justifyContent: 'center'},
+    clip: {width: 44, height: 48, alignItems: 'center', justifyContent: 'center'},
     lockPanel: {
       marginHorizontal: spacing.md,
       marginBottom: spacing.sm,
@@ -3918,10 +4602,11 @@ const styles = themedStyles(() =>
       justifyContent: 'space-between',
       paddingHorizontal: spacing.sm,
     },
+    // The same height as the message box (48 + its 1px border each side), so their centres line up.
     tile: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
+      width: 50,
+      height: 50,
+      borderRadius: 25,
       backgroundColor: colors.primaryDim,
       alignItems: 'center',
       justifyContent: 'center',
@@ -3935,7 +4620,7 @@ const styles = themedStyles(() =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: 46,
+      minHeight: 48,
       paddingLeft: spacing.lg,
       paddingRight: spacing.xl,
     },
@@ -3962,12 +4647,12 @@ const styles = themedStyles(() =>
       borderColor: colors.border,
       ...elevation.card,
     },
-    micSlot: {width: 48, height: 48, alignItems: 'center', justifyContent: 'center'},
+    micSlot: {width: 50, height: 50, alignItems: 'center', justifyContent: 'center'},
     micHalo: {
       position: 'absolute',
-      width: 48,
-      height: 48,
-      borderRadius: 24,
+      width: 50,
+      height: 50,
+      borderRadius: 25,
       backgroundColor: alpha(colors.danger, 0.22),
     },
     lockCapsule: {
@@ -3990,60 +4675,60 @@ const styles = themedStyles(() =>
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 24,
-      minHeight: 48,
+      borderRadius: 25,
+      minHeight: 50,
       ...elevation.card,
     },
+    // The same 12 on all four sides (left, right, above, below); 8 between the box and the round button.
     inputRow: {
       flexDirection: 'row',
       alignItems: 'flex-end',
       gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.sm,
+      padding: spacing.md,
     },
     input: {
       flex: 1,
       maxHeight: 120,
-      minHeight: 46,
+      minHeight: 48,
       paddingHorizontal: spacing.lg,
-      paddingVertical: 11,
+      paddingVertical: 9,
       textAlignVertical: 'center',
+      includeFontPadding: false,
       color: colors.text,
       ...typography.body,
     },
     emojiBtn: {paddingHorizontal: 6, paddingVertical: spacing.xs},
-    // Same height as the message box (8 + 48 + 8), so the chat doesn't move when selecting starts.
-    selDock: {height: 64, justifyContent: 'center', paddingHorizontal: spacing.md},
+    // Same height as the message box (12 + 50 + 12), so the chat doesn't move when selecting starts.
+    selDock: {height: 74, justifyContent: 'center', paddingHorizontal: spacing.md},
+    // A solid strip right under the header (like Telegram's), full width, no outline: the chat scrolls behind it.
     pinBar: {
       position: 'absolute',
-      top: spacing.xs,
-      left: spacing.md,
-      right: spacing.md,
+      top: 0,
+      left: 0,
+      right: 0,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: 7,
-      paddingLeft: spacing.md,
-      paddingRight: 7,
-      borderRadius: 24,
-      backgroundColor: colors.surfaceRaised,
-      borderWidth: 1.5,
-      borderColor: alpha(colors.primary, 0.6),
-      ...elevation.card,
+      gap: spacing.md,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.md,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
     },
-    pinMain: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10},
-    pinStripe: {width: 4, height: 38, gap: 2},
+    pinMain: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    pinStripe: {width: 3, height: 36, gap: 2},
     pinSeg: {flex: 1, borderRadius: 2, backgroundColor: alpha(colors.primary, 0.3)},
     pinSegOn: {backgroundColor: colors.primaryBright},
-    pinThumb: {width: 40, height: 40, borderRadius: 9},
+    pinThumb: {width: 38, height: 38, borderRadius: 8},
     pinBtn: {
       width: 38,
       height: 38,
       borderRadius: 19,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: alpha(colors.primary, 0.14),
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     pinMark: {
       position: 'absolute',

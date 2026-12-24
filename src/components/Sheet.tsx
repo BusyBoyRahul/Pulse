@@ -1,6 +1,6 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useEffect, useState} from 'react';
-import {Keyboard, Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import React, {useEffect} from 'react';
+import {Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {Gesture, GestureDetector, GestureHandlerRootView} from 'react-native-gesture-handler';
 import Animated, {
   interpolate,
@@ -14,6 +14,7 @@ import {colors, elevation, motion, radius, spacing} from '@/theme/theme';
 import {Icon} from './Icon';
 import {Txt} from './Text';
 import {usePresence} from './usePresence';
+import {useKeyboardHeight} from './useKeyboardHeight';
 
 type Props = {
   visible: boolean;
@@ -32,7 +33,7 @@ type Props = {
  * It lifts above the keyboard.
  */
 export function Sheet({visible, onClose, title, children, dismissOnBackdrop = true}: Props) {
-  const [kb, setKb] = useState(0);
+  const kb = useKeyboardHeight();
   const {mounted, progress} = usePresence(visible);
   // Pull the card down by its title to dismiss: it follows the finger, and flies away if you let go past a third of the way.
   const drag = useSharedValue(0);
@@ -61,15 +62,6 @@ export function Sheet({visible, onClose, title, children, dismissOnBackdrop = tr
     opacity: Math.min(1, progress.value * 1.5),
     transform: [{translateY: (1 - progress.value) * 28 + drag.value}, {scale: 0.94 + 0.06 * progress.value}],
   }));
-
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', e => setKb(e.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>

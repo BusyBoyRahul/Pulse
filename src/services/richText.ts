@@ -85,6 +85,65 @@ export function parseRichText(text: string): Span[] {
   return parse(text, {});
 }
 
+/** A message longer than this many characters, or with more lines than this, is cut short with "Read more". */
+export const CLIP_CHARS = 500;
+export const CLIP_LINES = 10;
+
+/**
+ * The start of a formatted message: at most `maxChars` characters and `maxLines` lines, cut at a word and never in the
+ * middle of a formatting mark (it works on the parsed pieces). `clipped` says whether anything was left out.
+ */
+export function clipSpans(
+  spans: Span[],
+  maxChars = CLIP_CHARS,
+  maxLines = CLIP_LINES,
+): {spans: Span[]; clipped: boolean} {
+  const total = spans.reduce((n, s) => n + s.text.length, 0);
+  const lines = spans.reduce((n, s) => n + (s.text.match(/\n/g)?.length ?? 0), 0) + 1;
+  if (total <= maxChars && lines <= maxLines) {
+    return {spans, clipped: false};
+  }
+  const out: Span[] = [];
+  let used = 0;
+  let newlines = 0;
+  for (const s of spans) {
+    let cut = Math.min(s.text.length, maxChars - used);
+    // Stop at the end of the allowed last line.
+    for (let i = 0; i < cut; i++) {
+      if (s.text[i] === '\n' && ++newlines >= maxLines) {
+        cut = i;
+        break;
+      }
+    }
+    const hitLimit = cut < s.text.length;
+    let text = s.text.slice(0, cut);
+    if (hitLimit && used + cut >= maxChars) {
+      // Cut at the last space of the final stretch, so a word is not split.
+      const sp = text.search(/\s\S*$/);
+      if (sp > cut - 40 && sp > 0) {
+        text = text.slice(0, sp);
+      }
+    }
+    if (text) {
+      out.push({...s, text});
+    }
+    used += text.length;
+    if (hitLimit) {
+      break;
+    }
+  }
+  // Nothing to drop after all (the text only just fit): show it whole.
+  const kept = out.reduce((n, s) => n + s.text.length, 0);
+  if (kept >= total) {
+    return {spans, clipped: false};
+  }
+  const last = out[out.length - 1];
+  if (last) {
+    out[out.length - 1] = {...last, text: last.text.replace(/\s+$/, '')};
+  }
+  return {spans: out, clipped: true};
+}
+
 /** Text without the formatting marks (spoilers become dots) — for previews and notifications. */
 export function stripFormatting(text: string): string {
   return parseRichText(text)

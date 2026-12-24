@@ -4,6 +4,7 @@
  * app at dev vs. production infrastructure.
  */
 import {Platform} from 'react-native';
+import {GIF_API_KEY} from './secrets';
 
 // Android emulator reaches host machine via 10.0.2.2; iOS sim uses localhost.
 const devHost = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
@@ -23,9 +24,11 @@ export const config = {
   serverPublicKey: 'bIlyAH2kjGQQd/sFW5IcATCEkWvuz37jU5nGqqiIFHc=',
 
   // Public key that checks phone-number certificates (Ed25519, base64). The matching
-  // secret signs them on the verification server (ATTEST_SIGN_SECRET). Dev key —
-  // regenerate the pair for production.
-  attestPublicKey: '+45emyIomJfTXWD2tjTXAcxmEURyYeKiBlGyMeHlZVo=',
+  // secret signs them on the verification server (ATTEST_SIGN_SECRET) and is kept out of this repo.
+  attestPublicKey: 'WHpLTcrIeM304D3UzQDmK3ef8UwZg/itVvEJmEnFx0c=',
+
+  // GIPHY API key for the online GIF / sticker search. It lives in src/secrets.ts, which is committed empty (see there).
+  gifApiKey: GIF_API_KEY,
 
   // Relay behavior
   defaultTtl: 6, // max hops a packet travels

@@ -41,6 +41,7 @@ export class MeshEngine {
   private knownDevices = new Set<string>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lastFlushAt = 0;
+  private lastExpiry = 0;
 
   constructor(
     private transport: MeshTransport,
@@ -157,16 +158,20 @@ export class MeshEngine {
     this.trimCarry();
   }
 
-  private trimCarry(): void {
+  private trimCarry(force = false): void {
     const now = Date.now();
-    for (const [id, c] of this.carry) {
-      const ttl = c.packet.recipient ? config.carryDirectMs : config.carryBroadcastMs;
-      if (now - c.storedAt > ttl) {
-        this.dropCarried(id);
+    // Expired packets go at most every few seconds (it looks at every held packet, and this runs for each one that arrives).
+    if (force || now - this.lastExpiry > 5000) {
+      this.lastExpiry = now;
+      for (const [id, c] of this.carry) {
+        const ttl = c.packet.recipient ? config.carryDirectMs : config.carryBroadcastMs;
+        if (now - c.storedAt > ttl) {
+          this.dropCarried(id);
+        }
       }
     }
     // Oldest first (Map keeps insertion order) until we're back under budget.
-    for (const id of [...this.carry.keys()]) {
+    for (const id of this.carry.keys()) {
       if (this.carry.size <= config.carryMax && this.carryChars <= config.carryMaxChars) {
         break;
       }
@@ -212,7 +217,7 @@ export class MeshEngine {
 
   private async flushCarry(): Promise<void> {
     this.lastFlushAt = Date.now();
-    this.trimCarry();
+    this.trimCarry(true);
     // Newest first, bounded, spaced out so a big hand-over doesn't choke the link.
     const batch = [...this.carry.values()].reverse().slice(0, 40);
     for (const c of batch) {

@@ -212,7 +212,7 @@ export default function SettingsAppearanceScreen() {
       ) : null}
 
       <Txt variant="caption" tone="muted" style={styles.note}>
-        Pulse restarts once to apply a new look. Your chats and settings are not touched.
+        A new look applies at once. Your chats and settings are not touched.
       </Txt>
     </Screen>
   );

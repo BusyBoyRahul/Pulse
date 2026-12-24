@@ -292,12 +292,10 @@ export default function StatusViewerScreen() {
     if (!t || isMine) {
       return;
     }
-    void useChatStore
-      .getState()
-      .sendText(author, 'direct', t, {
-        name: `${name}'s status`,
-        text: item.text || (item.kind === 'photo' ? 'Photo' : 'Status'),
-      });
+    void useChatStore.getState().sendText(author, 'direct', t, {
+      name: `${name}'s status`,
+      text: item.text || (item.kind === 'photo' ? 'Photo' : 'Status'),
+    });
     setReply('');
     Keyboard.dismiss();
     toast('Sent');

@@ -1,5 +1,5 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useState} from 'react';
 import {
   BackHandler,
   FlatList,
@@ -38,7 +38,6 @@ import {
   Icon,
   IconName,
   IconTile,
-  Rim,
   IconButton,
   Button,
   Pressy,
@@ -53,8 +52,9 @@ import {
   Popover,
   PopoverItem,
   PopoverDivider,
+  GlobalSearchResults,
 } from '@/components';
-import {alpha, colors, radius, spacing, typography} from '@/theme/theme';
+import {alpha, colors, radius, shadowTone, spacing, typography} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
 import {usePairingStore} from '@/store/pairingStore';
@@ -69,6 +69,7 @@ import {useSessionStore} from '@/store/sessionStore';
 import {getIdentity} from '@/services/identity';
 import {storage, StorageKeys} from '@/services/storage';
 import {formatDuration} from '@/services/mediaFiles';
+import {pad2} from '@/services/format';
 import {stripFormatting} from '@/services/richText';
 import type {ChatMessage} from '@/types';
 import {alertDialog} from '@/components/Dialog';
@@ -105,9 +106,10 @@ type Item = {
   secret: boolean;
   /** Tucked away in Archived. */
   archived: boolean;
+  /** They have a phone number linked to their account (they said so; Pulse cannot prove it). */
+  sim: boolean;
 };
 
-const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 function stamp(ts: number): string {
   if (!ts) {
     return '';
@@ -117,13 +119,16 @@ function stamp(ts: number): string {
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86400000);
   if (diff === 0) {
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
   if (diff === 1) {
     return 'Yesterday';
   }
   return d.toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
 }
+
+/** How a chat row slides when the list changes. One shared value: a new one on every draw made every row set its animation up again. */
+const ROW_LAYOUT = LinearTransition.duration(220);
 
 const CHIPS: {kind: 'all' | 'unread' | 'favorites' | 'groups' | 'secret'; label: string}[] = [
   {kind: 'all', label: 'All'},
@@ -135,18 +140,30 @@ const CHIPS: {kind: 'all' | 'unread' | 'favorites' | 'groups' | 'secret'; label:
 
 /**
  * What a swipe reveals: a round colour tile and a short word, with no panel behind them. They fade and grow as
- * the row is dragged, and are completely hidden when it is not (rows have no box to hide them).
+ * the row is dragged, and are completely hidden when it is not (rows have no box to hide them). The tile is the
+ * same size as a profile picture and sits on its centre line, at the edge the profile pictures start from
+ * (`side="start"`) or at the far end where the time sits (`side="end"`); the word hangs under it.
  */
-function SwipeAction({progress, icon, label}: {progress: SharedValue<number>; icon: IconName; label: string}) {
+function SwipeAction({
+  progress,
+  icon,
+  label,
+  side,
+}: {
+  progress: SharedValue<number>;
+  icon: IconName;
+  label: string;
+  side: 'start' | 'end';
+}) {
   const anim = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 0.25, 0.7], [0, 0.5, 1], 'clamp'),
     transform: [{scale: interpolate(progress.value, [0, 1], [0.55, 1], 'clamp')}],
   }));
   return (
-    <View style={styles.swipe}>
+    <View style={[styles.swipe, {alignItems: side === 'start' ? 'flex-start' : 'flex-end'}]}>
       <Animated.View style={[styles.swipeInner, anim]}>
-        <IconTile icon={icon} size={46} color={colors.primary} />
-        <Txt variant="caption" tone="secondary" numberOfLines={1}>
+        <IconTile icon={icon} size={44} color={colors.primary} />
+        <Txt variant="caption" tone="secondary" numberOfLines={1} style={styles.swipeLabel}>
           {label}
         </Txt>
       </Animated.View>
@@ -230,10 +247,15 @@ function PinHandle({
     .onEnd(() => {
       const to = drag.target.value;
       drag.y.value = withTiming((to - pos) * drag.rowH.value, {duration: 140}, () => {
-        runOnJS(onDrop)(pos, to);
-        drag.idx.value = -1;
-        drag.y.value = 0;
-        drag.target.value = -1;
+        if (to === pos) {
+          drag.idx.value = -1;
+          drag.y.value = 0;
+          drag.target.value = -1;
+        } else {
+          // The rows stay where they were dropped; the screen puts them back once the new order is on screen
+          // (resetting here showed the old order for a moment before the list moved).
+          runOnJS(onDrop)(pos, to);
+        }
       });
     });
   const tap = Gesture.Tap().onEnd((_e, ok) => {
@@ -284,6 +306,7 @@ export default function ChatListScreen() {
   const [welcomeGone, setWelcomeGone] = useState(() => storage.getBoolean(StorageKeys.welcomeDismissed) === true);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
+  const [submitTick, setSubmitTick] = useState(0);
   const [filter, setFilter] = useState<Filter>({kind: 'all'});
   const [selected, setSelected] = useState<string[]>([]);
   const [labelsOpen, setLabelsOpen] = useState(false);
@@ -301,17 +324,22 @@ export default function ChatListScreen() {
     useGroupsStore.getState().init();
   }, []);
 
-  // Android back leaves selection mode first.
+  // Android back leaves selection mode first, then closes the search.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (selected.length > 0) {
         setSelected([]);
         return true;
       }
+      if (searching) {
+        setQuery('');
+        setSearching(false);
+        return true;
+      }
       return false;
     });
     return () => sub.remove();
-  }, [selected.length]);
+  }, [selected.length, searching]);
 
   const all = useMemo<Item[]>(() => {
     const build = (
@@ -361,6 +389,7 @@ export default function ChatListScreen() {
           list.some(m => !m.mine && m.timestamp > lastRead && !!m.text && mentions(m.text, myName ?? '')),
         secret: !!peerKey,
         archived: !!p?.archived,
+        sim: kind === 'direct' && id !== meKey && !!profiles[who]?.sim,
       };
     };
     return [
@@ -435,6 +464,13 @@ export default function ChatListScreen() {
         )
     );
   }, [all, filter, query]);
+
+  // What the search looks through: locked chats only inside the unlocked Locked chats folder, never in the main list.
+  const inLockedFolder = filter.kind === 'locked';
+  const searchChats = useMemo(
+    () => all.filter(i => (inLockedFolder ? i.locked && chatsUnlocked : !i.locked)),
+    [all, inLockedFolder, chatsUnlocked],
+  );
 
   const open = (i: Item) => nav.navigate('Conversation', {conversationId: i.id, kind: i.kind, title: i.title});
   // The Locked chats folder asks for the chat code first (until the app has been away for a while).
@@ -535,6 +571,9 @@ export default function ChatListScreen() {
     target: useSharedValue(-1),
     rowH: useSharedValue(92),
   };
+  // While a dropped chat settles into its new place the rows jump straight there: they already show that order, and sliding
+  // them again from the old one made them move twice.
+  const [settling, setSettling] = useState(false);
   const dropPinned = (from: number, to: number) => {
     if (from === to) {
       return;
@@ -542,9 +581,31 @@ export default function ChatListScreen() {
     const order = [...pinnedRef.current];
     const [moved] = order.splice(from, 1);
     order.splice(to, 0, moved);
-    const base = Date.now();
-    order.forEach((pid, k) => usePrefsStore.getState().patch(pid, {pinnedAt: base - k}));
+    setSettling(true);
+    // Two frames for the rows to let go of their slide animation, then the new order.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        usePrefsStore.getState().setPinOrder(order);
+        setTimeout(() => {
+          setSettling(false);
+          // Safety: never leave rows pushed aside if the order did not change.
+          if (drag.idx.value !== -1) {
+            drag.idx.value = -1;
+            drag.y.value = 0;
+            drag.target.value = -1;
+          }
+        }, 450);
+      }),
+    );
   };
+  // The new order is on screen: put the rows' drag offsets back to nothing in the same frame, so nothing flashes.
+  const pinOrder = pinnedList.map(i => i.id).join('|');
+  useLayoutEffect(() => {
+    drag.idx.value = -1;
+    drag.y.value = 0;
+    drag.target.value = -1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinOrder]);
   const allFav = chosen.length > 0 && chosen.every(i => i.favorite);
   const allMuted = chosen.length > 0 && chosen.every(i => i.muted);
   const sharedLabel =
@@ -593,10 +654,10 @@ export default function ChatListScreen() {
   const hideArch = React.useRef(true);
   const showArchRow = filter.kind === 'all' && archivedCount > 0 && !query;
   useEffect(() => {
-    if (filter.kind !== 'all') {
+    if (filter.kind !== 'all' || searching) {
       hideArch.current = true;
     }
-  }, [filter.kind]);
+  }, [filter.kind, searching]);
   const hideArchivedNow = (contentH: number) => {
     if (hideArch.current && showArchRow && archH > 0 && listH > 0 && contentH >= listH + archH - 2) {
       listRef.current?.scrollToOffset({offset: archH, animated: false});
@@ -610,7 +671,7 @@ export default function ChatListScreen() {
     const rowEl = (
       <Animated.View
         entering={index < 10 ? FadeInDown.delay(index * 40).duration(300) : undefined}
-        layout={LinearTransition.duration(220)}
+        layout={settling ? undefined : ROW_LAYOUT}
       >
         <ReanimatedSwipeable
           containerStyle={styles.swipeBox}
@@ -619,10 +680,10 @@ export default function ChatListScreen() {
           overshootLeft={false}
           overshootRight={false}
           renderLeftActions={progress => (
-            <SwipeAction progress={progress} icon="pin" label={i.pinned ? 'Unpin' : 'Pin'} />
+            <SwipeAction progress={progress} icon="pin" label={i.pinned ? 'Unpin' : 'Pin'} side="start" />
           )}
           renderRightActions={progress => (
-            <SwipeAction progress={progress} icon="archive" label={i.archived ? 'Unarchive' : 'Archive'} />
+            <SwipeAction progress={progress} icon="archive" label={i.archived ? 'Unarchive' : 'Archive'} side="end" />
           )}
           onSwipeableOpen={(direction, swipeable) => {
             if (direction === 'left') {
@@ -684,6 +745,7 @@ export default function ChatListScreen() {
                   <Txt variant="bodyStrong" numberOfLines={1} style={styles.title}>
                     {i.title}
                   </Txt>
+                  {i.sim ? <Icon name="sim" size={13} color={colors.textSecondary} /> : null}
                   {i.secret ? <Icon name="lock" size={12} color={colors.primaryBright} /> : null}
                   {i.muted ? <Icon name="bellOff" size={12} color={colors.textMuted} /> : null}
                 </View>
@@ -789,10 +851,11 @@ export default function ChatListScreen() {
                 autoFocus
                 value={query}
                 onChangeText={onSearchText}
-                placeholder="Search chats"
+                placeholder="Search chats and messages"
                 placeholderTextColor={colors.textMuted}
                 style={styles.searchInput}
                 returnKeyType="search"
+                onSubmitEditing={() => setSubmitTick(t => t + 1)}
               />
               <Pressable
                 hitSlop={10}
@@ -824,7 +887,7 @@ export default function ChatListScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.chips}
-        style={[styles.chipScroll, selecting && styles.chipsOff]}
+        style={[styles.chipScroll, selecting && styles.chipsOff, searching && styles.hidden]}
         pointerEvents={selecting ? 'none' : 'auto'}
       >
         {CHIPS.map(c => {
@@ -859,166 +922,145 @@ export default function ChatListScreen() {
         </Pressable>
       </ScrollView>
 
-      <FlatList
-        ref={listRef}
-        style={styles.list}
-        onLayout={e => setListH(e.nativeEvent.layout.height)}
-        onContentSizeChange={(_w, h) => hideArchivedNow(h)}
-        data={items}
-        keyExtractor={i => i.id}
-        renderItem={renderRow}
-        showsVerticalScrollIndicator={false}
-        // Tall enough to scroll the Archived row out of sight even when there are only a few chats.
-        contentContainerStyle={[
-          styles.content,
-          {paddingBottom: insets.bottom + 170},
-          showArchRow && archH > 0 ? {minHeight: listH + archH} : null,
-        ]}
-        keyboardShouldPersistTaps="handled"
-        initialNumToRender={12}
-        maxToRenderPerBatch={8}
-        windowSize={7}
-        removeClippedSubviews
-        ListHeaderComponent={
-          <>
-            {firstRun && filter.kind === 'all' && !query ? (
-              <Reveal>
-                <Card flat style={styles.welcome}>
-                  <View style={styles.welcomeClose}>
-                    <IconButton
-                      icon="x"
-                      label="Hide welcome"
-                      onPress={() => {
-                        storage.set(StorageKeys.welcomeDismissed, true);
-                        setWelcomeGone(true);
-                      }}
-                    />
-                  </View>
-                  <HeroScene kind="nearby" height={150} />
-                  <Txt variant="heading" center>
-                    {myName ? `Welcome, ${myName}` : 'Welcome to Pulse'}
-                  </Txt>
-                  <Txt variant="body" tone="secondary" center>
-                    Connect with someone to start chatting.
-                  </Txt>
-                  <View style={styles.welcomeBtns}>
-                    <Button label="Find people" onPress={() => nav.navigate('FindPeople')} />
-                    <Button label="Show my code" variant="secondary" onPress={() => nav.navigate('MyCode')} />
-                  </View>
-                </Card>
-              </Reveal>
-            ) : null}
-            {filter.kind === 'archived' || filter.kind === 'locked' ? (
-              <Pressy
-                onPress={() => setFilter({kind: 'all'})}
-                accessibilityRole="button"
-                accessibilityLabel="Back to chats"
-                scaleTo={0.985}
-              >
-                <Card flat style={styles.row}>
-                  <Icon name="chevronLeft" size={20} color={colors.text} />
-                  <Txt variant="bodyStrong" style={styles.archBack}>
-                    {filter.kind === 'locked' ? 'Locked chats' : 'Archived chats'}
-                  </Txt>
-                </Card>
-              </Pressy>
-            ) : showArchRow ? (
-              <View onLayout={e => setArchH(Math.round(e.nativeEvent.layout.height))}>
+      {/* While searching, the results replace the list. */}
+      {searching ? (
+        <GlobalSearchResults
+          query={query}
+          chats={searchChats}
+          inLocked={inLockedFolder}
+          submitTick={submitTick}
+          onQuery={onSearchText}
+          onOpen={(c, jumpTo) =>
+            nav.navigate('Conversation', {conversationId: c.id, kind: c.kind, title: c.title, jumpTo})
+          }
+        />
+      ) : (
+        <FlatList
+          ref={listRef}
+          style={styles.list}
+          onLayout={e => setListH(e.nativeEvent.layout.height)}
+          onContentSizeChange={(_w, h) => hideArchivedNow(h)}
+          data={items}
+          keyExtractor={i => i.id}
+          renderItem={renderRow}
+          showsVerticalScrollIndicator={false}
+          // Tall enough to scroll the Archived row out of sight even when there are only a few chats.
+          contentContainerStyle={[
+            styles.content,
+            {paddingBottom: insets.bottom + 170},
+            showArchRow && archH > 0 ? {minHeight: listH + archH} : null,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews
+          ListHeaderComponent={
+            <>
+              {firstRun && filter.kind === 'all' && !query ? (
+                <Reveal>
+                  <Card flat style={styles.welcome}>
+                    <View style={styles.welcomeClose}>
+                      <IconButton
+                        icon="x"
+                        label="Hide welcome"
+                        onPress={() => {
+                          storage.set(StorageKeys.welcomeDismissed, true);
+                          setWelcomeGone(true);
+                        }}
+                      />
+                    </View>
+                    <HeroScene kind="nearby" height={150} />
+                    <Txt variant="heading" center>
+                      {myName ? `Welcome, ${myName}` : 'Welcome to Pulse'}
+                    </Txt>
+                    <Txt variant="body" tone="secondary" center>
+                      Connect with someone to start chatting.
+                    </Txt>
+                    <View style={styles.welcomeBtns}>
+                      <Button label="Find people" onPress={() => nav.navigate('FindPeople')} />
+                      <Button label="Show my code" variant="secondary" onPress={() => nav.navigate('MyCode')} />
+                    </View>
+                  </Card>
+                </Reveal>
+              ) : null}
+              {filter.kind === 'archived' || filter.kind === 'locked' ? (
                 <Pressy
-                  onPress={() => setFilter({kind: 'archived'})}
+                  onPress={() => setFilter({kind: 'all'})}
                   accessibilityRole="button"
-                  accessibilityLabel={`Archived chats, ${archivedCount}`}
+                  accessibilityLabel="Back to chats"
+                  scaleTo={0.985}
+                >
+                  <Card flat style={styles.row}>
+                    <Icon name="chevronLeft" size={20} color={colors.text} />
+                    <Txt variant="bodyStrong" style={styles.archBack}>
+                      {filter.kind === 'locked' ? 'Locked chats' : 'Archived chats'}
+                    </Txt>
+                  </Card>
+                </Pressy>
+              ) : showArchRow ? (
+                <View onLayout={e => setArchH(Math.round(e.nativeEvent.layout.height))}>
+                  <Pressy
+                    onPress={() => setFilter({kind: 'archived'})}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Archived chats, ${archivedCount}`}
+                    scaleTo={0.985}
+                  >
+                    <Card flat style={styles.row}>
+                      <View style={styles.iconAvatar}>
+                        <IconTile icon="archive" size={44} color={colors.primary} />
+                      </View>
+                      <Txt variant="bodyStrong" style={styles.archBack}>
+                        Archived
+                      </Txt>
+                      <Txt variant="caption" tone="muted">
+                        {archivedCount}
+                      </Txt>
+                    </Card>
+                  </Pressy>
+                </View>
+              ) : null}
+              {/* One folder for every locked chat. Hidden (no row) when "Hide locked chats" is on: type the code in search. */}
+              {filter.kind === 'all' && lockedCount > 0 && !hideLocked && !query ? (
+                <Pressy
+                  onPress={openLockedFolder}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Locked chats, ${lockedCount}`}
                   scaleTo={0.985}
                 >
                   <Card flat style={styles.row}>
                     <View style={styles.iconAvatar}>
-                      <IconTile icon="archive" size={44} color={colors.primary} />
+                      <IconTile icon="lock" size={44} color={colors.primary} />
                     </View>
                     <Txt variant="bodyStrong" style={styles.archBack}>
-                      Archived
+                      Locked chats
                     </Txt>
                     <Txt variant="caption" tone="muted">
-                      {archivedCount}
+                      {lockedCount}
                     </Txt>
                   </Card>
                 </Pressy>
-              </View>
-            ) : null}
-            {/* One folder for every locked chat. Hidden (no row) when "Hide locked chats" is on: type the code in search. */}
-            {filter.kind === 'all' && lockedCount > 0 && !hideLocked && !query ? (
-              <Pressy
-                onPress={openLockedFolder}
-                accessibilityRole="button"
-                accessibilityLabel={`Locked chats, ${lockedCount}`}
-                scaleTo={0.985}
-              >
-                <Card flat style={styles.row}>
-                  <View style={styles.iconAvatar}>
-                    <IconTile icon="lock" size={44} color={colors.primary} />
-                  </View>
-                  <Txt variant="bodyStrong" style={styles.archBack}>
-                    Locked chats
+              ) : null}
+              {pendingInvites.length > 0 ? (
+                <>
+                  <Txt variant="label" tone="muted" style={styles.section}>
+                    GROUP INVITES
                   </Txt>
-                  <Txt variant="caption" tone="muted">
-                    {lockedCount}
-                  </Txt>
-                </Card>
-              </Pressy>
-            ) : null}
-            {pendingInvites.length > 0 ? (
-              <>
-                <Txt variant="label" tone="muted" style={styles.section}>
-                  GROUP INVITES
-                </Txt>
-                {pendingInvites.map(inv => (
-                  <Card key={inv.id} flat style={styles.row}>
-                    <View style={styles.iconAvatar}>
-                      <GroupAvatar pic={inv.pic} size={44} />
-                    </View>
-                    <View style={styles.rowText}>
-                      <Txt variant="bodyStrong">{inv.name}</Txt>
-                      <Txt variant="caption" tone="muted" numberOfLines={1}>
-                        {inv.byName} invited you · {inv.members.length} people
-                      </Txt>
-                      {inv.desc ? (
-                        <Txt variant="caption" tone="secondary" numberOfLines={2}>
-                          {inv.desc}
-                        </Txt>
-                      ) : null}
-                    </View>
-                    <View style={styles.inviteBtns}>
-                      <Button
-                        label="Decline"
-                        variant="secondary"
-                        size="sm"
-                        fullWidth={false}
-                        onPress={() => decline(inv.id)}
-                      />
-                      <Button label="Accept" size="sm" fullWidth={false} onPress={() => accept(inv.id)} />
-                    </View>
-                  </Card>
-                ))}
-              </>
-            ) : null}
-
-            {secretInvites.length > 0 ? (
-              <>
-                <Txt variant="label" tone="muted" style={styles.section}>
-                  SECRET CHAT REQUESTS
-                </Txt>
-                {secretInvites.map(inv => (
-                  <Reveal key={inv.id}>
-                    <Card flat style={styles.row} glowing>
+                  {pendingInvites.map(inv => (
+                    <Card key={inv.id} flat style={styles.row}>
                       <View style={styles.iconAvatar}>
-                        <IconTile icon="lock" size={44} color={colors.primary} />
+                        <GroupAvatar pic={inv.pic} size={44} />
                       </View>
                       <View style={styles.rowText}>
-                        <Txt variant="bodyStrong" numberOfLines={1}>
-                          {prefs[inv.peerKey]?.nickname || inv.name}
+                        <Txt variant="bodyStrong">{inv.name}</Txt>
+                        <Txt variant="caption" tone="muted" numberOfLines={1}>
+                          {inv.byName} invited you · {inv.members.length} people
                         </Txt>
-                        <Txt variant="caption" tone="muted" numberOfLines={2}>
-                          wants a secret chat · messages vanish after {secretTimerText(inv.t)}
-                        </Txt>
+                        {inv.desc ? (
+                          <Txt variant="caption" tone="secondary" numberOfLines={2}>
+                            {inv.desc}
+                          </Txt>
+                        ) : null}
                       </View>
                       <View style={styles.inviteBtns}>
                         <Button
@@ -1026,43 +1068,78 @@ export default function ChatListScreen() {
                           variant="secondary"
                           size="sm"
                           fullWidth={false}
-                          onPress={() => useSecretStore.getState().decline(inv.id)}
+                          onPress={() => decline(inv.id)}
                         />
-                        <Button
-                          label="Accept"
-                          size="sm"
-                          fullWidth={false}
-                          onPress={() => {
-                            const id = useSecretStore.getState().accept(inv.id);
-                            if (id) {
-                              nav.navigate('Conversation', {
-                                conversationId: id,
-                                kind: 'direct',
-                                title: prefs[inv.peerKey]?.nickname || inv.name,
-                              });
-                            }
-                          }}
-                        />
+                        <Button label="Accept" size="sm" fullWidth={false} onPress={() => accept(inv.id)} />
                       </View>
                     </Card>
-                  </Reveal>
-                ))}
-              </>
-            ) : null}
-          </>
-        }
-        ListEmptyComponent={
-          <Card flat style={styles.empty} raised>
-            <Icon name={empty.icon} size={26} color={colors.textMuted} />
-            <Txt variant="subtitle" center style={styles.emptyTitle}>
-              {empty.title}
-            </Txt>
-            {empty.action ? (
-              <Button label={empty.action.label} size="sm" fullWidth={false} onPress={empty.action.go} />
-            ) : null}
-          </Card>
-        }
-      />
+                  ))}
+                </>
+              ) : null}
+
+              {secretInvites.length > 0 ? (
+                <>
+                  <Txt variant="label" tone="muted" style={styles.section}>
+                    SECRET CHAT REQUESTS
+                  </Txt>
+                  {secretInvites.map(inv => (
+                    <Reveal key={inv.id}>
+                      <Card flat style={styles.row} glowing>
+                        <View style={styles.iconAvatar}>
+                          <IconTile icon="lock" size={44} color={colors.primary} />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Txt variant="bodyStrong" numberOfLines={1}>
+                            {prefs[inv.peerKey]?.nickname || inv.name}
+                          </Txt>
+                          <Txt variant="caption" tone="muted" numberOfLines={2}>
+                            wants a secret chat · messages vanish after {secretTimerText(inv.t)}
+                          </Txt>
+                        </View>
+                        <View style={styles.inviteBtns}>
+                          <Button
+                            label="Decline"
+                            variant="secondary"
+                            size="sm"
+                            fullWidth={false}
+                            onPress={() => useSecretStore.getState().decline(inv.id)}
+                          />
+                          <Button
+                            label="Accept"
+                            size="sm"
+                            fullWidth={false}
+                            onPress={() => {
+                              const id = useSecretStore.getState().accept(inv.id);
+                              if (id) {
+                                nav.navigate('Conversation', {
+                                  conversationId: id,
+                                  kind: 'direct',
+                                  title: prefs[inv.peerKey]?.nickname || inv.name,
+                                });
+                              }
+                            }}
+                          />
+                        </View>
+                      </Card>
+                    </Reveal>
+                  ))}
+                </>
+              ) : null}
+            </>
+          }
+          ListEmptyComponent={
+            <Card flat style={styles.empty} raised>
+              <Icon name={empty.icon} size={26} color={colors.textMuted} />
+              <Txt variant="subtitle" center style={styles.emptyTitle}>
+                {empty.title}
+              </Txt>
+              {empty.action ? (
+                <Button label={empty.action.label} size="sm" fullWidth={false} onPress={empty.action.go} />
+              ) : null}
+            </Card>
+          }
+        />
+      )}
 
       <Pressy
         onPress={() => nav.navigate('NewChat')}
@@ -1070,9 +1147,8 @@ export default function ChatListScreen() {
         accessibilityLabel="New chat"
         scaleTo={0.92}
         entering={ZoomIn.delay(300).springify().damping(12)}
-        style={[styles.fab, {bottom: insets.bottom + 100}]}
+        style={[styles.fab, {bottom: insets.bottom + 100}, searching && styles.hidden]}
       >
-        <Rim size={58} />
         <Icon name="chatPlus" size={26} color={colors.onPrimary} />
       </Pressy>
 
@@ -1260,7 +1336,9 @@ function Preview({item}: {item: Item}) {
     m.type === 'image'
       ? m.viewOnce
         ? 'eye'
-        : 'image'
+        : m.media === 'sticker'
+          ? 'sticker'
+          : 'image'
       : m.type === 'poll'
         ? 'note'
         : m.type === 'contact'
@@ -1276,7 +1354,11 @@ function Preview({item}: {item: Item}) {
     m.type === 'image'
       ? m.viewOnce
         ? 'View-once photo'
-        : 'Photo'
+        : m.media === 'sticker'
+          ? 'Sticker'
+          : m.media === 'gif'
+            ? 'GIF'
+            : 'Photo'
       : m.type === 'poll'
         ? 'Poll'
         : m.type === 'contact'
@@ -1362,13 +1444,24 @@ const styles = themedStyles(() =>
       backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: colors.primary,
-      elevation: 4,
+      shadowColor: shadowTone(),
+      elevation: 3,
     },
     archBack: {flex: 1, marginLeft: spacing.md},
-    swipe: {width: 96, alignItems: 'center', justifyContent: 'center'},
-    swipeInner: {alignItems: 'center', gap: 4},
+    swipe: {width: 96, justifyContent: 'center'},
+    // The tile alone decides the height, so it stays on the profile picture's centre line; the word hangs below it.
+    swipeInner: {width: 44, height: 44},
+    swipeLabel: {
+      position: 'absolute',
+      top: 45,
+      left: -10,
+      width: 64,
+      textAlign: 'center',
+      fontSize: 11,
+      lineHeight: 13,
+    },
     chipScroll: {flexGrow: 0, flexShrink: 0},
+    hidden: {display: 'none'},
     // flex: 1 (basis 0) so the list takes the rest of the screen and never pushes the filter tabs smaller.
     list: {flex: 1},
     // The filter tabs are switched off (dimmed, untouchable) while chats are being selected.

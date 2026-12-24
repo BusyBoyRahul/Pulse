@@ -23,6 +23,21 @@ type Props = {
   footer?: React.ReactNode;
 };
 
+function Key({label, onPress, accessibility}: {label: string; onPress: () => void; accessibility?: string}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibility ?? label}
+      style={({pressed}) => [styles.key, pressed && styles.keyDown]}
+    >
+      <Txt variant="heading" style={styles.keyTxt}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
 /** A calm full-screen number pad: 4–8 digits, then the confirm button. */
 export function PinPad({
   title,
@@ -44,19 +59,6 @@ export function PinPad({
   const press = (d: string) => setDigits(prev => (prev.length < MAX ? prev + d : prev));
   const back = () => setDigits(prev => prev.slice(0, -1));
   const ready = digits.length >= MIN;
-
-  const Key = ({label, onPress, accessibility}: {label: string; onPress: () => void; accessibility?: string}) => (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibility ?? label}
-      style={({pressed}) => [styles.key, pressed && styles.keyDown]}
-    >
-      <Txt variant="heading" style={styles.keyTxt}>
-        {label}
-      </Txt>
-    </Pressable>
-  );
 
   return (
     <View style={styles.root}>

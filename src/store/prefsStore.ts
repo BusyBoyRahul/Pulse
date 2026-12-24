@@ -47,6 +47,8 @@ export type KnownProfile = {
   name?: string;
   seenAt?: number;
   /** I checked, with a text message, that they own the number they claim. */ numberOk?: boolean;
+  /** They told me a phone number is linked to their account. Only a yes/no: their number is never sent. */
+  sim?: boolean;
 };
 
 const PREFS_KEY = 'chat.prefs';
@@ -68,6 +70,8 @@ type PrefsState = {
   renameLabel: (from: string, to: string) => void;
   /** Apply one change to many chats at once (multi-select in the chat list). */
   patchMany: (ids: string[], p: Partial<ConvPrefs>) => void;
+  /** Put the pinned chats in this order (first = top) in one go. */
+  setPinOrder: (ids: string[]) => void;
   patch: (id: string, p: Partial<ConvPrefs>) => void;
   mute: (id: string, durationMs: number | typeof MUTE_FOREVER | null) => void;
   markRead: (id: string, upTo?: number) => void;
@@ -147,6 +151,19 @@ export const usePrefsStore = create<PrefsState>((set, get) => ({
     ids.forEach((id, n) =>
       get().patch(id, p.pinned === true && !get().prefs[id]?.pinned ? {...p, pinnedAt: Date.now() - n} : p),
     );
+  },
+
+  setPinOrder: ids => {
+    // One change, one save: moving the chats one by one redrew the list (and wrote to disk) once for each of them.
+    const base = Date.now();
+    const prefs = {...get().prefs};
+    ids.forEach((id, k) => {
+      if (prefs[id]) {
+        prefs[id] = {...prefs[id], pinnedAt: base - k};
+      }
+    });
+    setJSON(PREFS_KEY, prefs);
+    set({prefs});
   },
 
   patch: (id, p) => {

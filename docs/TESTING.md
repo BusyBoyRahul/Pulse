@@ -5,7 +5,7 @@ real phones, and battery checks.
 
 ## 1. Automated tests — `npm test`
 
-**279 tests pass** (2 are skipped) in 35 suites. They run with no radio, no internet and no server. The mesh tests use a
+**283 tests pass** (2 are skipped) in 36 suites. They run with no radio, no internet and no server. The mesh tests use a
 **virtual-phone harness** (`src/testing/meshHarness.ts`): each virtual phone has its own keys, storage and stores, and they
 talk over a fake mesh, fake relays and fake WebRTC links.
 
@@ -19,7 +19,7 @@ talk over a fake mesh, fake relays and fake WebRTC links.
 | **Privacy and security** | `crypto`, `ratchet`, `secretChat`, `privacy`, `profileAudience`, `lockAndBackup`, `attestation`, `smsVerify` | Sealed boxes, forward secrecy, secret chats, number masking and optional numbers, who sees your photo and about, app lock vs chat lock, encrypted backup, phone-number certificates |
 | **People and names** | `names`, `inviteLink`, `accounts`, `callLog` | A name is never an ID; web and `pulse://` links in both forms, links from other sites rejected; several accounts; call history |
 | **SOS** | `sosRelayBridge` | A heard SOS is queued while offline and de-duplicated |
-| **Other** | `status`, `themed`, `editorMath` | Status updates and their audience; theme tokens; photo-editor geometry (crop frame keeping its shape, eraser hit-testing, text size) |
+| **Other** | `status`, `themed`, `editorMath`, `dust` | Status updates and their audience; theme tokens; photo-editor geometry; dust-animation geometry (tile and speck counts) (crop frame keeping its shape, eraser hit-testing, text size) |
 
 Run one suite or one area:
 

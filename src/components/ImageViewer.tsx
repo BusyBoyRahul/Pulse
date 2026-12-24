@@ -42,6 +42,8 @@ type Props = {
   gallery?: {images: string[]; index: number; onIndex: (i: number) => void};
   /** Accessibility label for the Save button ("Save all 4 photos"). */
   saveLabel?: string;
+  /** This photo is a preview of an HD one: a pill to download the sharp copy (`progress` 0..1 once it was asked for). */
+  hd?: {label: string; progress?: number; onGet: () => void};
 };
 
 const QUICK = ['❤️', '🙏'];
@@ -52,7 +54,7 @@ const MAX_ZOOM = 5;
  * Full-screen photo. Tap to hide or show the buttons (and the status bar), double-tap or pinch to zoom, drag to move
  * around when zoomed. The buttons sit on discs with an edge, so they stay visible over a white photo.
  */
-export function ImageViewer({image, caption, onClose, onSave, actions, onReply, gallery, saveLabel}: Props) {
+export function ImageViewer({image, caption, onClose, onSave, actions, onReply, gallery, saveLabel, hd}: Props) {
   const {width, height} = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [chrome, setChrome] = useState(true);
@@ -297,6 +299,32 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
                 </Animated.View>
               </>
             ) : null}
+            {hd ? (
+              <Animated.View
+                entering={FadeIn.duration(140)}
+                exiting={FadeOut.duration(120)}
+                style={[
+                  styles.hdWrap,
+                  {
+                    bottom:
+                      (onReply ? (kb > 0 ? kb + 8 : insets.bottom + 12) + 62 : insets.bottom + 20) + (caption ? 56 : 0),
+                  },
+                ]}
+                pointerEvents="box-none"
+              >
+                <Pressable
+                  onPress={hd.progress === undefined ? hd.onGet : undefined}
+                  accessibilityRole="button"
+                  accessibilityLabel={hd.label}
+                  style={styles.hdPill}
+                >
+                  <Icon name="download" size={18} color={colors.text} />
+                  <Txt variant="label" style={{color: colors.text}}>
+                    {hd.progress === undefined ? hd.label : `Downloading HD · ${Math.round(hd.progress * 100)}%`}
+                  </Txt>
+                </Pressable>
+              </Animated.View>
+            ) : null}
             {onReply ? (
               <Animated.View
                 entering={FadeIn.duration(140)}
@@ -430,6 +458,18 @@ const styles = themedStyles(() =>
     },
     menuItem: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, height: 52},
     menuTxt: {color: colors.text},
+    hdWrap: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
+    hdPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      height: 40,
+      paddingHorizontal: 16,
+      borderRadius: 20,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     replyBar: {position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10},
     replyBox: {
       flex: 1,

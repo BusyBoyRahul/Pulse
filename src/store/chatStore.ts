@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import naclUtil from 'tweetnacl-util';
+import {encodeJson, decodeJson} from '@/services/jsonWire';
 import config from '@/config';
 import type {ChatMessage, ConversationKind, FileInfo, MeshPacket, PollData, Reaction, ReplyPreview} from '@/types';
 import {getMeshEngine} from '@/mesh/bleManager';
@@ -61,14 +61,25 @@ type ChatEvent =
       n: number;
       r?: ReplyWire;
       sp?: 1;
+      hd?: 1;
+      /** An HD photo: the pieces that follow are a quick preview; the sharp copy is `hn` pieces / `hs` characters, sent on request. */
+      hn?: number;
+      hs?: number;
       vo?: 1;
       vs?: number;
       c?: string;
       al?: AlbumTag;
+      /** What the picture is: s = a sticker, g = a GIF (`mime` then says PNG / WebP / GIF). */
+      kd?: 's' | 'g';
+      /** A shared sticker pack's name; its stickers follow together as an album. */
+      pn?: string;
     }
   | {k: 'mchk'; id: string; i: number; d: string}
   // "I'm missing these pieces of photo <id> — please send them again."
   | {k: 'mreq'; id: string; miss: number[]}
+  // "Send me the sharp (HD) copy of photo <id>" (all of it, or only the pieces in `miss`), and its pieces.
+  | {k: 'hreq'; id: string; miss?: number[]}
+  | {k: 'hchk'; id: string; i: number; d: string}
   | {
       k: 'poll';
       id: string;
@@ -126,7 +137,8 @@ type ChatEvent =
 const MEDIA_CHUNK_CHARS = 12000;
 const MEDIA_STALL_MS = 4000; // no new chunk for this long -> ask for the missing ones
 const MEDIA_MAX_ASKS = 6;
-const MEDIA_BUDGET = 8_000_000; // stored chars of photos kept on disk
+const MEDIA_BUDGET = 30_000_000; // stored chars of photos kept on disk (HD photos are up to 8 million each)
+const MAX_HD_CHARS = 8_800_000;
 const HISTORY_KEY = 'chat.history';
 const MEDIA_INDEX_KEY = 'chat.mediaIndex';
 const MAX_PER_CONVERSATION = 200;
@@ -158,6 +170,8 @@ type MediaBuffer = {
   kind: ConversationKind;
 };
 const mediaBuffers = new Map<string, MediaBuffer>();
+/** The sharp copies of HD photos that were asked for and are coming in. */
+const hdBuffers = new Map<string, MediaBuffer>();
 
 // Incoming files: pieces go straight to disk, so a 25 MB video never sits in memory.
 type FileBuffer = {
@@ -242,15 +256,6 @@ const orphanChunks = new Map<string, Map<number, string>>();
 // Outbound photos kept briefly so a receiver can ask for missing pieces.
 const mediaOut = new Map<string, {conversationId: string; kind: ConversationKind; chunks: string[]; at: number}>();
 
-const b64 = (o: unknown) => naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(o)));
-const unb64 = <T>(s: string): T | null => {
-  try {
-    return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as T;
-  } catch {
-    return null;
-  }
-};
-
 /** A direct message we're still trying to get across. */
 type OutItem = {
   mid: string;
@@ -285,8 +290,24 @@ type ChatState = {
     kind: ConversationKind,
     base64: string,
     reply?: ReplyPreview,
-    opts?: {spoiler?: boolean; viewOnce?: boolean; viewSecs?: number; caption?: string; album?: AlbumTag},
+    opts?: {
+      spoiler?: boolean;
+      hd?: boolean;
+      /** With `hd`: the sharp copy. `base64` is then the quick preview that goes out first; this goes out when the other phone asks. */
+      hdData?: string;
+      viewOnce?: boolean;
+      viewSecs?: number;
+      caption?: string;
+      album?: AlbumTag;
+      /** Send a sticker or a GIF: `base64` is then the file as it is (PNG / WebP / GIF), and `mime` says which. */
+      media?: 'sticker' | 'gif';
+      mime?: string;
+      /** A sticker sent as part of a shared pack: the pack's name. */
+      pack?: string;
+    },
   ) => Promise<void>;
+  /** Ask the sender for the sharp copy of an HD photo that arrived as a preview. */
+  requestHd: (conversationId: string, kind: ConversationKind, messageId: string) => void;
   sendPoll: (
     conversationId: string,
     kind: ConversationKind,
@@ -336,6 +357,8 @@ type ChatState = {
   forwardMessage: (toId: string, toKind: ConversationKind, msg: ChatMessage, album?: AlbumTag) => Promise<void>;
   /** Storage & data: wipe every saved photo / every chat from this phone. */
   clearAllMedia: () => Promise<void>;
+  /** Storage & data: delete the saved photos, files and voice notes of ONE chat (the text stays). */
+  clearChatMedia: (conversationId: string) => Promise<void>;
   clearAllChats: () => Promise<void>;
   markSeen: (conversationId: string, kind: ConversationKind) => void;
   hydrateMedia: (conversationId: string) => Promise<void>;
@@ -366,7 +389,7 @@ function hasMessage(get: Getter, conversationId: string, id: string): boolean {
 }
 
 /** An album tag that came over the wire: a short group id and a sensible position, or nothing. */
-function cleanAlbum(a: unknown): AlbumTag | undefined {
+function cleanAlbum(a: unknown, max = 10): AlbumTag | undefined {
   const t = a as Partial<AlbumTag> | undefined;
   if (
     !t ||
@@ -379,7 +402,31 @@ function cleanAlbum(a: unknown): AlbumTag | undefined {
   }
   const n = t.n as number;
   const i = t.i as number;
-  return n >= 2 && n <= 10 && i >= 0 && i < n ? {g: t.g, i, n} : undefined;
+  return n >= 2 && n <= max && i >= 0 && i < n ? {g: t.g, i, n} : undefined;
+}
+
+/** The formats a picture message may have. Anything else is shown as a plain photo. */
+const PICTURE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+/** What kind of picture came over the wire: a sticker, a GIF, or (undefined) a photo. A sticker must be PNG or WebP, a GIF must be a GIF. */
+function cleanMedia(kd: unknown, mime: unknown): {media?: 'sticker' | 'gif'; mime?: string} {
+  const m = typeof mime === 'string' && PICTURE_MIMES.includes(mime) && mime !== 'image/jpeg' ? mime : undefined;
+  if (kd === 's' && (m === 'image/png' || m === 'image/webp')) {
+    return {media: 'sticker', mime: m};
+  }
+  if (kd === 'g' && (m === 'image/gif' || m === 'image/webp')) {
+    return {media: 'gif', mime: m};
+  }
+  return {};
+}
+
+/** A sticker pack's name that came over the wire: plain text, at most 30 characters. */
+function cleanPack(p: unknown): string | undefined {
+  if (typeof p !== 'string') {
+    return undefined;
+  }
+  const t = p.trim().slice(0, 30);
+  return t || undefined;
 }
 
 /** A caption that came over the wire (or from the composer): plain text, trimmed, at most 500 characters. */
@@ -391,14 +438,24 @@ function cleanCaption(c: unknown): string | undefined {
   return t || undefined;
 }
 
-function previewOf(m: {type: string; text?: string; viewOnce?: boolean; file?: FileInfo}): string {
+function previewOf(m: {
+  type: string;
+  text?: string;
+  viewOnce?: boolean;
+  media?: 'sticker' | 'gif';
+  file?: FileInfo;
+}): string {
   if (m.type === 'file') {
     return m.file?.kind === 'voice' ? 'Voice message' : m.file?.kind === 'video' ? 'Video' : (m.file?.name ?? 'File');
   }
   return m.type === 'image'
     ? m.viewOnce
       ? 'View-once photo'
-      : 'Photo'
+      : m.media === 'sticker'
+        ? 'Sticker'
+        : m.media === 'gif'
+          ? 'GIF'
+          : 'Photo'
     : m.type === 'poll'
       ? 'Poll'
       : m.type === 'contact'
@@ -407,7 +464,7 @@ function previewOf(m: {type: string; text?: string; viewOnce?: boolean; file?: F
 }
 
 /** Direct chat needs a connection; a group needs membership; there is no open room. */
-function canSendTo(conversationId: string, kind: ConversationKind): boolean {
+export function canSendTo(conversationId: string, kind: ConversationKind): boolean {
   if (kind === 'direct') {
     if (isSecretId(conversationId)) {
       const chat = useSecretStore.getState().chats[conversationId];
@@ -514,7 +571,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           return;
         }
       } else {
-        const wire = unb64<{g?: string; c?: string; n?: string; e?: ChatEvent}>(packet.payload);
+        const wire = decodeJson<{g?: string; c?: string; n?: string; e?: ChatEvent}>(packet.payload);
         if (!wire) {
           return;
         }
@@ -620,9 +677,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         conversationId,
         convKind: kind,
         type: 'image',
-        image: base64,
+        image: opts?.hd && opts.hdData ? opts.hdData : base64,
+        media: opts?.media,
+        mime: opts?.media ? opts.mime : undefined,
+        pack: opts?.media === 'sticker' ? cleanPack(opts.pack) : undefined,
         replyTo: reply,
         spoiler: opts?.spoiler || undefined,
+        hd: opts?.hd || undefined,
         viewOnce: opts?.viewOnce || undefined,
         viewSecs: opts?.viewOnce && opts.viewSecs ? opts.viewSecs : undefined,
         caption: cleanCaption(opts?.caption),
@@ -630,6 +691,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       },
       'sending',
     );
+    // An HD photo goes out as a small preview first; the sharp copy waits here until the other phone asks for it.
+    const sharp = opts?.hd && opts.hdData && opts.hdData !== base64 ? opts.hdData : undefined;
     try {
       const chunks = chunkString(base64, MEDIA_CHUNK_CHARS);
       mediaOut.set(id, {conversationId, kind, chunks, at: Date.now()});
@@ -637,10 +700,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         k: 'mbeg',
         id,
         name: myName(),
-        mime: 'image/jpeg',
+        mime: opts?.media && opts.mime ? opts.mime : 'image/jpeg',
         n: chunks.length,
         r: toWire(reply),
+        kd: opts?.media === 'sticker' ? 's' : opts?.media === 'gif' ? 'g' : undefined,
+        pn: opts?.media === 'sticker' ? cleanPack(opts.pack) : undefined,
         sp: opts?.spoiler ? 1 : undefined,
+        hd: opts?.hd ? 1 : undefined,
+        hn: sharp ? Math.ceil(sharp.length / MEDIA_CHUNK_CHARS) : undefined,
+        hs: sharp ? sharp.length : undefined,
         vo: opts?.viewOnce ? 1 : undefined,
         vs: opts?.viewOnce && opts.viewSecs ? opts.viewSecs : undefined,
         c: cleanCaption(opts?.caption),
@@ -650,10 +718,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await sendEvent(conversationId, kind, head);
       for (let i = 0; i < chunks.length; i++) {
         await sendEvent(conversationId, kind, {k: 'mchk', id, i, d: chunks[i]});
-        setMedia(set, conversationId, id, {progress: (i + 1) / chunks.length});
+        setProgress(set, conversationId, id, (i + 1) / chunks.length);
       }
       markSent(set, get, conversationId, id);
-      void rememberImage(id, base64);
+      void rememberImage(id, sharp ?? base64);
     } catch {
       setMedia(set, conversationId, id, {status: 'failed'});
     }
@@ -919,7 +987,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!t || !m || m.type !== 'text' || Date.now() - m.timestamp > EDIT_WINDOW_MS || t === m.text) {
       return false;
     }
-    setMedia(set, conversationId, messageId, {text: t, edited: true});
+    setMedia(set, conversationId, messageId, withEdit(m, t));
     sendThrice(conversationId, kind, {k: 'edit', mid: messageId, text: t});
     return true;
   },
@@ -962,7 +1030,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (msg.type === 'text' && msg.text) {
       await get().sendText(toId, toKind, msg.text);
     } else if (msg.type === 'image' && msg.image) {
-      await get().sendImage(toId, toKind, msg.image, undefined, album ? {album} : undefined);
+      await get().sendImage(
+        toId,
+        toKind,
+        msg.image,
+        undefined,
+        album || msg.media ? {album, media: msg.media, mime: msg.mime, pack: msg.pack} : undefined,
+      );
     } else if (msg.type === 'poll' && msg.poll) {
       await get().sendPoll(toId, toKind, msg.poll.question, msg.poll.options, {
         multi: msg.poll.multi,
@@ -996,6 +1070,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return {byConversation: next};
     });
     await Promise.all(index.map(e => removeBlob(`img.${e.id}`)));
+  },
+
+  clearChatMedia: async conversationId => {
+    const list = get().byConversation[conversationId] ?? [];
+    const photoIds = new Set(list.filter(m => m.type === 'image').map(m => m.id));
+    setJSON(
+      MEDIA_INDEX_KEY,
+      getJSON<MediaIndexEntry[]>(MEDIA_INDEX_KEY, []).filter(e => !photoIds.has(e.id)),
+    );
+    set(state => ({
+      byConversation: {
+        ...state.byConversation,
+        [conversationId]: (state.byConversation[conversationId] ?? []).map(m =>
+          m.type === 'image' ? {...m, image: undefined, mediaGone: true} : m,
+        ),
+      },
+    }));
+    await Promise.all([
+      ...[...photoIds].map(id => removeBlob(`img.${id}`)),
+      ...list.filter(m => m.type === 'file' && m.file?.path).map(m => mediaFiles.remove(m.file!.path!)),
+    ]);
   },
 
   clearAllChats: async () => {
@@ -1051,6 +1146,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  requestHd: (conversationId, kind, messageId) => {
+    const m = (get().byConversation[conversationId] ?? []).find(x => x.id === messageId);
+    if (!m || m.mine || !m.hdPending || m.hdProgress !== undefined || hdBuffers.has(messageId)) {
+      return;
+    }
+    hdBuffers.set(messageId, {
+      parts: new Array(m.hdPending.n).fill(''),
+      received: 0,
+      total: m.hdPending.n,
+      lastAt: Date.now(),
+      asks: 0,
+      conversationId,
+      kind,
+    });
+    setMedia(set, conversationId, messageId, {hdProgress: 0});
+    // In a group the request goes to the one who sent the photo, not to everyone.
+    quietSend(conversationId, kind, {k: 'hreq', id: messageId}, kind === 'group' ? [m.from] : undefined);
+  },
+
   messages: conversationId => get().byConversation[conversationId] ?? [],
   lastMessage: conversationId => {
     const list = get().byConversation[conversationId] ?? [];
@@ -1066,9 +1180,13 @@ function addMine(
         ChatMessage,
         | 'text'
         | 'image'
+        | 'media'
+        | 'mime'
+        | 'pack'
         | 'poll'
         | 'replyTo'
         | 'spoiler'
+        | 'hd'
         | 'viewOnce'
         | 'viewSecs'
         | 'caption'
@@ -1092,17 +1210,44 @@ function addMine(
   set(state => ({byConversation: append(state, msg)}));
 }
 
+/** True while a change that is only a progress figure is being applied (so it is not saved). */
+let progressOnly = false;
+
 /** Patch fields on a single message (used for media progress / status). */
 function setMedia(set: Setter, conversationId: string, id: string, patch: Partial<ChatMessage>) {
-  set(state => {
-    const list = state.byConversation[conversationId] ?? [];
-    return {
-      byConversation: {
-        ...state.byConversation,
-        [conversationId]: list.map(m => (m.id === id ? {...m, ...patch} : m)),
-      },
-    };
-  });
+  // Progress is never saved (see `snapshot`), so a change that is only progress does not start a save.
+  progressOnly = Object.keys(patch).every(k => k === 'progress' || k === 'hdProgress');
+  try {
+    set(state => {
+      const list = state.byConversation[conversationId] ?? [];
+      return {
+        byConversation: {
+          ...state.byConversation,
+          [conversationId]: list.map(m => (m.id === id ? {...m, ...patch} : m)),
+        },
+      };
+    });
+  } finally {
+    progressOnly = false;
+  }
+}
+
+const shownProgress = new Map<string, number>();
+
+/**
+ * Photo progress, shown in steps of 2%: a photo arrives in hundreds of small pieces, and every change to the chat
+ * redraws it, so one redraw per piece made the whole chat stutter while a photo came in.
+ */
+function setProgress(set: Setter, conversationId: string, id: string, p: number) {
+  if (p < 1 && p - (shownProgress.get(id) ?? -1) < 0.02) {
+    return;
+  }
+  if (p >= 1) {
+    shownProgress.delete(id);
+  } else {
+    shownProgress.set(id, p);
+  }
+  setMedia(set, conversationId, id, {progress: p});
 }
 
 /** Remember a direct message until its delivery receipt comes back. */
@@ -1197,7 +1342,7 @@ async function sendEvent(conversationId: string, kind: ConversationKind, event: 
       return;
     }
     const {cipher, nonce} = sealGroup(json, group.key);
-    const payload = b64({g: conversationId, c: cipher, n: nonce});
+    const payload = encodeJson({g: conversationId, c: cipher, n: nonce});
     // One addressed copy for each other member. A packet with a named receiver travels over Bluetooth/Wi-Fi AND the
     // internet, and waits for people who are away. (A broadcast with no receiver only ever reached phones in radio range.)
     // Each copy has its own packet id; the message id inside is what tells a receiver it already has the message.
@@ -1412,6 +1557,11 @@ function applyEvent(
         }
         break;
       }
+      // A picture is at most about 9 million characters (an HD photo); a header that promises more is not honest.
+      if (!Number.isInteger(event.n) || event.n < 1 || event.n > 800) {
+        break;
+      }
+      const kindOfPicture = cleanMedia(event.kd, event.mime);
       // A full-res photo is arriving in chunks — show a placeholder that fills
       // in as it streams.
       const buf: MediaBuffer = {
@@ -1446,14 +1596,29 @@ function applyEvent(
         mine: false,
         expiresAt: expiresFor(conversationId),
         status: 'sending',
+        media: kindOfPicture.media,
+        mime: kindOfPicture.mime,
+        pack: kindOfPicture.media === 'sticker' ? cleanPack(event.pn) : undefined,
         progress: buf.received / buf.total,
         hops,
         spoiler: event.sp ? true : undefined,
+        hd: event.hd ? true : undefined,
         viewOnce: event.vo ? true : undefined,
         viewSecs:
           event.vo && typeof event.vs === 'number' && event.vs > 0 ? Math.min(300, Math.round(event.vs)) : undefined,
+        hdPending:
+          event.hd &&
+          Number.isInteger(event.hn) &&
+          Number.isInteger(event.hs) &&
+          (event.hn as number) > 0 &&
+          (event.hs as number) > 0 &&
+          (event.hs as number) <= MAX_HD_CHARS &&
+          (event.hn as number) <= Math.ceil(MAX_HD_CHARS / 1000)
+            ? {n: event.hn as number, size: event.hs as number}
+            : undefined,
         caption: cleanCaption(event.c),
-        album: cleanAlbum(event.al),
+        // Photos go up to 10 together; a shared sticker pack up to 30.
+        album: cleanAlbum(event.al, kindOfPicture.media === 'sticker' ? 30 : 10),
       };
       set(state => ({byConversation: append(state, placeholder)}));
       if (!placeholder.album || placeholder.album.i === 0) {
@@ -1478,7 +1643,7 @@ function applyEvent(
       if (buf.received >= buf.total) {
         finishMedia(set, event.id, buf);
       } else {
-        setMedia(set, buf.conversationId, event.id, {progress: buf.received / buf.total});
+        setProgress(set, buf.conversationId, event.id, buf.received / buf.total);
       }
       break;
     }
@@ -1576,6 +1741,49 @@ function applyEvent(
           }
         }
       })();
+      break;
+    }
+    case 'hreq': {
+      // The other phone wants the sharp copy of an HD photo I sent.
+      const mine = (get().byConversation[conversationId] ?? []).find(x => x.id === event.id);
+      if (!mine?.mine || !mine.hd) {
+        break;
+      }
+      void (async () => {
+        const data = (await loadBlob(`img.${event.id}`)) ?? '';
+        if (!data) {
+          return;
+        }
+        const chunks = chunkString(data, MEDIA_CHUNK_CHARS);
+        const wanted = event.miss
+          ? event.miss.filter(i => Number.isInteger(i) && i >= 0 && i < chunks.length).slice(0, 24)
+          : chunks.map((_, i) => i);
+        for (const i of wanted) {
+          await sendEvent(
+            conversationId,
+            convKind,
+            {k: 'hchk', id: event.id, i, d: chunks[i]},
+            convKind === 'group' ? [origin] : undefined,
+          );
+        }
+      })();
+      break;
+    }
+    case 'hchk': {
+      const buf = hdBuffers.get(event.id);
+      if (!buf || buf.conversationId !== conversationId) {
+        break;
+      }
+      buf.lastAt = Date.now();
+      if (event.i >= 0 && event.i < buf.total && buf.parts[event.i] === '') {
+        buf.parts[event.i] = event.d;
+        buf.received += 1;
+      }
+      if (buf.received >= buf.total) {
+        finishHd(set, event.id, buf);
+      } else {
+        setMedia(set, buf.conversationId, event.id, {hdProgress: buf.received / buf.total});
+      }
       break;
     }
     case 'mreq': {
@@ -1805,7 +2013,7 @@ function applyEvent(
     case 'edit': {
       const target = (get().byConversation[conversationId] ?? []).find(m => m.id === event.mid);
       if (target && target.from === origin && target.type === 'text' && target.text !== event.text) {
-        setMedia(set, conversationId, event.mid, {text: event.text, edited: true});
+        setMedia(set, conversationId, event.mid, withEdit(target, event.text));
       }
       break;
     }
@@ -1874,9 +2082,34 @@ function takeFileChunk(set: Setter, get: Getter, id: string, i: number, d: strin
 function finishMedia(set: Setter, id: string, buf: MediaBuffer) {
   const data = buf.parts.join('');
   mediaBuffers.delete(id);
+  shownProgress.delete(id);
   setMedia(set, buf.conversationId, id, {image: data, progress: undefined, status: 'sent'});
   void rememberImage(id, data);
   ackDelivered(buf.conversationId, buf.kind, id);
+  // An HD photo arrived as a preview: fetch the sharp copy straight away if the person chose that.
+  const store = useChatStore.getState();
+  const msg = (store.byConversation[buf.conversationId] ?? []).find(m => m.id === id);
+  if (msg?.hdPending && useSettingsStore.getState().app.hdAuto) {
+    store.requestHd(buf.conversationId, buf.kind, id);
+  }
+}
+
+/** The changes to make when a message's text becomes `text`: the old text is kept in its history (the last 20 versions). */
+function withEdit(m: ChatMessage, text: string): Partial<ChatMessage> {
+  return {
+    text,
+    edited: true,
+    editedAt: Date.now(),
+    edits: [...(m.edits ?? []), {text: m.text ?? '', at: m.editedAt ?? m.timestamp}].slice(-20),
+  };
+}
+
+/** The sharp copy of an HD photo is complete: it replaces the preview. */
+function finishHd(set: Setter, id: string, buf: MediaBuffer) {
+  const data = buf.parts.join('');
+  hdBuffers.delete(id);
+  setMedia(set, buf.conversationId, id, {image: data, hdPending: undefined, hdProgress: undefined});
+  void rememberImage(id, data);
 }
 
 function applyReaction(set: Setter, get: Getter, messageId: string, emoji: string, from: string) {
@@ -2019,6 +2252,7 @@ function snapshot(s: ChatState): History {
         ...m,
         image: undefined,
         progress: undefined,
+        hdProgress: undefined,
         status: interrupted ? 'failed' : m.status,
       };
     });
@@ -2048,6 +2282,9 @@ function startBackgroundWork(set: Setter, get: Getter) {
 
   // Save whenever the conversation data actually changes.
   useChatStore.subscribe((s, prev) => {
+    if (progressOnly) {
+      return;
+    }
     if (
       s.byConversation !== prev.byConversation ||
       s.reactions !== prev.reactions ||
@@ -2209,10 +2446,40 @@ function startBackgroundWork(set: Setter, get: Getter) {
       }
       quietSend(buf.conversationId, buf.kind, {k: 'mreq', id, miss});
     }
+    // A sharp copy that stalls: ask for the missing pieces, and after a few tries go back to "Download HD".
+    for (const [id, buf] of hdBuffers) {
+      if (now - buf.lastAt < MEDIA_STALL_MS * 2) {
+        continue;
+      }
+      if (buf.asks >= MEDIA_MAX_ASKS) {
+        hdBuffers.delete(id);
+        setMedia(set, buf.conversationId, id, {hdProgress: undefined});
+        continue;
+      }
+      buf.asks += 1;
+      buf.lastAt = now;
+      const miss: number[] = [];
+      for (let i = 0; i < buf.total && miss.length < 24; i++) {
+        if (buf.parts[i] === '') {
+          miss.push(i);
+        }
+      }
+      const m = (get().byConversation[buf.conversationId] ?? []).find(x => x.id === id);
+      quietSend(buf.conversationId, buf.kind, {k: 'hreq', id, miss}, buf.kind === 'group' && m ? [m.from] : undefined);
+    }
   }, 2000);
 }
 
 /** How many photos are stored on this phone and roughly how much space they take. */
+/** How many bytes each saved photo takes, by message id. */
+export function mediaSizeById(): Record<string, number> {
+  const sizes: Record<string, number> = {};
+  for (const e of getJSON<MediaIndexEntry[]>(MEDIA_INDEX_KEY, [])) {
+    sizes[e.id] = e.size;
+  }
+  return sizes;
+}
+
 export function mediaUsage(): {count: number; bytes: number} {
   const index = getJSON<MediaIndexEntry[]>(MEDIA_INDEX_KEY, []);
   return {count: index.length, bytes: index.reduce((sum, e) => sum + e.size, 0)};

@@ -523,12 +523,10 @@ describe('pairing is required, photo privacy and disappearing messages (A — B 
     const {A, C} = await linked();
     const photo = 'QUJD'.repeat(3000);
     for (let i = 0; i < 3; i++) {
-      await A.chat
-        .getState()
-        .sendImage(C.pub, 'direct', photo, undefined, {
-          album: {g: 'abc123', i, n: 3},
-          caption: i === 0 ? 'Trip' : undefined,
-        });
+      await A.chat.getState().sendImage(C.pub, 'direct', photo, undefined, {
+        album: {g: 'abc123', i, n: 3},
+        caption: i === 0 ? 'Trip' : undefined,
+      });
     }
     await A.chat.getState().sendImage(C.pub, 'direct', photo, undefined, {album: {g: 'bad id!', i: 0, n: 2}});
     await A.chat.getState().sendImage(C.pub, 'direct', photo, undefined, {album: {g: 'zzz999', i: 5, n: 2}});
@@ -622,14 +620,12 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
     const {A, C} = await linked();
     const bytes = makeBytes(60_000); // 7 pieces
     putFile(A, '/files/1_report.pdf', bytes);
-    await A.chat
-      .getState()
-      .sendFile(C.pub, 'direct', {
-        path: '/files/1_report.pdf',
-        name: 'report.pdf',
-        size: bytes.length,
-        mime: 'application/pdf',
-      });
+    await A.chat.getState().sendFile(C.pub, 'direct', {
+      path: '/files/1_report.pdf',
+      name: 'report.pdf',
+      size: bytes.length,
+      mime: 'application/pdf',
+    });
     await tick(300);
 
     const atC = C.chat.getState().byConversation[A.pub][0];
@@ -679,14 +675,12 @@ describe('files, voice notes, typing and notes to self (A — B — C)', () => {
   it('refuses files that are too big, empty, or for someone you are not connected with', async () => {
     const {A, B, C} = await linked();
     putFile(A, '/files/big.bin', makeBytes(10));
-    await A.chat
-      .getState()
-      .sendFile(C.pub, 'direct', {
-        path: '/files/big.bin',
-        name: 'big.bin',
-        size: 26 * 1024 * 1024,
-        mime: 'application/octet-stream',
-      });
+    await A.chat.getState().sendFile(C.pub, 'direct', {
+      path: '/files/big.bin',
+      name: 'big.bin',
+      size: 26 * 1024 * 1024,
+      mime: 'application/octet-stream',
+    });
     await A.chat
       .getState()
       .sendFile(C.pub, 'direct', {path: '/files/big.bin', name: 'empty', size: 0, mime: 'text/plain'});

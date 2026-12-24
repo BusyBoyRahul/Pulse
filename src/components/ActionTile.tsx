@@ -4,7 +4,6 @@ import {StyleSheet, View} from 'react-native';
 import {colors, elevation} from '@/theme/theme';
 import {Icon, IconName} from './Icon';
 import {Pressy} from './Pressy';
-import {Rim} from './Tile3D';
 import {Txt} from './Text';
 
 type Props = {
@@ -29,7 +28,6 @@ export function ActionTile({icon, label, onPress, active, disabled}: Props) {
         accessibilityState={{disabled: !!disabled, selected: !!active}}
         style={[styles.circle, active && styles.circleOn]}
       >
-        {active ? <Rim size={54} /> : null}
         <Icon name={icon} size={24} color={active ? colors.onPrimary : colors.primaryBright} strokeWidth={2.1} />
       </Pressy>
       <Txt variant="caption" tone="secondary" numberOfLines={1}>

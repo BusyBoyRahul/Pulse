@@ -1,19 +1,14 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, Pressable, StyleSheet, View} from 'react-native';
+import {Animated, Easing, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 
-import {Screen, Txt, Icon, Avatar, CallButton} from '@/components';
+import {Screen, Txt, Icon, Avatar, CallButton, MinimiseButton} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import {useCallStore} from '@/store/callStore';
 import {usePeersStore} from '@/store/peersStore';
 import {displayName} from '@/services/names';
-
-const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
-};
+import {formatClock} from '@/services/format';
 
 export default function CallScreen() {
   const nav = useNavigation();
@@ -67,7 +62,7 @@ export default function CallScreen() {
           ? `Calling through ${call.hops} relay${call.hops === 1 ? '' : 's'}…`
           : 'Calling…'
         : call.phase === 'active'
-          ? clock(now - (call.startedAt ?? now))
+          ? formatClock(now - (call.startedAt ?? now))
           : call.phase === 'ended'
             ? (call.endReason ?? 'Call ended')
             : '';
@@ -76,18 +71,7 @@ export default function CallScreen() {
     <Screen padded={false}>
       <View style={styles.top}>
         {/* Leaves this screen but keeps the call going; the call bar brings you back. */}
-        <Pressable
-          onPress={() => nav.canGoBack() && nav.goBack()}
-          hitSlop={14}
-          style={styles.minimise}
-          accessibilityRole="button"
-          accessibilityLabel="Minimise the call"
-        >
-          <Icon name="chevronDown" size={18} color={colors.textSecondary} />
-          <Txt variant="label" tone="secondary">
-            Minimise
-          </Txt>
-        </Pressable>
+        <MinimiseButton onPress={() => nav.canGoBack() && nav.goBack()} style={styles.minimise} />
         <View style={styles.badge}>
           <Icon name="lock" size={12} color={colors.textSecondary} />
           <Txt variant="label" tone="secondary">
@@ -173,19 +157,7 @@ const styles = themedStyles(() =>
       borderRadius: 999,
       backgroundColor: colors.primaryDim,
     },
-    minimise: {
-      alignSelf: 'flex-start',
-      marginLeft: spacing.xl,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      height: 36,
-      paddingHorizontal: spacing.md,
-      borderRadius: 18,
-      backgroundColor: colors.surfaceRaised,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
+    minimise: {marginLeft: spacing.xl},
     center: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl},
     avatarStage: {width: 220, height: 220, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl},
     ring: {

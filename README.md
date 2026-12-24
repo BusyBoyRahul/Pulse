@@ -128,6 +128,7 @@ If the person is not reachable yet, a phone in between **holds the message** and
 | **Pinned messages** | Pin **as many messages as you like** to the top of a group or one-to-one chat. A new pin never removes the others. The bar shows one at a time (tap it to jump to that message, which flashes), and a list button opens a Pinned messages screen that shows all of them as real messages (not in secret chats or chats with disappearing messages) |
 | **Pinned chats** | Pin chats to the top of the list. Select a chat and the time and pin turn into a grip of dots on every pinned chat: **drag it to sort** them. |
 | **Smooth motion** | Menus grow out of their button, pop-ups rise and close smoothly, switches glide, a sent message springs out of the message box, and you can **swipe in from the left edge to go back**. |
+| **HD photos** | Tap **HD** in the photo preview to send a larger, sharper copy (it shows the size and sends slower over the mesh). Photos form themselves out of dust when they arrive, and spoiler photos sparkle until you tap them. |
 | **Delete** | For you, or for everyone |
 | **Disappearing messages** | 24 hours, 7 days or 90 days, plus view-once photos |
 | **Secret chats** | Extra-private chats with their own keys and a self-destruct timer |
@@ -266,7 +267,7 @@ Pulse is installed from this page, not from the Play Store, and it is signed wit
 
 | | |
 |---|---|
-| ✅ **Checked** | **279 automated tests pass**, including three virtual phones relaying A → B → C, groups over the internet, files, backup and locks. The release app was tried on an Android emulator. |
+| ✅ **Checked** | **283 automated tests pass**, including three virtual phones relaying A → B → C, groups over the internet, files, backup and locks. The release app was tried on an Android emulator. |
 | ⚠️ **Not yet proven** | Real-radio range, call audio quality (and group calls between real phones), relaying with the screen off, and whether Nearby turns Wi-Fi on for every phone need a **field test with real phones**. The checklist is in [docs/AUDIT_AND_FIXES.md](docs/AUDIT_AND_FIXES.md). |
 | 🚧 **Limits** | Android only. Large files are slow over the mesh. Pairing is trust-on-first-use. Backups don't include photos, files or voice notes. |
 | 🗺️ **Not built** | iPhone version |
@@ -283,7 +284,7 @@ Pulse is installed from this page, not from the Play Store, and it is signed wit
 ```powershell
 npm install
 npm run typecheck
-npm test                 # 279 tests (on a PC with little free memory use: npx jest --maxWorkers=3)
+npm test                 # 283 tests (on a PC with little free memory use: npx jest --maxWorkers=3)
 npx prettier --check .   # code style lives in .prettierrc
 npm run android          # run on a connected phone or emulator
 ```

@@ -13,6 +13,7 @@ import {
   IconName,
   Button,
   Sheet,
+  MuteSheet,
   TextField,
   ImageViewer,
   LabelSheet,
@@ -31,7 +32,7 @@ import type {RootStackParamList} from '@/navigation/types';
 import {placeCall} from '@/net/callRouter';
 import {useChatStore} from '@/store/chatStore';
 import {useGroupsStore} from '@/store/groupsStore';
-import {mediaFiles} from '@/services/mediaFiles';
+import {openVisualMedia} from '@/services/openMedia';
 import type {MediaVisual} from '@/services/sharedMedia';
 import {usePairingStore} from '@/store/pairingStore';
 import {usePeersStore} from '@/store/peersStore';
@@ -43,14 +44,6 @@ import {alertDialog} from '@/components/Dialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type R = RouteProp<RootStackParamList, 'Contact'>;
-
-const HOUR = 3600_000;
-const MUTE_CHOICES: {label: string; ms: number | typeof MUTE_FOREVER}[] = [
-  {label: 'For 1 hour', ms: HOUR},
-  {label: 'For 8 hours', ms: 8 * HOUR},
-  {label: 'For 1 week', ms: 7 * 24 * HOUR},
-  {label: 'Until I turn it back on', ms: MUTE_FOREVER},
-];
 
 function ago(ts?: number): string | null {
   if (!ts) {
@@ -124,15 +117,7 @@ export default function ContactScreen() {
 
   const allGroups = useGroupsStore(s => s.groups);
   const common = useMemo(() => allGroups.filter(g => g.members.includes(key)), [allGroups, key]);
-  const openMedia = (it: MediaVisual) => {
-    if (it.kind === 'photo') {
-      setViewing(it.image);
-    } else if (it.msg.file?.path) {
-      void mediaFiles
-        .open(it.msg.file.path, it.msg.file.mime)
-        .then(err => err && ToastAndroid.show('Can’t open this video', ToastAndroid.SHORT));
-    }
-  };
+  const openMedia = (it: MediaVisual) => openVisualMedia(it, setViewing);
   const code = useMemo(() => safetyCode(getIdentity().publicKey, key), [key]);
 
   const where = online
@@ -233,6 +218,14 @@ export default function ContactScreen() {
             </>
           ) : null}
         </View>
+        {known?.sim ? (
+          <View style={styles.statusRow}>
+            <Icon name="sim" size={14} color={colors.textSecondary} />
+            <Txt variant="caption" tone="secondary">
+              Phone number linked
+            </Txt>
+          </View>
+        ) : null}
         {bio ? (
           <Txt variant="body" tone="secondary" center style={styles.bio}>
             {bio}
@@ -427,16 +420,12 @@ export default function ContactScreen() {
         {isPaired ? <SettingRow icon="userX" title="Remove connection" danger onPress={removeConnection} /> : null}
       </SettingGroup>
 
-      <Sheet visible={muteOpen} onClose={() => setMuteOpen(false)} title="Mute notifications">
-        {MUTE_CHOICES.map(c => (
-          <Pressable key={c.label} style={styles.choice} onPress={() => setMute(c.ms)}>
-            <Txt variant="body">{c.label}</Txt>
-          </Pressable>
-        ))}
-        <Txt variant="caption" tone="muted" style={{marginTop: spacing.sm}}>
-          Messages still arrive. You just won’t be notified.
-        </Txt>
-      </Sheet>
+      <MuteSheet
+        visible={muteOpen}
+        onClose={() => setMuteOpen(false)}
+        onPick={setMute}
+        note="Messages still arrive. You just won’t be notified."
+      />
 
       <Sheet visible={nickOpen} onClose={() => setNickOpen(false)} title="Nickname">
         <TextField
@@ -528,7 +517,6 @@ const styles = themedStyles(() =>
     },
     groupRow: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md},
     groupText: {flex: 1, marginLeft: spacing.md},
-    choice: {paddingVertical: spacing.md},
     codeBox: {
       backgroundColor: colors.surface,
       borderRadius: radius.lg,

@@ -8,7 +8,7 @@ import {mediaFiles} from '@/services/mediaFiles';
  * groups, chats (text), settings and labels. The file is sealed with a key made from a
  * passphrase only the user knows, so it is safe to keep in Downloads or the cloud.
  *
- * Photos, files and voice notes are not included (they can be large) — only the text of
+ * Photos, files, voice notes, stickers and saved GIFs are not included (they can be large) — only the text of
  * chats and everything needed to keep your identity and connections.
  */
 const MAGIC = 'PULSEBAK1';
@@ -59,6 +59,8 @@ export function withoutSecrets(data: Record<string, string>): Record<string, str
 /** Make the backup text. */
 export function sealBackup(passphrase: string, data: Record<string, string> = snapshotStorage()): string {
   data = withoutSecrets(data);
+  // The list of my stickers and saved GIFs points at picture files that a backup does not hold: leave the list out too.
+  delete data['chat.stickers'];
   const salt = nacl.randomBytes(16);
   const nonce = nacl.randomBytes(24);
   const plain = naclUtil.decodeUTF8(JSON.stringify({v: 1, at: Date.now(), data}));

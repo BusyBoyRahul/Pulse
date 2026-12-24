@@ -7,16 +7,12 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, spacing} from '@/theme/theme';
 import {navigationRef} from '@/navigation/ref';
 import {displayName} from '@/services/names';
+import {formatClock} from '@/services/format';
 import {useCallStore} from '@/store/callStore';
 import {useInternetCallStore} from '@/net/internetCall';
 import {useGroupCallStore} from '@/net/groupCall';
 import {Txt} from './Text';
 import {Icon} from './Icon';
-
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
 
 /**
  * A call is still going but you are looking at something else (you pressed "Minimise"): a green pill at the top says so,
@@ -65,7 +61,7 @@ export function CallBar() {
           <Icon name="phone" size={13} color="#FFFFFF" />
           <Txt variant="label" style={styles.text} numberOfLines={1}>
             {group.phase === 'active' && group.startedAt
-              ? `Group call · ${label} · ${clock(now - group.startedAt)}`
+              ? `Group call · ${label} · ${formatClock(now - group.startedAt, false)}`
               : `Calling ${label}…`}{' '}
             · Tap to return
           </Txt>
@@ -88,8 +84,10 @@ export function CallBar() {
       >
         <Icon name="phone" size={13} color="#FFFFFF" />
         <Txt variant="label" style={styles.text} numberOfLines={1}>
-          {call.active ? `Call with ${name} · ${clock(now - (call.startedAt ?? now))}` : `Calling ${name}…`} · Tap to
-          return
+          {call.active
+            ? `Call with ${name} · ${formatClock(now - (call.startedAt ?? now), false)}`
+            : `Calling ${name}…`}{' '}
+          · Tap to return
         </Txt>
       </Pressable>
     </Animated.View>

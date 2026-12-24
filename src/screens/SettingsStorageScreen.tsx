@@ -1,19 +1,54 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useCallback, useState} from 'react';
-import {StyleSheet, ToastAndroid, View} from 'react-native';
+import React, {useCallback, useMemo, useState} from 'react';
+import {Pressable, StyleSheet, ToastAndroid, View} from 'react-native';
+import Animated, {useAnimatedStyle, useSharedValue, withTiming, Easing} from 'react-native-reanimated';
 import {useFocusEffect} from '@react-navigation/native';
 
-import {Screen, Txt, Button, Sheet, TextField, SettingRow, SettingGroup, SettingLabel} from '@/components';
-import {spacing} from '@/theme/theme';
-import {useChatStore, mediaUsage} from '@/store/chatStore';
+import {
+  Screen,
+  Txt,
+  Button,
+  Sheet,
+  TextField,
+  SettingRow,
+  SettingGroup,
+  SettingLabel,
+  Reveal,
+  Avatar,
+  GroupAvatar,
+} from '@/components';
+import {colors, radius, spacing} from '@/theme/theme';
+import {useChatStore, mediaUsage, mediaSizeById} from '@/store/chatStore';
+import {useGroupsStore} from '@/store/groupsStore';
+import {useSettingsStore} from '@/store/settingsStore';
+import {usePairingStore} from '@/store/pairingStore';
+import {usePrefsStore} from '@/store/prefsStore';
 import {mediaFiles, formatBytes} from '@/services/mediaFiles';
 import {exportBackup, openBackup, readBackupFile, applyBackup, OpenResult} from '@/services/backup';
 import {alertDialog} from '@/components/Dialog';
 
 type BackupFlow = null | {kind: 'create'} | {kind: 'restore'; text: string};
 
+type ChatUsage = {id: string; kind: string; photos: number; files: number; photoBytes: number; fileBytes: number};
+
+/** A thin bar that fills to `share` (0 to 1) of its track. */
+function UsageBar({share}: {share: number}) {
+  const w = useSharedValue(0);
+  React.useEffect(() => {
+    w.value = withTiming(Math.max(0.04, share), {duration: 700, easing: Easing.out(Easing.cubic)});
+  }, [share, w]);
+  const fill = useAnimatedStyle(() => ({width: `${w.value * 100}%`}));
+  return (
+    <View style={styles.track}>
+      <Animated.View style={[styles.fill, fill]} />
+    </View>
+  );
+}
+
 export default function SettingsStorageScreen() {
   const byConversation = useChatStore(s => s.byConversation);
+  const app = useSettingsStore(s => s.app);
+  const setApp = useSettingsStore(s => s.setApp);
   const [, bump] = useState(0);
   const [files, setFiles] = useState({count: 0, bytes: 0});
   const [flow, setFlow] = useState<BackupFlow>(null);
@@ -31,6 +66,66 @@ export default function SettingsStorageScreen() {
   const chats = Object.values(byConversation).filter(l => l.length > 0).length;
   const messages = Object.values(byConversation).reduce((n, l) => n + l.length, 0);
   const photos = mediaUsage();
+  const groups = useGroupsStore(s => s.groups);
+  const paired = usePairingStore(s => s.paired);
+  const prefs = usePrefsStore(s => s.prefs);
+
+  // Which chats hold the most photos and files (largest first).
+  const perChat = useMemo<ChatUsage[]>(() => {
+    const sizes = mediaSizeById();
+    return Object.entries(byConversation)
+      .map(([id, list]) => {
+        const u: ChatUsage = {
+          id,
+          kind: list[0]?.convKind ?? 'direct',
+          photos: 0,
+          files: 0,
+          photoBytes: 0,
+          fileBytes: 0,
+        };
+        for (const m of list) {
+          if (m.type === 'image' && sizes[m.id]) {
+            u.photos += 1;
+            u.photoBytes += sizes[m.id];
+          } else if (m.type === 'file' && m.file?.path && m.file.done) {
+            u.files += 1;
+            u.fileBytes += m.file.size;
+          }
+        }
+        return u;
+      })
+      .filter(u => u.photoBytes + u.fileBytes > 0)
+      .sort((a, b) => b.photoBytes + b.fileBytes - (a.photoBytes + a.fileBytes))
+      .slice(0, 8);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [byConversation, files]);
+  const biggest = perChat[0] ? perChat[0].photoBytes + perChat[0].fileBytes : 1;
+  const nameOf = (u: ChatUsage) =>
+    u.kind === 'group'
+      ? (groups.find(g => g.id === u.id)?.name ?? 'Group')
+      : prefs[u.id]?.nickname || paired.find(p => p.publicKey === u.id)?.name || 'Chat';
+  const clearChat = (u: ChatUsage) => {
+    const name = nameOf(u);
+    alertDialog(
+      `Delete media from ${name}?`,
+      `${u.photos} photo${u.photos === 1 ? '' : 's'} and ${u.files} file${u.files === 1 ? '' : 's'} (${formatBytes(u.photoBytes + u.fileBytes)}) leave this phone. The messages stay.`,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete media',
+          style: 'destructive',
+          onPress: () =>
+            void useChatStore
+              .getState()
+              .clearChatMedia(u.id)
+              .then(() => {
+                refreshFiles();
+                bump(n => n + 1);
+              }),
+        },
+      ],
+    );
+  };
 
   const refreshFiles = () => void mediaFiles.usage().then(setFiles);
 
@@ -183,6 +278,62 @@ export default function SettingsStorageScreen() {
         />
       </SettingGroup>
 
+      <SettingLabel>HD PHOTOS</SettingLabel>
+      <SettingGroup>
+        <SettingRow
+          icon="image"
+          title="Download HD automatically"
+          subtitle="Off: you tap to get the sharp copy"
+          toggle={{value: app.hdAuto, onChange: v => setApp({hdAuto: v})}}
+        />
+      </SettingGroup>
+
+      {perChat.length > 0 ? (
+        <>
+          <SettingLabel>BY CHAT</SettingLabel>
+          <SettingGroup>
+            {perChat.map((u, i) => (
+              <Reveal key={u.id} index={i}>
+                <Pressable
+                  onPress={() => clearChat(u)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${nameOf(u)}, ${formatBytes(u.photoBytes + u.fileBytes)}. Tap to delete its media`}
+                  style={({pressed}) => [styles.chatRow, pressed && {backgroundColor: colors.surfaceHover}]}
+                >
+                  {u.kind === 'group' ? (
+                    <GroupAvatar pic={groups.find(g => g.id === u.id)?.pic} size={40} />
+                  ) : (
+                    <Avatar name={nameOf(u)} seed={u.id} size={40} />
+                  )}
+                  <View style={styles.chatText}>
+                    <View style={styles.chatTop}>
+                      <Txt variant="bodyStrong" numberOfLines={1} style={styles.chatName}>
+                        {nameOf(u)}
+                      </Txt>
+                      <Txt variant="caption" tone="secondary">
+                        {formatBytes(u.photoBytes + u.fileBytes)}
+                      </Txt>
+                    </View>
+                    <UsageBar share={(u.photoBytes + u.fileBytes) / biggest} />
+                    <Txt variant="caption" tone="muted">
+                      {[
+                        u.photos ? `${u.photos} photo${u.photos === 1 ? '' : 's'}` : '',
+                        u.files ? `${u.files} file${u.files === 1 ? '' : 's'}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Txt>
+                  </View>
+                </Pressable>
+              </Reveal>
+            ))}
+          </SettingGroup>
+          <Txt variant="caption" tone="muted" style={styles.note}>
+            Tap a chat to delete just its photos and files.
+          </Txt>
+        </>
+      ) : null}
+
       <SettingLabel>FREE UP SPACE</SettingLabel>
       <SettingGroup>
         <SettingRow
@@ -275,6 +426,18 @@ export default function SettingsStorageScreen() {
 const styles = themedStyles(() =>
   StyleSheet.create({
     note: {marginTop: spacing.lg, paddingHorizontal: spacing.xs},
+    chatRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    chatText: {flex: 1, gap: 6},
+    chatTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm},
+    chatName: {flex: 1},
+    track: {height: 6, borderRadius: 3, backgroundColor: colors.surfaceHover, overflow: 'hidden'},
+    fill: {height: 6, borderRadius: radius.pill, backgroundColor: colors.primary},
     sheetNote: {marginBottom: spacing.md},
   }),
 );

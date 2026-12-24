@@ -82,10 +82,10 @@ export default function AccountsScreen() {
                     <Txt variant="bodyStrong" numberOfLines={1} style={styles.name}>
                       {labelOf(a, i + 1)}
                     </Txt>
-                    {a.phoneVerified ? <Icon name="verified" size={15} color={colors.primaryBright} /> : null}
+                    {a.phoneVerified ? <Icon name="sim" size={15} color={colors.textSecondary} /> : null}
                   </View>
                   <Txt variant="caption" tone={isActive ? 'accent' : 'muted'}>
-                    {isActive ? 'In use' : a.phoneVerified ? 'Verified number' : 'No phone number'}
+                    {isActive ? 'In use' : a.phoneVerified ? 'Number linked' : 'No phone number'}
                   </Txt>
                 </View>
                 {isActive ? (

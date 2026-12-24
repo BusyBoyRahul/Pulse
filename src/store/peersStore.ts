@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import naclUtil from 'tweetnacl-util';
+import {encodeJson, decodeJson} from '@/services/jsonWire';
 import type {MeshPacket, Peer} from '@/types';
 import {getMeshEngine} from '@/mesh/bleManager';
 import {getIdentity} from '@/services/identity';
@@ -9,6 +9,8 @@ import {useSettingsStore} from './settingsStore';
 
 const PRESENCE_INTERVAL_MS = 10000;
 const PEER_TTL_MS = 45000; // drop a peer we haven't heard from in this long
+// "Last seen" is written at most this often for a peer whose hello changed nothing (well inside the 45 s above).
+const SEEN_REFRESH_MS = 15000;
 // A hello reaches people up to this many relays away (A→B→C is 1 relay).
 const PRESENCE_TTL = 4;
 // Keep the closest route we heard recently; only accept a longer one after it goes stale.
@@ -19,16 +21,8 @@ const ROUTE_STALE_MS = 25000;
 // phone in the mesh.
 type PresencePayload = {n: string; a?: string; b?: string};
 
-function encode(p: PresencePayload): string {
-  return naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(p)));
-}
-function decode(s: string): PresencePayload | null {
-  try {
-    return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as PresencePayload;
-  } catch {
-    return null;
-  }
-}
+const encode = (p: PresencePayload): string => encodeJson(p);
+const decode = (s: string): PresencePayload | null => decodeJson<PresencePayload>(s);
 
 /** Build the exact bytes of a presence hello (exported so tests can prove what
  *  is — and is not — shared with strangers). */
@@ -85,20 +79,28 @@ export const usePeersStore = create<PeersState>((set, get) => ({
           // Prefer the shortest recent route; a farther one only wins when the
           // closer one has gone quiet.
           const keepRoute = prev && prev.hops < hops && now - prev.lastSeen < ROUTE_STALE_MS;
-          return {
-            peers: {
-              ...state.peers,
-              [packet.origin]: {
-                publicKey: packet.origin,
-                name: p.n,
-                lastSeen: keepRoute ? prev.lastSeen : now,
-                hops: keepRoute ? prev.hops : hops,
-                // Keep a previously-seen photo if this hello didn't include one.
-                avatar: avatar ?? prev?.avatar,
-                bio: p.b ?? prev?.bio,
-              },
-            },
+          const next: Peer = {
+            publicKey: packet.origin,
+            name: p.n,
+            lastSeen: keepRoute ? prev.lastSeen : now,
+            hops: keepRoute ? prev.hops : hops,
+            // Keep a previously-seen photo if this hello didn't include one.
+            avatar: avatar ?? prev?.avatar,
+            bio: p.b ?? prev?.bio,
           };
+          // A hello that changes nothing anyone can see only refreshes "last seen", and only now and then: every
+          // change here redraws the chat list, and hellos arrive from everyone nearby every few seconds.
+          if (
+            prev &&
+            prev.name === next.name &&
+            prev.hops === next.hops &&
+            prev.avatar === next.avatar &&
+            prev.bio === next.bio &&
+            next.lastSeen - prev.lastSeen < SEEN_REFRESH_MS
+          ) {
+            return state;
+          }
+          return {peers: {...state.peers, [packet.origin]: next}};
         });
       });
       set({subscribed: true});
@@ -130,8 +132,10 @@ export const usePeersStore = create<PeersState>((set, get) => ({
       // prune stale peers
       const cutoff = Date.now() - PEER_TTL_MS;
       set(state => {
-        const peers = Object.fromEntries(Object.entries(state.peers).filter(([, v]) => v.lastSeen >= cutoff));
-        return {peers};
+        const entries = Object.entries(state.peers);
+        const alive = entries.filter(([, v]) => v.lastSeen >= cutoff);
+        // Nobody left: keep the same list, so nothing that shows it is redrawn for no reason.
+        return alive.length === entries.length ? state : {peers: Object.fromEntries(alive)};
       });
     };
     broadcast();

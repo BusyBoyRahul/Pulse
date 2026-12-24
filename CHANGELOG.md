@@ -1,8 +1,73 @@
 # What changed
 
+## Unreleased
+
+**HD photos, preview first**
+
+- An HD photo now goes out as a small preview in a moment. The sharp copy stays on the sender's phone until the other person asks for it. The receiver sees **Download HD · size** on the photo (and in the full-screen view); the sharp photo then forms out of dust over the preview. Saving a preview first fetches the HD copy.
+- New setting in Storage & data: **Download HD automatically** (off by default).
+- Zoom in the full-screen view always uses the sharpest copy that has arrived.
+
+**Search across all chats**
+
+- The Chats search now finds names, message text, captions, file names, polls and links in every chat, grouped as Chats, Messages, Files and Photos, with filters (All, Chats, Messages, Files, Photos, Links, Starred, From me, From others). Tap a result to open the chat at that message. Recent searches are kept (locked on the phone). Locked chats and secret-chat messages never show up.
+
+**Calls page**
+
+- Search the Calls tab, filter it (All, Missed, Incoming, Outgoing, Video, Group), repeated calls with the same person are one row with a count, select and delete calls, clear all history from the menu.
+- New **Call details** screen per person: message, call and video buttons, every call grouped by day with direction, length and route, total talk time, delete one or clear.
+
+**Group info**
+
+- Members list with online status (in range, via relays, last seen), roles, search for big groups, a menu per member (message, call, view contact; for admins make or remove admin, invite again, remove). **Admin tools** in one place; "only admins can send" and "only admins can edit" are enforced.
+
+**Send later and edit history**
+
+- **Hold the send button** to send later: In 1 hour, This evening, Tomorrow morning, or pick a day and time. A bar above the message box shows what is waiting; send one now, move it or delete it. Messages go out while Pulse is running; one that came due while Pulse was closed goes out when it opens.
+- Edited messages keep their older versions. Open **Info** on a message to see every version with its time.
+
+**SIM icon instead of a "verified" badge**
+
+- A person who linked a phone number now shows a small **SIM icon** next to their name in the chat list, the chat header and their profile ("Phone number linked"). It is deliberately not a "verified" badge: it only says a number is linked, so nobody should treat it as proof that the person is trustworthy. Contacts get a yes/no only; the number itself is never sent. A changed SIM card takes the icon away. Your own number is shown with the same icon and wording ("Number linked").
+- Swipe actions in the chat list (Pin, Archive) now line up with the profile pictures and the right edge.
+
+**GIFs and stickers**
+
+- The smiley in the message box opens a panel in the keyboard's place with three tabs, **Emoji**, **GIF** and **Stickers**, like WhatsApp and Telegram. The smiley turns into a keyboard button, and tapping the message box brings the keyboard back. Emojis are by category with recents, search by word, skin tones and a round delete button that removes a whole emoji. Tapping a sticker or GIF sends it, and the panel stays open so several can be sent.
+- **Stickers** are PNG or WebP pictures kept on the phone in **packs** (30 stickers each). They show with no bubble, so their see-through parts show the wallpaper.
+- **Sticker manager** (Settings → Stickers, or from the sticker tab): see every pack, **import a pack file** (a Pulse .pulsestickers file, a WhatsApp .wastickers pack, or a ZIP of stickers), **save a pack as a file**, **share a pack** through any app, rename, reorder and delete. No account is needed for any of it.
+- **Stickers from WhatsApp, Telegram and other apps:** share them to Pulse from that app (one, or several at once) and choose where to keep them, or open a saved pack file with Pulse. Photos are shrunk into stickers and see-through parts are kept. Telegram does not let other apps read a whole pack without an account, so use its Share on the stickers you want; animated Telegram stickers (.tgs) cannot be moved.
+- **Add from a chat:** tap a sticker, photo or GIF in a chat and choose **Add to stickers** / **Save GIF** (the pop-up or the ⋮ menu). A pack someone shares arrives as a card with **Add pack**; **Share this pack** in the sticker tab sends one.
+- **Saved GIFs** are kept on the phone and play in the chat; GIFs and stickers go over Bluetooth, Wi-Fi or the internet like a photo (about 3 MB at most).
+- **Online search** for GIFs and stickers (GIPHY) is built in and switches on when a free GIPHY key is put in `src/secrets.ts` (`GIF_API_KEY`, committed empty so the key is never published). Until then the Search tab is hidden. When on, the internet is only used while the search is open, and **Settings → Privacy → Search GIFs and stickers online** turns it off.
+- In the chat list and notifications they show as "Sticker" and "GIF". They do not count as photos in the Media screen. They are not part of a backup (a backup holds no pictures).
+
+**Long messages and group pictures**
+
+- A long message (over about 500 characters or 10 lines) is shown cut short, ending in a bold **Read more** that opens the rest. Captions too. Copy and forward still use the whole text.
+- In a group, the sender's picture now stays in view along their run of messages (and beside one very long message). It rests on their newest message and rides along at the bottom of the screen while the run is longer than the screen, never leaving the run. Tap it to open their profile.
+
+**Look**
+
+- Round buttons and tiles are flat again (no ring or 3D edge, no coloured glow), which also fixes the offset ring around profile circles, the new-chat button and the active tab.
+- Spoiler photos show thick twinkling dust over the blur, also inside albums.
+
+**Tidying**
+
+- One shared helper for packing small packets, and one shared "Group picture" dialog. The old v1.1 release was removed. Every push and pull request is now checked automatically (types, formatting, tests).
+
+**Your data on the phone is now locked**
+
+- Everything Pulse saves on your phone is now scrambled with a key that is kept inside the phone's secure chip area (the Android Keystore) and never leaves it. Before, only some things were (messages, your secret key, contacts and groups). Now your profile, your photo and bio, your accounts list, the SOS queue, usernames, notes and settings are too. Someone who copies Pulse's storage, or pulls it off a rooted phone, only gets unreadable data.
+- Nothing is lost when you update. Your existing data is locked automatically the first time Pulse starts, and each item is only replaced after the locked copy has been opened again and checked.
+- If something ever cannot be opened (a damaged file, or the phone's key is gone), Pulse does not crash and does not throw it away. It keeps a copy aside and puts it back by itself if the key returns.
+- Backups work the same as before. The backup file is sealed with your passphrase and restoring it locks everything again with this phone's key.
+- Still not locked: videos, files and voice notes saved in Pulse's private folder. Photos in chats were already locked.
+
 ## 1.2 — 2026-12-21
 
 **Smoother motion**
+
 - Menus (the three dots, the attach menu) now grow out of the corner they hang from, their items glide in one after another, and they shrink back when closed. Pop-ups and dialogs rise in and play a closing animation too, instead of vanishing.
 - Pull a pop-up down by its title to close it; it follows your finger and flies away if you pull far enough.
 - Swipe in from the left edge of any screen to go back. A round arrow follows your finger and fills with the accent colour when you can let go.
@@ -14,25 +79,41 @@
 - Floating buttons (new chat, new call, status) pop in with their screen, unread counts pop in, filter pills fade to the accent colour, and pictures fade in once loaded.
 - **Pinned chats can be sorted while selecting.** Select a chat and the time and pin icon on every pinned chat turn into a grip of six dots. Drag it straight away to put the chat where you want it. A tap on it still selects the chat. The first time, a short hint says where it is. The call banner, pinned bar, reply bar and the emoji row in a chat slide in and out instead of snapping.
 
+**Photos**
+
+- **HD button** in the photo preview. It re-makes each photo from the original at up to 2560 px and sharper quality (up to about 6 MB), shows its real size, and tells you it sends slower over the mesh. The receiver sees a small **HD** tag. Photos you turned or edited keep what they are.
+- **Dust animation instead of a plain fade.** A photo you send or receive forms itself out of its own pieces and drifting dust. The same happens when you switch HD on. A photo that is still arriving shows twinkling dust, and a **spoiler** photo is blurred under twinkling dust that scatters when you tap it (also in albums and in the preview).
+
+**Storage and Starred**
+
+- Storage & data has a **By chat** list: which chats hold the most photos and files, with animated size bars. Tap a chat to delete just its photos and files; the messages stay.
+- Tapping a starred message now opens the chat **at that message**, and starred photos show a small picture.
+
 **Pinned messages**
+
 - The list button on the pinned bar opens a **Pinned messages** screen of its own. It shows the pinned messages as chat bubbles on your wallpaper (quick even with hundreds). Tap one to go to it in the chat, or hold one to select it (Copy and Unpin). Pinned messages carry a small pin mark.
 - Selecting messages fades a soft band in and out instead of snapping it on. The message you jump to from a pin gets the same soft band, fading in once and slowly away.
 
 **Photo editor**
+
 - **Crop shapes now hold**: pick 1:1, 4:5, 16:9 and so on, and the frame keeps that shape while you drag a corner (the chosen shape stays highlighted). Reset crop goes back to free.
 - **Eraser** in Draw: rub over a line to remove it. Undo brings back whatever the eraser took.
 - **Resize text**: select a piece of text and drag the round dot on its corner to make it bigger or smaller.
 
 **Calls**
+
 - **Group calls** (voice and video): tap the phone or video button in a group's header. The other members get a ring, anyone can join, and everybody is connected straight to everybody else, so it stays encrypted end to end. Room for 6 people on a voice call and 4 on a video call. A call that is going on shows a **Join** bar at the top of the group chat, so someone who missed the ring can still come in. Group calls need the internet and appear in the Calls tab and as a line in the group chat.
 
 **Behind the scenes**
+
 - The code was tidied: unused code and old comments were removed, repeated pieces were merged, and the whole project is now formatted the same way (`.prettierrc`). The app looks and works the same.
-- Version 1.2 (versionCode 3). 279 automated tests.
+- Ending a secret chat no longer makes the two phones answer each other in a loop. The Appearance screen no longer says Pulse restarts to apply a look. Copied helpers (call timer, mute sheet, minimise button, keyboard height) now live in one place each.
+- Version 1.2 (versionCode 3). Automated tests: 283.
 
 ## 1.1 — 2026-11-21
 
 **Groups**
+
 - Create a group in two steps (pick people, then name, picture and description). Up to 50 people.
 - Admins can add and remove people and make other admins. Removing someone changes the group's key.
 - Group rules: who may change the name and picture, and who may send (an "admins only" announcement group).
@@ -43,21 +124,26 @@
 - A strip of shared photos in the group info, and a Media screen with tabs for photos, files and links.
 
 **Pinned messages**
+
 - Pin as many messages as you like in a group or a one-to-one chat. A new pin never removes the older ones. The bar (like Telegram's) shows one at a time with a segmented stripe, a small picture for photos and the time; tap it to jump to that exact message, which flashes, and it moves on to the next older pin. A list button shows them all. Pinned messages carry a small pin mark.
 
 **Calls**
+
 - A **Minimise** button, and a green bar at the top that takes you back to the call.
 - Calls show the person's name, never their ID.
 
 **Mesh and Wi-Fi**
+
 - The mesh is **off until you turn it on**. While it is off Pulse never touches Wi-Fi or Bluetooth, and opening the app never turns them on.
 - Turning Wi-Fi off turns the mesh switch off. A new setting, **Mesh on by default**, turns the mesh on whenever Wi-Fi is on (off unless you choose it).
 - The permanent "running in the background" notification is gone. A short notice shows only during a call or for a few seconds while the mesh starts.
 
 **Links**
+
 - Share links are now web addresses (`https://busyboyrahul.github.io/Pulse/…`), so WhatsApp and other apps make them tappable. The page opens Pulse or offers the download. Old `pulse://` links still work.
 
 **Other**
+
 - Chat lock and app lock are separate. Locked chats have a hidden folder.
 - Unique `@usernames` with no server (the oldest claim wins).
 - Wallpaper opacity and blur sliders; the photo permission is asked once.

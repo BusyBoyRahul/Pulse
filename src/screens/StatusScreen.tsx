@@ -6,7 +6,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {ZoomIn} from 'react-native-reanimated';
-import {Screen, Txt, Card, Avatar, Icon, IconButton, Pressy, ProfileButton, Reveal, Rim} from '@/components';
+import {Screen, Txt, Card, Avatar, Icon, IconButton, Pressy, ProfileButton, Reveal} from '@/components';
 import {colors, spacing, shadowTone} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useStatusStore} from '@/store/statusStore';
@@ -215,7 +215,6 @@ export default function StatusScreen() {
         entering={ZoomIn.delay(300).springify().damping(12)}
         style={[styles.fab, {bottom: insets.bottom + 100}]}
       >
-        <Rim size={58} />
         <Icon name="camera" size={25} color={colors.onPrimary} />
       </Pressy>
     </Screen>
@@ -280,8 +279,8 @@ const styles = themedStyles(() =>
       backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: colors.primary,
-      elevation: 4,
+      shadowColor: shadowTone(),
+      elevation: 3,
     },
   }),
 );

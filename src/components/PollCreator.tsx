@@ -1,6 +1,6 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useEffect, useMemo, useState} from 'react';
-import {Keyboard, Modal, Pressable, ScrollView, StatusBar, StyleSheet, TextInput, View} from 'react-native';
+import React, {useMemo, useState} from 'react';
+import {Modal, Pressable, ScrollView, StatusBar, StyleSheet, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, radius, spacing, themeInfo} from '@/theme/theme';
 import type {PollData} from '@/types';
@@ -9,6 +9,7 @@ import {IconButton} from './IconButton';
 import {PollView} from './PollView';
 import {SettingGroup, SettingRow} from './SettingRow';
 import {Txt} from './Text';
+import {useKeyboardHeight} from './useKeyboardHeight';
 
 const MAX_OPTIONS = 10;
 const MAX_Q = 140;
@@ -54,16 +55,7 @@ export function PollCreator({visible, onClose, onCreate}: Props) {
   const [correct, setCorrect] = useState<number | null>(null);
   const [explain, setExplain] = useState('');
   const [closeMs, setCloseMs] = useState(0);
-  const [kb, setKb] = useState(0);
-
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', e => setKb(e.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const kb = useKeyboardHeight();
 
   const reset = () => {
     setQ('');

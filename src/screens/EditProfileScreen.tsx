@@ -101,7 +101,7 @@ export default function EditProfileScreen() {
         <SettingLabel>PHONE NUMBER</SettingLabel>
         <SettingGroup>
           <SettingRow
-            icon={phoneVerified ? 'verified' : 'phone'}
+            icon={phoneVerified ? 'sim' : 'phone'}
             title={phone || 'Add my number'}
             subtitle={
               phone

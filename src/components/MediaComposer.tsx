@@ -1,15 +1,29 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useState} from 'react';
-import {Image, Keyboard, Modal, Pressable, ScrollView, StatusBar, StyleSheet, TextInput, View} from 'react-native';
+import {
+  Image,
+  Keyboard,
+  LayoutChangeEvent,
+  Modal,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, elevation, spacing, themeInfo} from '@/theme/theme';
+import Animated, {ZoomIn} from 'react-native-reanimated';
+import {DustImage} from './DustImage';
+import {SpoilerDust} from './DustField';
 import {Icon, IconName} from './Icon';
 import {Popover, PopoverItem} from './Popover';
 import {Txt} from './Text';
-import {IconTile, Rim} from './Tile3D';
+import {IconTile} from './Tile3D';
 
 export type OutItem = {key: string} & (
-  {kind: 'photo'; base64: string} | {kind: 'file'; file: {name: string; size: number; mime: string}}
+  {kind: 'photo'; base64: string; hd?: boolean} | {kind: 'file'; file: {name: string; size: number; mime: string}}
 );
 
 /** How long a photo lives once the other person opens it: 0 = no limit, -1 = one look, otherwise seconds. */
@@ -40,6 +54,13 @@ type Props = {
   maxItems: number;
   spoiler: boolean;
   onSpoiler: (v: boolean) => void;
+  /** HD: send each photo larger and sharper (slower to send). */
+  hd: boolean;
+  onHd: (v: boolean) => void;
+  /** HD copies are being made. */
+  hdBusy: boolean;
+  /** Goes up each time photos have just become HD: the picture then forms itself out of dust. */
+  hdPulse: number;
   /** undefined = photo timers are not available here (groups). */
   timer?: number;
   onTimer: (v: number) => void;
@@ -57,7 +78,19 @@ type Props = {
 };
 
 /** A round button in the theme's raised colour. `on` fills it with the accent. */
-function Round({icon, label, on, onPress}: {icon: IconName; label: string; on?: boolean; onPress: () => void}) {
+function Round({
+  icon,
+  text,
+  label,
+  on,
+  onPress,
+}: {
+  icon?: IconName;
+  text?: string;
+  label: string;
+  on?: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       onPress={onPress}
@@ -67,7 +100,13 @@ function Round({icon, label, on, onPress}: {icon: IconName; label: string; on?: 
       accessibilityState={{selected: !!on}}
       style={({pressed}) => [styles.round, on && styles.roundOn, pressed && {opacity: 0.75}]}
     >
-      <Icon name={icon} size={20} color={on ? '#FFFFFF' : colors.text} strokeWidth={2.2} />
+      {icon ? (
+        <Icon name={icon} size={20} color={on ? '#FFFFFF' : colors.text} strokeWidth={2.2} />
+      ) : (
+        <Txt variant="label" style={[styles.roundText, {color: on ? '#FFFFFF' : colors.text}]}>
+          {text}
+        </Txt>
+      )}
     </Pressable>
   );
 }
@@ -84,6 +123,10 @@ export function MediaComposer({
   maxItems,
   spoiler,
   onSpoiler,
+  hd,
+  onHd,
+  hdBusy,
+  hdPulse,
   timer,
   onTimer,
   caption,
@@ -101,6 +144,7 @@ export function MediaComposer({
   const [sel, setSel] = useState(0);
   const [kb, setKb] = useState(0);
   const [timerOpen, setTimerOpen] = useState(false);
+  const [stage, setStage] = useState({w: 0, h: 0});
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', e => setKb(e.endCoordinates.height));
@@ -122,6 +166,8 @@ export function MediaComposer({
   const allPhotos = items.length > 0 && items.every(i => i.kind === 'photo');
   const t = timer ?? 0;
   const hidden = allPhotos && (spoiler || t !== 0);
+  const photoBytes = (i: OutItem) => (i.kind === 'photo' ? Math.round(i.base64.length * 0.75) : 0);
+  const totalBytes = items.reduce((n, i) => n + photoBytes(i), 0);
 
   return (
     <Modal visible={visible} transparent={false} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -141,6 +187,7 @@ export function MediaComposer({
           <View style={styles.topRight}>
             {cur?.kind === 'photo' ? <Round icon="edit" label="Edit photo" onPress={() => onEdit(cur.key)} /> : null}
             {cur?.kind === 'photo' ? <Round icon="rotate" label="Rotate" onPress={() => onRotate(cur.key)} /> : null}
+            {allPhotos ? <Round text="HD" label="Send in HD" on={hd} onPress={() => !hdBusy && onHd(!hd)} /> : null}
             {allPhotos ? (
               <Round icon="spoiler" label="Hide as spoiler" on={spoiler} onPress={() => onSpoiler(!spoiler)} />
             ) : null}
@@ -173,15 +220,32 @@ export function MediaComposer({
           </Txt>
         </Popover>
 
-        <View style={styles.stage}>
+        <View
+          style={styles.stage}
+          onLayout={(e: LayoutChangeEvent) => setStage({w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height})}
+        >
           {cur?.kind === 'photo' ? (
             <>
-              <Image
-                source={{uri: 'data:image/jpeg;base64,' + cur.base64}}
+              <DustImage
+                uri={'data:image/jpeg;base64,' + cur.base64}
                 style={StyleSheet.absoluteFill}
                 resizeMode="contain"
                 blurRadius={hidden ? 28 : 0}
+                play={hdPulse}
               />
+              <SpoilerDust on={hidden} width={stage.w} height={stage.h} />
+              {cur.hd && !hidden ? (
+                <Animated.View
+                  key={cur.base64.length}
+                  entering={ZoomIn.delay(700).springify().damping(12)}
+                  style={styles.hdChip}
+                  pointerEvents="none"
+                >
+                  <Txt variant="label" style={styles.hdChipTxt}>
+                    HD · {sizeLabel(photoBytes(cur))}
+                  </Txt>
+                </Animated.View>
+              ) : null}
               {hidden ? (
                 <View style={styles.hiddenChip} pointerEvents="none">
                   <Icon name={t !== 0 ? 'timer' : 'spoiler'} size={14} color="#FFFFFF" />
@@ -275,7 +339,11 @@ export function MediaComposer({
         <View style={styles.bottom}>
           <View style={styles.to}>
             <Txt variant="caption" tone="secondary" numberOfLines={1}>
-              To {title}
+              {hdBusy
+                ? 'Making HD…'
+                : hd && totalBytes > 0
+                  ? `To ${title} · ${sizeLabel(totalBytes)} · slower on the mesh`
+                  : `To ${title}`}
             </Txt>
           </View>
           <Pressable
@@ -284,7 +352,6 @@ export function MediaComposer({
             accessibilityLabel={items.length > 1 ? `Send ${items.length}` : 'Send'}
             style={({pressed}) => [styles.send, pressed && {opacity: 0.85}]}
           >
-            <Rim size={58} />
             <Icon name="send" size={24} color="#FFFFFF" />
             {items.length > 1 ? (
               <View style={styles.count}>
@@ -316,6 +383,7 @@ const styles = themedStyles(() =>
       borderColor: colors.border,
     },
     roundOn: {backgroundColor: colors.primary, borderColor: colors.primary},
+    roundText: {fontSize: 13, fontWeight: '800', letterSpacing: 0.4},
     timerNote: {paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, maxWidth: 260},
     stage: {
       flex: 1,
@@ -337,6 +405,18 @@ const styles = themedStyles(() =>
       borderRadius: 15,
       backgroundColor: 'rgba(0,0,0,0.55)',
     },
+    hdChip: {
+      position: 'absolute',
+      top: spacing.md,
+      left: spacing.md,
+      paddingHorizontal: 12,
+      height: 28,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.55)',
+    },
+    hdChipTxt: {color: '#FFFFFF', fontWeight: '700'},
     fileCard: {alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl},
     white: {color: '#FFFFFF'},
     stripScroll: {flexGrow: 0, marginTop: spacing.md},

@@ -18,6 +18,7 @@ import {
   SettingLabel,
 } from '@/components';
 import {colors, spacing} from '@/theme/theme';
+import {config} from '@/config';
 import type {RootStackParamList} from '@/navigation/types';
 import {useSettingsStore, Audience} from '@/store/settingsStore';
 import {usePrefsStore} from '@/store/prefsStore';
@@ -142,6 +143,14 @@ export default function SettingsPrivacyScreen() {
           subtitle="Show “typing…” to your chats, and see theirs"
           toggle={{value: app.typingIndicator, onChange: v => setApp({typingIndicator: v})}}
         />
+        {config.gifApiKey ? (
+          <SettingRow
+            icon="image"
+            title="Search GIFs and stickers online"
+            subtitle="Uses the internet while you search. The service sees what you type there, nothing else"
+            toggle={{value: app.onlineGifs, onChange: v => setApp({onlineGifs: v})}}
+          />
+        ) : null}
       </SettingGroup>
 
       <SettingLabel>APP LOCK</SettingLabel>

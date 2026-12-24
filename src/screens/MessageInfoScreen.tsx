@@ -124,6 +124,32 @@ export default function MessageInfoScreen() {
       {who('NOT DELIVERED YET', waiting, null)}
       {who('NOT JOINED YET', notJoined, null)}
 
+      {msg.edits && msg.edits.length > 0 ? (
+        <>
+          <SettingLabel>{`EDIT HISTORY · ${msg.edits.length + 1} VERSIONS`}</SettingLabel>
+          <SettingGroup>
+            {[
+              ...msg.edits.map((e, i) => ({text: e.text, at: e.at, tag: i === 0 ? 'Original' : 'Earlier'})),
+              {text: msg.text ?? '', at: msg.editedAt ?? msg.timestamp, tag: 'Now'},
+            ]
+              .reverse()
+              .map((v, i) => (
+                <View key={i} style={styles.version}>
+                  <View style={styles.versionTop}>
+                    <Txt variant="label" tone={v.tag === 'Now' ? 'accent' : 'muted'}>
+                      {v.tag}
+                    </Txt>
+                    <Txt variant="caption" tone="muted">
+                      {whenOf(v.at)}
+                    </Txt>
+                  </View>
+                  <Txt variant="body">{v.text}</Txt>
+                </View>
+              ))}
+          </SettingGroup>
+        </>
+      ) : null}
+
       {showRoute || msg.edited || msg.starred ? (
         <>
           <SettingLabel>DETAILS</SettingLabel>
@@ -203,6 +229,8 @@ const styles = themedStyles(() =>
       paddingVertical: spacing.md,
     },
     whoName: {flex: 1},
+    version: {gap: 2, paddingHorizontal: spacing.lg, paddingVertical: spacing.md},
+    versionTop: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
     bubble: {
       maxWidth: '88%',
       minWidth: 78,

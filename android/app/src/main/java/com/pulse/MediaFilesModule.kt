@@ -68,6 +68,14 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
   override fun getName(): String = "MediaFiles"
 
   private val main = Handler(Looper.getMainLooper())
+
+  /** Pictures shared into Pulse while it is running: wake JavaScript up so it asks for them with takeShared(). */
+  private val shareListener: () -> Unit = { main.post { emit("PulseShare", null) } }
+
+  init {
+    ShareBridge.onArrive = shareListener
+  }
+
   private var pickPromise: Promise? = null
   private var pickManyPromise: Promise? = null
   private var savePromise: Promise? = null
@@ -650,6 +658,323 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
         .start()
   }
 
+  /**
+   * The raw bytes of any content:// or file:// address (a sticker, a GIF, a picture), exactly as they are: nothing is
+   * decoded or re-encoded, so an animated GIF stays animated. Resolves {b64, mime, size}.
+   * Rejects with TOO_LARGE (bigger than maxBytes), NO_ACCESS (Android refuses us) or READ_FAILED.
+   */
+  @ReactMethod
+  fun readUri(uriStr: String, maxBytes: Double, promise: Promise) {
+    Thread {
+          try {
+            val uri = Uri.parse(uriStr)
+            val cr = ctx.contentResolver
+            val limit = maxBytes.toLong()
+            var declared = -1L
+            try {
+              cr.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) declared = c.getLong(0)
+              }
+            } catch (e: SecurityException) {
+              throw e
+            } catch (_: Exception) {}
+            if (declared > limit) return@Thread promise.reject("TOO_LARGE", declared.toString())
+            val out = ByteArrayOutputStream(if (declared in 1..limit) declared.toInt() else 32 * 1024)
+            val input = cr.openInputStream(uri) ?: return@Thread promise.reject("READ_FAILED", "couldn't open the file")
+            input.use {
+              val buf = ByteArray(64 * 1024)
+              var total = 0L
+              while (true) {
+                val n = it.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > limit) return@Thread promise.reject("TOO_LARGE", total.toString())
+                out.write(buf, 0, n)
+              }
+            }
+            val bytes = out.toByteArray()
+            var mime = cr.getType(uri)
+            if (mime.isNullOrEmpty() || mime == "application/octet-stream") mime = sniffMime(bytes)
+            if (mime == null) {
+              val ext = MimeTypeMap.getFileExtensionFromUrl(uriStr).lowercase()
+              mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+            }
+            val m = Arguments.createMap()
+            m.putString("b64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            m.putString("mime", mime)
+            m.putInt("size", bytes.size)
+            promise.resolve(m)
+          } catch (e: SecurityException) {
+            promise.reject("NO_ACCESS", "not allowed to read this file")
+          } catch (e: Exception) {
+            promise.reject("READ_FAILED", e.message, e)
+          }
+        }
+        .start()
+  }
+
+  /** The picture type from the first bytes of a file, or null if it is not one we know. */
+  private fun sniffMime(b: ByteArray): String? {
+    fun at(i: Int, s: String): Boolean {
+      if (b.size < i + s.length) return false
+      for (k in s.indices) if (b[i + k].toInt() != s[k].code) return false
+      return true
+    }
+    return when {
+      at(0, "GIF8") -> "image/gif"
+      b.size >= 8 &&
+          (b[0].toInt() and 0xFF) == 0x89 &&
+          at(1, "PNG") &&
+          (b[4].toInt() and 0xFF) == 0x0D &&
+          (b[5].toInt() and 0xFF) == 0x0A &&
+          (b[6].toInt() and 0xFF) == 0x1A &&
+          (b[7].toInt() and 0xFF) == 0x0A -> "image/png"
+      at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
+      b.size >= 2 && (b[0].toInt() and 0xFF) == 0xFF && (b[1].toInt() and 0xFF) == 0xD8 -> "image/jpeg"
+      else -> null
+    }
+  }
+
+  /**
+   * A picture made ready to be a sticker: any format Android can read, turned upright (JPEG only), at most maxDim on its
+   * long side (never enlarged), see-through parts kept. Lossless WebP on Android 11+, PNG before that. If the text is
+   * longer than maxChars it is made smaller step by step (down to 128 on the long side); the smallest result is returned
+   * even if it is still too long, so the caller checks the length. Resolves {b64, mime}.
+   */
+  @ReactMethod
+  fun stickerFit(b64: String, maxDim: Int, maxChars: Int, promise: Promise) {
+    Thread {
+          try {
+            val bytes = Base64.decode(b64, Base64.NO_WRAP)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@Thread promise.reject("READ_FAILED", "not a picture")
+            val top = maxDim.coerceAtLeast(16)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= top) sample *= 2
+            var src =
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?: return@Thread promise.reject("READ_FAILED", "not a picture")
+            val isJpeg = bytes.size >= 2 && (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xFF) == 0xD8
+            if (isJpeg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+              val degrees =
+                  try {
+                    when (ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                      ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                      ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                      ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                      else -> 0
+                    }
+                  } catch (_: Exception) {
+                    0
+                  }
+              if (degrees != 0) {
+                src = Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+              }
+            }
+            val hasAlpha = src.hasAlpha()
+            val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            var bestText: String? = null
+            var bestMime = "image/png"
+            fun encode(bmp: Bitmap, format: Bitmap.CompressFormat, quality: Int, mime: String): String {
+              val buf = ByteArrayOutputStream()
+              bmp.compress(format, quality, buf)
+              val text = Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP)
+              if (bestText == null || text.length < bestText!!.length) {
+                bestText = text
+                bestMime = mime
+              }
+              return text
+            }
+            var dim = minOf(top, maxOf(src.width, src.height))
+            while (true) {
+              val scale = dim.toFloat() / maxOf(src.width, src.height)
+              val bmp =
+                  if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true)
+                  else src
+              val text =
+                  if (modern) encode(bmp, Bitmap.CompressFormat.WEBP_LOSSLESS, 100, "image/webp")
+                  else encode(bmp, Bitmap.CompressFormat.PNG, 100, "image/png")
+              if (text.length <= maxChars) break
+              if (modern && !hasAlpha) {
+                if (encode(bmp, Bitmap.CompressFormat.WEBP_LOSSY, 90, "image/webp").length <= maxChars) break
+              }
+              if (dim <= 128) break
+              dim = maxOf(128, (dim * 0.85f).toInt())
+            }
+            val m = Arguments.createMap()
+            m.putString("b64", bestText)
+            m.putString("mime", bestMime)
+            promise.resolve(m)
+          } catch (e: OutOfMemoryError) {
+            promise.reject("FIT_FAILED", "picture too large")
+          } catch (e: Exception) {
+            promise.reject("FIT_FAILED", e.message, e)
+          }
+        }
+        .start()
+  }
+
+  /**
+   * What other apps shared into Pulse (Share menu) or opened with it since the last call: [{uri, mime, name}]. Pictures have
+   * an empty name; sticker pack files (.pulsestickers, .wastickers, .zip) carry their file name. Forgotten once handed over.
+   */
+  @ReactMethod
+  fun takeShared(promise: Promise) {
+    val out = Arguments.createArray()
+    for ((uri, mime, name) in ShareBridge.take()) {
+      val m = Arguments.createMap()
+      m.putString("uri", uri)
+      m.putString("mime", mime)
+      m.putString("name", name)
+      out.pushMap(m)
+    }
+    promise.resolve(out)
+  }
+
+  /**
+   * The files inside a ZIP (a content://, file:// address or a path in Pulse's folder), read straight into memory:
+   * nothing is ever written to disk. Resolves [{name, size, b64}]; `name` is the bare file name (no folders).
+   * Folders, __MACOSX, hidden files and any name containing ".." are skipped. Every byte that is really unpacked counts
+   * (declared sizes are not trusted), skipped files included: past maxTotalBytes it stops and rejects TOO_LARGE; a single
+   * file over maxEntryBytes is left out. More than maxEntries usable files also rejects TOO_LARGE.
+   * Other rejections: NOT_A_ZIP, NO_ACCESS (Android refuses us), READ_FAILED.
+   */
+  @ReactMethod
+  fun unzipEntries(uriStr: String, maxEntries: Int, maxEntryBytes: Double, maxTotalBytes: Double, promise: Promise) {
+    Thread {
+          try {
+            val perEntry = maxEntryBytes.toLong()
+            val totalLimit = maxTotalBytes.toLong()
+            val entryLimit = maxEntries.coerceAtLeast(0)
+            val stream = openZipSource(uriStr) ?: return@Thread promise.reject("NO_ACCESS", "not allowed to read this file")
+            val names = ArrayList<String>()
+            val sizes = ArrayList<Int>()
+            val datas = ArrayList<ByteArray>()
+            stream.use { raw ->
+              val input = java.io.BufferedInputStream(raw)
+              input.mark(8)
+              val head = ByteArray(4)
+              var got = 0
+              while (got < 4) {
+                val n = input.read(head, got, 4 - got)
+                if (n < 0) break
+                got += n
+              }
+              input.reset()
+              val local = got == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
+              val empty = got == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x05.toByte() && head[3] == 0x06.toByte()
+              if (!local && !empty) return@Thread promise.reject("NOT_A_ZIP", "not a zip file")
+              if (empty) return@use
+              val zip = java.util.zip.ZipInputStream(input)
+              val buf = ByteArray(32 * 1024)
+              var total = 0L
+              var visited = 0
+              try {
+                while (true) {
+                  val entry = zip.nextEntry ?: break
+                  if (++visited > entryLimit * 10 + 100) return@Thread promise.reject("TOO_LARGE", "too many files")
+                  if (entry.isDirectory) continue
+                  val full = entry.name.replace('\\', '/')
+                  val base = full.substringAfterLast('/')
+                  val usable =
+                      !full.contains("..") &&
+                          !full.split('/').any { it == "__MACOSX" || it.startsWith(".") } &&
+                          base.isNotEmpty()
+                  if (usable && names.size >= entryLimit) return@Thread promise.reject("TOO_LARGE", "too many files")
+                  var keep = usable
+                  val bytes = ByteArrayOutputStream()
+                  while (true) {
+                    val n = zip.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > totalLimit) return@Thread promise.reject("TOO_LARGE", total.toString())
+                    if (keep) {
+                      if (bytes.size() + n > perEntry) {
+                        keep = false
+                        bytes.reset()
+                      } else {
+                        bytes.write(buf, 0, n)
+                      }
+                    }
+                  }
+                  if (keep) {
+                    names.add(base)
+                    sizes.add(bytes.size())
+                    datas.add(bytes.toByteArray())
+                  }
+                }
+              } catch (e: java.util.zip.ZipException) {
+                if (visited == 0) return@Thread promise.reject("NOT_A_ZIP", "not a zip file")
+                throw e
+              }
+            }
+            val out = Arguments.createArray()
+            for (k in names.indices) {
+              val m = Arguments.createMap()
+              m.putString("name", names[k])
+              m.putInt("size", sizes[k])
+              m.putString("b64", Base64.encodeToString(datas[k], Base64.NO_WRAP))
+              out.pushMap(m)
+            }
+            promise.resolve(out)
+          } catch (e: SecurityException) {
+            promise.reject("NO_ACCESS", "not allowed to read this file")
+          } catch (e: OutOfMemoryError) {
+            promise.reject("TOO_LARGE", "not enough memory")
+          } catch (e: Exception) {
+            promise.reject("READ_FAILED", e.message, e)
+          }
+        }
+        .start()
+  }
+
+  /**
+   * Where a zip is read from: a content:// address, a file:// address or a plain path. A plain path must be in Pulse's own
+   * folder; a file:// address may not point into Pulse's private data unless it is in that folder. null = not allowed.
+   */
+  private fun openZipSource(uriStr: String): java.io.InputStream? {
+    val uri = Uri.parse(uriStr)
+    val scheme = uri.scheme
+    if (scheme == "content") return ctx.contentResolver.openInputStream(uri)
+    val path = if (scheme == "file") uri.path else if (scheme == null) uriStr else null
+    if (path.isNullOrEmpty()) return null
+    val own = safe(path)
+    if (own != null) return if (own.isFile) own.inputStream() else null
+    if (scheme != "file") return null
+    val f = File(path)
+    return try {
+      if (f.canonicalPath.startsWith(File(ctx.applicationInfo.dataDir).canonicalPath + File.separator)) null
+      else if (f.isFile) f.inputStream()
+      else null
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  /** Hands a file from Pulse's folder to Android's Share sheet (any app can receive it). Resolves true once the sheet is up. */
+  @ReactMethod
+  fun shareFile(path: String, mime: String?, title: String, promise: Promise) {
+    try {
+      val f = safe(path)
+      if (f == null || !f.exists()) return promise.reject("NO_FILE", "file is gone")
+      val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+      val send =
+          Intent(Intent.ACTION_SEND)
+              .setType(if (mime.isNullOrEmpty()) "application/octet-stream" else mime)
+              .putExtra(Intent.EXTRA_STREAM, uri)
+              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      val chooser =
+          Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      ctx.startActivity(chooser)
+      promise.resolve(true)
+    } catch (e: android.content.ActivityNotFoundException) {
+      promise.reject("NO_APP", "no app can receive this file")
+    } catch (e: Exception) {
+      promise.reject("SHARE_FAILED", e.message, e)
+    }
+  }
+
   /** Copy one gallery item (a video) into Pulse's folder, the same way a picked file is. */
   @ReactMethod
   fun importUri(uriStr: String, maxBytes: Double, promise: Promise) {
@@ -1041,6 +1366,7 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
   }
 
   override fun invalidate() {
+    if (ShareBridge.onArrive === shareListener) ShareBridge.onArrive = null
     cleanupRecorder(true)
     stopPlayback()
     super.invalidate()

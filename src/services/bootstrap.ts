@@ -6,6 +6,7 @@ import {useMeshStore} from '@/mesh/meshStore';
 import {useContactsStore} from '@/store/contactsStore';
 import {useSettingsStore} from '@/store/settingsStore';
 import {useChatStore} from '@/store/chatStore';
+import {useScheduleStore} from '@/store/scheduleStore';
 import {usePairingStore} from '@/store/pairingStore';
 import {useGroupsStore} from '@/store/groupsStore';
 import {useSecretStore} from '@/store/secretStore';
@@ -68,6 +69,7 @@ export function bootstrapMesh(): void {
       }
       responder.attach(engine);
       useChatStore.getState().init();
+      useScheduleStore.getState().init();
       usePairingStore.getState().init();
       useGroupsStore.getState().init();
       useSecretStore.getState().init();

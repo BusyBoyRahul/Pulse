@@ -3,6 +3,7 @@ import React from 'react';
 import {Image, Pressable, StyleSheet, View, ViewStyle} from 'react-native';
 import {colors} from '@/theme/theme';
 import type {ChatMessage} from '@/types';
+import {SpoilerDust} from './DustField';
 import {Icon} from './Icon';
 import {Txt} from './Text';
 
@@ -105,12 +106,15 @@ export function AlbumGrid({
             style={[styles.tile, {left: b.x, top: b.y, width: b.w, height: b.h}]}
           >
             {m?.image ? (
-              <Image
-                source={{uri: `data:image/jpeg;base64,${m.image}`}}
-                style={StyleSheet.absoluteFill}
-                resizeMode="cover"
-                blurRadius={hidden ? 40 : 0}
-              />
+              <>
+                <Image
+                  source={{uri: `data:image/jpeg;base64,${m.image}`}}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                  blurRadius={hidden ? 40 : 0}
+                />
+                <SpoilerDust on={hidden} width={b.w} height={b.h} />
+              </>
             ) : (
               <View style={styles.waiting}>
                 {failed ? (

@@ -36,6 +36,10 @@ export type AppSettings = {
   /** Who sees my Status: all my connections / all except the ones switched off / only the ones switched on. */
   statusAudience: 'all' | 'except' | 'only';
   acceptRequests: boolean; // let new people send connect requests
+  /** Fetch the sharp copy of an HD photo as soon as its preview arrives (off = ask each time). */
+  hdAuto: boolean;
+  /** Use the internet to search GIFs and sticker packs. */
+  onlineGifs: boolean;
   meshOn: boolean; // the Bluetooth / Wi-Fi mesh switch on the Nearby tab (off until the person turns it on)
   /** Set once the mesh switch has been reset to "off" for this account (one-time migration, see migrate). */
   meshDefault: boolean;
@@ -82,6 +86,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   aboutAudience: 'everyone',
   statusAudience: 'all',
   acceptRequests: true,
+  hdAuto: false,
+  onlineGifs: true,
   meshOn: false,
   meshDefault: true,
   meshAutoOnWifi: false,

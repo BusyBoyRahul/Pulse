@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import naclUtil from 'tweetnacl-util';
+import {encodeJson, decodeJson} from '@/services/jsonWire';
 import type {MeshPacket, PairedPeer, PairRequest, Peer} from '@/types';
 import {getMeshEngine} from '@/mesh/bleManager';
 import {getJSON, setJSON} from '@/services/storage';
@@ -17,16 +17,8 @@ const PAIRED_KEY = 'pairing.paired';
 // e = an ephemeral public key, r = the key it answers.
 type PairPayload = {k: 'req' | 'ack' | 'hs1' | 'hs2'; n: string; e?: string; r?: string};
 
-function encode(p: PairPayload): string {
-  return naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(p)));
-}
-function decode(s: string): PairPayload | null {
-  try {
-    return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as PairPayload;
-  } catch {
-    return null;
-  }
-}
+const encode = (p: PairPayload): string => encodeJson(p);
+const decode = (s: string): PairPayload | null => decodeJson<PairPayload>(s);
 
 type PairingState = {
   paired: PairedPeer[];

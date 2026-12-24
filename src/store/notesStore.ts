@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import naclUtil from 'tweetnacl-util';
+import {encodeJson, decodeJson} from '@/services/jsonWire';
 
 import config from '@/config';
 import type {MeshPacket, SafetyNote} from '@/types';
@@ -10,16 +10,8 @@ import locationService from '@/services/locationService';
 
 type NotePayload = {m: string; lat: number; lng: number; exp: number};
 
-function encodeNote(p: NotePayload): string {
-  return naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(p)));
-}
-function decodeNote(s: string): NotePayload | null {
-  try {
-    return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as NotePayload;
-  } catch {
-    return null;
-  }
-}
+const encodeNote = (p: NotePayload): string => encodeJson(p);
+const decodeNote = (s: string): NotePayload | null => decodeJson<NotePayload>(s);
 
 type NotesState = {
   notes: SafetyNote[];

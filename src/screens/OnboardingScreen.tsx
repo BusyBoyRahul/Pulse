@@ -300,7 +300,7 @@ function OnboardingFlow() {
           <Reveal kind="pop">
             <Card glowing style={styles.verifiedCard}>
               <View style={[styles.optIcon, {backgroundColor: colors.primary}]}>
-                <Icon name="verified" size={22} color={colors.onPrimary} />
+                <Icon name="sim" size={22} color={colors.onPrimary} />
               </View>
               <View style={styles.optText}>
                 <Txt variant="bodyStrong">Number confirmed</Txt>
@@ -446,9 +446,9 @@ function OnboardingFlow() {
         <TextField label="Your name" placeholder="Alex" value={name} onChangeText={setName} autoCapitalize="words" />
         {verified && phone ? (
           <View style={styles.verifiedLine}>
-            <Icon name="verified" size={16} color={colors.primaryBright} />
+            <Icon name="sim" size={16} color={colors.textSecondary} />
             <Txt variant="caption" tone="secondary">
-              Verified number {phone.slice(0, 3)}••••{phone.slice(-2)} — only you can see it.
+              Number linked {phone.slice(0, 3)}••••{phone.slice(-2)} — people only see a SIM icon, never the number.
             </Txt>
           </View>
         ) : null}

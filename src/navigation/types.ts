@@ -43,6 +43,12 @@ export type RootStackParamList = {
   /** Anyone's profile — a connected person or someone nearby. */
   Contact: {publicKey: string};
   GroupInfo: {groupId: string};
+  /** Every call with one person (or one group), with talk time and the actions to call or message them. */
+  CallDetail: {peerKey: string; group?: boolean};
+  /** Pictures shared to Pulse from another app (Android's Share menu): keep them as stickers or GIFs, or send them. */
+  ShareIn: {items: {uri: string; mime: string; name?: string}[]};
+  /** Every sticker pack on this phone, and the ways in and out: pack files, sharing, stickers from other apps. */
+  StickerManager: undefined;
   SettingsNotifications: undefined;
   SettingsPrivacy: undefined;
   SettingsChatLock: undefined;

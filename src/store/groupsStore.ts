@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import naclUtil from 'tweetnacl-util';
+import {encodeJson, decodeJson} from '@/services/jsonWire';
 import type {Group, GroupInvite, GroupPerms, GroupPin, JoinRequest, MeshPacket} from '@/types';
 import {getMeshEngine} from '@/mesh/bleManager';
 import {getIdentity} from '@/services/identity';
@@ -90,14 +90,6 @@ type DirectedWire = InviteWire | RosterWire | InfoWire | GoneWire | JoinReqWire 
 function groupId(): string {
   return `g_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 }
-const b64 = (o: unknown) => naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(o)));
-const unb64 = <T>(s: string): T | null => {
-  try {
-    return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(s))) as T;
-  } catch {
-    return null;
-  }
-};
 const isKeyList = (v: unknown): v is string[] =>
   Array.isArray(v) &&
   v.length > 0 &&
@@ -612,7 +604,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
         }
 
         // Group-key sealed notice (addressed to me, or an old broadcast): someone accepted.
-        const wire = unb64<{gid: string; c: string; n: string}>(packet.payload);
+        const wire = decodeJson<{gid: string; c: string; n: string}>(packet.payload);
         if (!wire?.gid) {
           return;
         }
@@ -689,7 +681,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => {
         JSON.stringify({t: 'accept', pk: me.publicKey, name: myName()} as AcceptWire),
         inv.key,
       );
-      const payload = b64({gid: inv.id, c: cipher, n: nonce});
+      const payload = encodeJson({gid: inv.id, c: cipher, n: nonce});
       inv.members
         .filter(k => k !== me.publicKey)
         .forEach(k => void getMeshEngine().send({type: 'GROUP', recipient: k, ttl: 5, payload}));

@@ -9,15 +9,15 @@ import {
   Txt,
   Avatar,
   Icon,
-  IconTile,
   GroupAvatar,
   ActionTile,
   MediaStrip,
   ImageViewer,
+  Reveal,
   Popover,
   PopoverItem,
   PopoverDivider,
-  Sheet,
+  MuteSheet,
   SettingRow,
   SettingGroup,
   SettingLabel,
@@ -35,22 +35,16 @@ import {usePeersStore} from '@/store/peersStore';
 import {usePrefsStore, muteLabel, MUTE_FOREVER} from '@/store/prefsStore';
 import {useSessionStore} from '@/store/sessionStore';
 import {getIdentity} from '@/services/identity';
-import {mediaFiles} from '@/services/mediaFiles';
-import {pickProfilePhoto, takeProfilePhoto} from '@/services/imagePicker';
-import type {MediaVisual} from '@/services/sharedMedia';
+import {placeCall} from '@/net/callRouter';
+import {buildMemberRows, filterMembers, membersLine, onlineCount} from '@/services/groupMembers';
+import {openVisualMedia} from '@/services/openMedia';
+import {chooseGroupPicture} from '@/services/groupPicture';
+import {sharedMedia, type MediaVisual} from '@/services/sharedMedia';
 import {notifier} from '@/services/notifier';
 import {alertDialog} from '@/components/Dialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type R = RouteProp<RootStackParamList, 'GroupInfo'>;
-
-const HOUR = 3600_000;
-const MUTE_CHOICES: {label: string; ms: number | typeof MUTE_FOREVER}[] = [
-  {label: 'For 1 hour', ms: HOUR},
-  {label: 'For 8 hours', ms: 8 * HOUR},
-  {label: 'For 1 week', ms: 7 * 24 * HOUR},
-  {label: 'Until I turn it back on', ms: MUTE_FOREVER},
-];
 
 /** A group's details: picture, name, description, shared media, invite link, rules and members, with admin controls. */
 export default function GroupInfoScreen() {
@@ -61,13 +55,16 @@ export default function GroupInfoScreen() {
   const paired = usePairingStore(s => s.paired);
   const peers = usePeersStore(s => s.peers);
   const known = usePrefsStore(s => s.profiles);
-  const prefs = usePrefsStore(s => s.prefs[groupId]);
+  const prefsAll = usePrefsStore(s => s.prefs);
+  const prefs = prefsAll[groupId];
   const messages = useChatStore(s => s.byConversation[groupId]);
   const myName = useSessionStore(s => s.profileName) || 'You';
   const [muteOpen, setMuteOpen] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
   const [disOpen, setDisOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [renameSpot, setRenameSpot] = useState<'hero' | 'tools'>('hero');
+  const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState('');
@@ -89,14 +86,7 @@ export default function GroupInfoScreen() {
           paired.find(p => p.publicKey === key)?.name || peers[key]?.name || known[key]?.name || 'Pulse user',
         );
 
-  // Me first, then admins, then people who joined, then people who haven't yet.
-  const members = useMemo(() => {
-    if (!group) {
-      return [];
-    }
-    const rank = (k: string) => (k === me ? 0 : isAdminOf(group, k) ? 1 : group.joined.includes(k) ? 2 : 3);
-    return [...group.members].sort((a, b) => rank(a) - rank(b));
-  }, [group, me]);
+  const media = useMemo(() => sharedMedia(messages ?? []), [messages]);
 
   if (!group) {
     return (
@@ -109,6 +99,24 @@ export default function GroupInfoScreen() {
   }
 
   const waiting = group.members.length - group.joined.length;
+  // Presence only comes over Bluetooth/Wi-Fi, so "online" means in reach of this phone right now.
+  const rows = buildMemberRows(
+    group.members.map(key => ({
+      key,
+      name: key === me ? myName : nameOf(key),
+      isMe: key === me,
+      isAdmin: isAdminOf(group, key),
+      isOwner: key === group.createdBy,
+      joined: group.joined.includes(key),
+      hops: key === me ? null : usePeersStore.getState().hopsTo(key),
+      seenAt: peers[key]?.lastSeen ?? known[key]?.seenAt,
+    })),
+    Date.now(),
+  );
+  const onlineNow = onlineCount(rows);
+  const searchable = rows.length > 8;
+  const shownRows = searchable ? filterMembers(rows, query) : rows;
+  const mediaTotal = media.visual.length + media.files.length + media.links.length;
   const goChat = () => nav.navigate('Conversation', {conversationId: groupId, kind: 'group', title: group.name});
   const full = group.members.length >= MAX_MEMBERS;
 
@@ -128,14 +136,7 @@ export default function GroupInfoScreen() {
     store.setInfo(groupId, {pic: thumb});
   };
   const changePic = () =>
-    alertDialog('Group picture', undefined, [
-      {text: 'Choose a photo', onPress: () => void pickProfilePhoto().then(p => p && setPic(p.thumb))},
-      {text: 'Take a photo', onPress: () => void takeProfilePhoto().then(p => p && setPic(p.thumb))},
-      ...(group.pic
-        ? [{text: 'Remove picture', style: 'destructive' as const, onPress: () => store.setInfo(groupId, {pic: ''})}]
-        : []),
-      {text: 'Cancel', style: 'cancel' as const},
-    ]);
+    chooseGroupPicture({hasPicture: !!group.pic, onPick: setPic, onRemove: () => store.setInfo(groupId, {pic: ''})});
 
   const saveRename = () => {
     const n = draft.trim();
@@ -149,15 +150,7 @@ export default function GroupInfoScreen() {
     setEditingDesc(false);
   };
 
-  const openMedia = (it: MediaVisual) => {
-    if (it.kind === 'photo') {
-      setViewing(it.image);
-    } else if (it.msg.file?.path) {
-      void mediaFiles
-        .open(it.msg.file.path, it.msg.file.mime)
-        .then(err => err && ToastAndroid.show('Can’t open this video', ToastAndroid.SHORT));
-    }
-  };
+  const openMedia = (it: MediaVisual) => openVisualMedia(it, setViewing);
 
   const remove = (key: string) => {
     const joined = group.joined.includes(key);
@@ -224,7 +217,10 @@ export default function GroupInfoScreen() {
     ]);
 
   const menuKey = menuFor;
-  const menuPaired = !!menuKey && paired.some(p => p.publicKey === menuKey);
+  const menuPrefs = menuKey ? prefsAll[menuKey] : undefined;
+  // Direct chats and calls only exist with people I'm connected to.
+  const menuReachable = !!menuKey && !menuPrefs?.blocked && paired.some(p => p.publicKey === menuKey);
+  const menuCalls = menuReachable && menuPrefs?.allowCalls !== false;
   const menuJoined = !!menuKey && group.joined.includes(menuKey);
   const menuAdmin = !!menuKey && isAdminOf(group, menuKey);
   const menuIsCreator = menuKey === group.createdBy;
@@ -236,9 +232,44 @@ export default function GroupInfoScreen() {
     }
   };
 
+  const renameEditor = (inTools: boolean) => (
+    <View style={[styles.renameRow, inTools && styles.renameTools]}>
+      <TextInput
+        value={draft}
+        onChangeText={t => setDraft(t.slice(0, MAX_NAME))}
+        autoFocus
+        selectTextOnFocus
+        placeholder="Group name"
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.primary}
+        returnKeyType="done"
+        onSubmitEditing={saveRename}
+        style={styles.renameInput}
+      />
+      <Pressable
+        onPress={() => setRenaming(false)}
+        hitSlop={8}
+        style={styles.circle}
+        accessibilityRole="button"
+        accessibilityLabel="Cancel"
+      >
+        <Icon name="x" size={18} color={colors.text} />
+      </Pressable>
+      <Pressable
+        onPress={saveRename}
+        hitSlop={8}
+        style={[styles.circle, styles.circleOn]}
+        accessibilityRole="button"
+        accessibilityLabel="Save name"
+      >
+        <Icon name="check" size={18} color={colors.onPrimary} strokeWidth={3} />
+      </Pressable>
+    </View>
+  );
+
   return (
     <Screen scroll edges={['left', 'right']} bottomClear={false}>
-      <View style={styles.hero}>
+      <Reveal kind="fade" style={styles.hero}>
         <Pressable
           onPress={() => (group.pic ? setViewing(group.pic) : canEdit ? changePic() : undefined)}
           accessibilityRole="button"
@@ -258,39 +289,8 @@ export default function GroupInfoScreen() {
           </Pressable>
         ) : null}
 
-        {renaming ? (
-          <View style={styles.renameRow}>
-            <TextInput
-              value={draft}
-              onChangeText={t => setDraft(t.slice(0, MAX_NAME))}
-              autoFocus
-              selectTextOnFocus
-              placeholder="Group name"
-              placeholderTextColor={colors.textMuted}
-              selectionColor={colors.primary}
-              returnKeyType="done"
-              onSubmitEditing={saveRename}
-              style={styles.renameInput}
-            />
-            <Pressable
-              onPress={() => setRenaming(false)}
-              hitSlop={8}
-              style={styles.circle}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-            >
-              <Icon name="x" size={18} color={colors.text} />
-            </Pressable>
-            <Pressable
-              onPress={saveRename}
-              hitSlop={8}
-              style={[styles.circle, styles.circleOn]}
-              accessibilityRole="button"
-              accessibilityLabel="Save name"
-            >
-              <Icon name="check" size={18} color={colors.onPrimary} strokeWidth={3} />
-            </Pressable>
-          </View>
+        {renaming && renameSpot === 'hero' ? (
+          renameEditor(false)
         ) : (
           <View style={styles.nameRow}>
             <Txt variant="title" center style={styles.name} numberOfLines={2}>
@@ -300,6 +300,7 @@ export default function GroupInfoScreen() {
               <Pressable
                 onPress={() => {
                   setDraft(group.name);
+                  setRenameSpot('hero');
                   setRenaming(true);
                 }}
                 hitSlop={10}
@@ -314,7 +315,7 @@ export default function GroupInfoScreen() {
         )}
 
         <Txt variant="caption" tone="secondary">
-          {group.members.length} members{waiting > 0 ? ` · ${waiting} not joined yet` : ''}
+          {membersLine(group.members.length, onlineNow, waiting)}
         </Txt>
         <View style={styles.encRow}>
           <Icon name="lock" size={12} color={colors.textMuted} />
@@ -326,9 +327,9 @@ export default function GroupInfoScreen() {
           Created by {nameOf(group.createdBy)} ·{' '}
           {new Date(group.createdAt).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'})}
         </Txt>
-      </View>
+      </Reveal>
 
-      <View style={styles.actions}>
+      <Reveal index={1} style={styles.actions}>
         <ActionTile icon="chat" label="Message" onPress={goChat} />
         <ActionTile
           icon={muted ? 'bellOff' : 'bell'}
@@ -345,7 +346,7 @@ export default function GroupInfoScreen() {
         {admin && !full ? (
           <ActionTile icon="userPlus" label="Add" onPress={() => nav.navigate('AddGroupMembers', {groupId})} />
         ) : null}
-      </View>
+      </Reveal>
 
       {group.desc || canEdit ? (
         <>
@@ -414,6 +415,23 @@ export default function GroupInfoScreen() {
         onSeeAll={() => nav.navigate('Media', {conversationId: groupId, title: group.name})}
       />
 
+      {mediaTotal > 0 ? (
+        <SettingGroup>
+          <SettingRow
+            icon="image"
+            title="Media, files and links"
+            subtitle={[
+              media.visual.length ? `${media.visual.length} photos and videos` : '',
+              media.files.length ? `${media.files.length} files` : '',
+              media.links.length ? `${media.links.length} links` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            onPress={() => nav.navigate('Media', {conversationId: groupId, title: group.name})}
+          />
+        </SettingGroup>
+      ) : null}
+
       <SettingLabel>INVITE</SettingLabel>
       <SettingGroup>
         <SettingRow
@@ -425,77 +443,40 @@ export default function GroupInfoScreen() {
         />
       </SettingGroup>
 
-      <SettingLabel>{`MEMBERS · ${group.members.length}/${MAX_MEMBERS}`}</SettingLabel>
-      <SettingGroup>
-        {admin && !full ? (
-          <Pressable
-            onPress={() => nav.navigate('AddGroupMembers', {groupId})}
-            style={({pressed}) => [styles.member, pressed && {backgroundColor: colors.surfaceHover}]}
-            accessibilityRole="button"
-            accessibilityLabel="Add people"
-          >
-            <IconTile icon="userPlus" size={40} color={colors.primary} />
-            <View style={styles.memberText}>
-              <Txt variant="bodyStrong">Add people</Txt>
-            </View>
-            <Icon name="chevronRight" size={18} color={colors.textMuted} />
-          </Pressable>
-        ) : null}
-        {members.map(key => {
-          const isMe = key === me;
-          const isAdmin = isAdminOf(group, key);
-          const joined = group.joined.includes(key);
-          const online = !isMe && usePeersStore.getState().isOnline(key);
-          return (
-            <Pressable
-              key={key}
-              disabled={isMe}
-              onPress={() => nav.navigate('Contact', {publicKey: key})}
-              style={({pressed}) => [styles.member, pressed && {backgroundColor: colors.surfaceHover}]}
-              accessibilityRole="button"
-              accessibilityLabel={nameOf(key)}
-            >
-              <View>
-                <Avatar name={nameOf(key)} seed={key} uri={peers[key]?.avatar ?? known[key]?.avatar} size={40} />
-                {online ? <View style={styles.onlineDot} /> : null}
-              </View>
-              <View style={styles.memberText}>
-                <Txt variant="bodyStrong" numberOfLines={1}>
-                  {nameOf(key)}
-                </Txt>
-                <Txt variant="caption" tone="muted">
-                  {joined ? (online ? 'Online' : 'Joined') : 'Invited · hasn’t accepted yet'}
-                </Txt>
-              </View>
-              {isAdmin ? (
-                <View style={styles.adminPill}>
-                  <Txt variant="label" tone="accent">
-                    {key === group.createdBy ? 'OWNER' : 'ADMIN'}
-                  </Txt>
-                </View>
-              ) : null}
-              {!isMe && admin && key !== group.createdBy ? (
-                <Pressable
-                  onPress={() => setMenuFor(key)}
-                  hitSlop={10}
-                  style={styles.moreBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel={`More for ${nameOf(key)}`}
-                >
-                  <Icon name="more" size={18} color={colors.textSecondary} />
-                </Pressable>
-              ) : !isMe ? (
-                <Icon name="chevronRight" size={18} color={colors.textMuted} />
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </SettingGroup>
-
       {admin ? (
         <>
-          <SettingLabel>GROUP RULES</SettingLabel>
+          <SettingLabel>ADMIN TOOLS</SettingLabel>
           <SettingGroup>
+            {renaming && renameSpot === 'tools' ? (
+              renameEditor(true)
+            ) : (
+              <SettingRow
+                icon="edit"
+                title="Group name"
+                value={group.name}
+                onPress={() => {
+                  setDraft(group.name);
+                  setRenameSpot('tools');
+                  setRenaming(true);
+                }}
+              />
+            )}
+            {!full ? (
+              <SettingRow
+                icon="userPlus"
+                title="Add people"
+                subtitle={`${group.members.length} of ${MAX_MEMBERS} places used`}
+                onPress={() => nav.navigate('AddGroupMembers', {groupId})}
+              />
+            ) : null}
+            {requestCount > 0 ? (
+              <SettingRow
+                icon="users"
+                title="Join requests"
+                value={`${requestCount} waiting`}
+                onPress={() => nav.navigate('GroupInvite', {groupId})}
+              />
+            ) : null}
             <SettingRow
               icon="edit"
               title="Only admins can edit the group"
@@ -517,6 +498,87 @@ export default function GroupInfoScreen() {
           </SettingGroup>
         </>
       ) : null}
+
+      <SettingLabel>{`MEMBERS · ${group.members.length}/${MAX_MEMBERS}`}</SettingLabel>
+      {searchable ? (
+        <View style={styles.search}>
+          <Icon name="search" size={16} color={colors.textMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search members"
+            placeholderTextColor={colors.textMuted}
+            selectionColor={colors.primary}
+            style={styles.searchInput}
+          />
+          {query ? (
+            <Pressable
+              onPress={() => setQuery('')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <Icon name="x" size={18} color={colors.textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {shownRows.length === 0 ? (
+        <Txt variant="caption" tone="muted" center style={styles.noMatch}>
+          {`No one called “${query.trim()}”`}
+        </Txt>
+      ) : (
+        <SettingGroup>
+          {shownRows.map(r => (
+            <Pressable
+              key={r.key}
+              disabled={r.isMe}
+              onPress={() => nav.navigate('Contact', {publicKey: r.key})}
+              style={({pressed}) => [styles.member, pressed && {backgroundColor: colors.surfaceHover}]}
+              accessibilityRole="button"
+              accessibilityLabel={`${r.name}, ${r.status}`}
+            >
+              <View>
+                <Avatar name={r.name} seed={r.key} uri={peers[r.key]?.avatar ?? known[r.key]?.avatar} size={40} />
+                {r.online ? <View style={styles.onlineDot} /> : null}
+              </View>
+              <View style={styles.memberText}>
+                <Txt variant="bodyStrong" numberOfLines={1}>
+                  {r.name}
+                </Txt>
+                <Txt variant="caption" tone={r.online ? 'secondary' : 'muted'} numberOfLines={1}>
+                  {r.status}
+                </Txt>
+              </View>
+              {r.isMe ? (
+                <View style={styles.rolePill}>
+                  <Txt variant="label" tone="secondary">
+                    YOU
+                  </Txt>
+                </View>
+              ) : null}
+              {r.role !== 'member' ? (
+                <View style={styles.rolePill}>
+                  <Txt variant="label" tone="accent">
+                    {r.role === 'owner' ? 'OWNER' : 'ADMIN'}
+                  </Txt>
+                </View>
+              ) : null}
+              {!r.isMe ? (
+                <Pressable
+                  onPress={() => setMenuFor(r.key)}
+                  hitSlop={10}
+                  style={styles.moreBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={`More for ${r.name}`}
+                >
+                  <Icon name="more" size={18} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
+            </Pressable>
+          ))}
+        </SettingGroup>
+      )}
 
       <SettingLabel>THIS GROUP</SettingLabel>
       <SettingGroup>
@@ -565,10 +627,20 @@ export default function GroupInfoScreen() {
       <Popover visible={!!menuKey} onClose={closeMenu} align="right">
         <PopoverItem
           icon="user"
-          label="View profile"
+          label="View contact"
+          lead={
+            menuKey ? (
+              <Avatar
+                name={nameOf(menuKey)}
+                seed={menuKey}
+                uri={peers[menuKey]?.avatar ?? known[menuKey]?.avatar}
+                size={28}
+              />
+            ) : undefined
+          }
           onPress={forMenuMember(k => nav.navigate('Contact', {publicKey: k}))}
         />
-        {menuPaired ? (
+        {menuReachable ? (
           <PopoverItem
             icon="chat"
             label="Message"
@@ -577,31 +649,40 @@ export default function GroupInfoScreen() {
             )}
           />
         ) : null}
-        {menuJoined && !menuIsCreator ? (
-          <PopoverItem
-            icon="verified"
-            label={menuAdmin ? 'Remove as admin' : 'Make admin'}
-            onPress={forMenuMember(k => store.setAdmin(groupId, k, !menuAdmin))}
-          />
+        {menuCalls ? (
+          <>
+            <PopoverItem icon="phone" label="Voice call" onPress={forMenuMember(k => placeCall(k, nameOf(k), false))} />
+            <PopoverItem icon="video" label="Video call" onPress={forMenuMember(k => placeCall(k, nameOf(k), true))} />
+          </>
         ) : null}
-        {!menuJoined ? (
-          <PopoverItem
-            icon="send"
-            label="Send invite again"
-            onPress={forMenuMember(k => {
-              if (store.resendInvite(groupId, k)) {
-                ToastAndroid.show('Invite sent again', ToastAndroid.SHORT);
-              }
-            })}
-          />
+        {admin && !menuIsCreator ? (
+          <>
+            <PopoverDivider />
+            {menuJoined ? (
+              <PopoverItem
+                icon="verified"
+                label={menuAdmin ? 'Remove as admin' : 'Make admin'}
+                onPress={forMenuMember(k => store.setAdmin(groupId, k, !menuAdmin))}
+              />
+            ) : (
+              <PopoverItem
+                icon="send"
+                label="Send invite again"
+                onPress={forMenuMember(k => {
+                  if (store.resendInvite(groupId, k)) {
+                    ToastAndroid.show('Invite sent again', ToastAndroid.SHORT);
+                  }
+                })}
+              />
+            )}
+            <PopoverItem
+              icon="userX"
+              label={menuJoined ? 'Remove from group' : 'Cancel invite'}
+              danger
+              onPress={forMenuMember(remove)}
+            />
+          </>
         ) : null}
-        <PopoverDivider />
-        <PopoverItem
-          icon="userX"
-          label={menuJoined ? 'Remove from group' : 'Cancel invite'}
-          danger
-          onPress={forMenuMember(remove)}
-        />
       </Popover>
 
       {lockCtl.modal}
@@ -625,13 +706,7 @@ export default function GroupInfoScreen() {
         }}
       />
 
-      <Sheet visible={muteOpen} onClose={() => setMuteOpen(false)} title="Mute notifications">
-        {MUTE_CHOICES.map(c => (
-          <Pressable key={c.label} style={styles.choice} onPress={() => setMute(c.ms)}>
-            <Txt variant="body">{c.label}</Txt>
-          </Pressable>
-        ))}
-      </Sheet>
+      <MuteSheet visible={muteOpen} onClose={() => setMuteOpen(false)} onPick={setMute} />
     </Screen>
   );
 }
@@ -662,6 +737,7 @@ const styles = themedStyles(() =>
       maxWidth: '92%',
     },
     name: {flexShrink: 1},
+    renameTools: {marginTop: 0, padding: spacing.md},
     renameRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg, width: '100%'},
     renameInput: {
       flex: 1,
@@ -727,7 +803,7 @@ const styles = themedStyles(() =>
       borderWidth: 2,
       borderColor: colors.surfaceRaised,
     },
-    adminPill: {
+    rolePill: {
       height: 24,
       paddingHorizontal: 10,
       borderRadius: 12,
@@ -736,7 +812,20 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
       marginRight: spacing.sm,
     },
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      height: 46,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.lg,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: spacing.md,
+    },
+    searchInput: {flex: 1, color: colors.text, fontSize: 15, padding: 0},
+    noMatch: {paddingVertical: spacing.lg},
     moreBtn: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
-    choice: {paddingVertical: spacing.md},
   }),
 );

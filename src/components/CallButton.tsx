@@ -3,7 +3,6 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import {colors} from '@/theme/theme';
 import {themedStyles} from '@/theme/themed';
 import {Icon, IconName} from './Icon';
-import {Rim} from './Tile3D';
 import {Txt} from './Text';
 
 type Props = {
@@ -53,7 +52,6 @@ export function CallButton({icon, label, onPress, on, tone, size = 64, overVideo
         ]}
       >
         <Icon name={icon} size={Math.round(size * 0.38)} color={fg} strokeWidth={2.2} />
-        {tone || on ? <Rim size={size} /> : null}
       </Pressable>
       <Txt
         variant="caption"

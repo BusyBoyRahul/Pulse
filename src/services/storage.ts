@@ -1,5 +1,6 @@
 import {NativeModules} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {shouldEncrypt, seal, sealVerified, open, type Cipher} from '@/services/envelope';
 
 /**
  * On-device key/value store.
@@ -10,11 +11,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * hydrated once at startup by `initStorage()` (awaited in App.tsx); writes
  * update the cache immediately and persist in the background.
  *
- * Sensitive values (the mesh secret key, phone numbers, trusted contacts, group
- * keys, chat history) are encrypted at rest with a key that lives inside the
- * Android Keystore (see SecureStoreModule.kt) — the data folder alone is
- * useless to anyone who copies it. Where the native module is unavailable
- * (tests, other platforms) values are stored as before.
+ * Every value (except a few harmless interface flags, see envelope.ts) is
+ * encrypted at rest with AES-256-GCM using a key that lives inside the Android
+ * Keystore (see SecureStoreModule.kt) — the data folder alone is useless to
+ * anyone who copies it. Old plain values are encrypted on first launch, and only
+ * replaced once the encrypted copy has been read back and matches. A value that
+ * cannot be decrypted is never overwritten without a copy being kept first.
+ * Where the native module is unavailable (tests, other platforms) values are
+ * stored as before.
  */
 /**
  * ACCOUNTS. Every account on this phone has its own namespace, so identity keys,
@@ -58,33 +62,27 @@ function useMeta(m: Meta) {
   BLOB = blobFor(m.active);
 }
 
-async function saveMeta(): Promise<void> {
-  try {
-    await AsyncStorage.setItem(META_KEY, JSON.stringify(meta));
-  } catch {
-    /* disk full: the in-memory copy still works this session */
-  }
-}
-
-const ENC = 'enc1:';
 const cache = new Map<string, string>();
 
-type SecureNative = {
-  encrypt(plain: string): Promise<string>;
-  decrypt(blob: string): Promise<string>;
-};
-const Secure = NativeModules.SecureStore as SecureNative | undefined;
+const Secure = NativeModules.SecureStore as Cipher | undefined;
 
-/** Keys (or key prefixes) that must never sit on disk in the clear. */
-const SENSITIVE_EXACT = new Set([
-  'mesh.secretKey',
-  'auth.phone',
-  'auth.jwt',
-  'contacts.trusted',
-  'groups.list',
-  'pairing.paired',
-]);
-const isSensitive = (key: string) => SENSITIVE_EXACT.has(key) || key.startsWith('chat.');
+// Meta saves run one after another (encrypting is async), always writing the newest meta.
+let metaChain: Promise<void> = Promise.resolve();
+function saveMeta(): Promise<void> {
+  const job = async () => {
+    try {
+      const json = JSON.stringify(meta);
+      await AsyncStorage.setItem(META_KEY, Secure ? await sealVerified(Secure, json) : json);
+    } catch {
+      /* disk full / keystore hiccup: the in-memory copy still works this session */
+    }
+  };
+  metaChain = metaChain.then(job, job);
+  return metaChain;
+}
+
+/** Where a value that could not be decrypted is kept (full key appended), so it is never lost. */
+const LOST = 'pulselost:';
 
 // Writes to one key are serialised so a slow encrypt can't land after a newer value.
 const chains = new Map<string, Promise<void>>();
@@ -95,8 +93,8 @@ function enqueue(key: string, job: () => Promise<void>): void {
 
 async function writeRaw(key: string, value: string): Promise<void> {
   try {
-    if (Secure && isSensitive(key)) {
-      await AsyncStorage.setItem(PREFIX + key, ENC + (await Secure.encrypt(value)));
+    if (Secure && shouldEncrypt(key)) {
+      await AsyncStorage.setItem(PREFIX + key, await seal(Secure, value));
     } else {
       await AsyncStorage.setItem(PREFIX + key, value);
     }
@@ -115,14 +113,39 @@ export function initStorage(): Promise<void> {
   return initPromise;
 }
 
+/** Keep a copy of a value that could not be decrypted, before anything can overwrite it. */
+async function keepLost(all: readonly string[], entries: [string, string][]): Promise<void> {
+  const writes: [string, string][] = [];
+  for (const [fullKey, raw] of entries) {
+    const slots = all.filter(a => a === LOST + fullKey || a.startsWith(`${LOST}${fullKey}#`));
+    const saved = slots.length ? await AsyncStorage.multiGet(slots) : [];
+    if (!saved.some(([, v]) => v === raw)) {
+      writes.push([slots.length ? `${LOST}${fullKey}#${Date.now()}` : LOST + fullKey, raw]);
+    }
+  }
+  if (writes.length) {
+    await AsyncStorage.multiSet(writes);
+  }
+}
+
 async function loadAll(): Promise<void> {
   try {
+    const all = await AsyncStorage.getAllKeys();
+    const lost: [string, string][] = [];
     try {
       const raw = await AsyncStorage.getItem(META_KEY);
       if (raw) {
-        const m = JSON.parse(raw) as Meta;
-        if (m?.accounts?.length && m.accounts.some(a => a.id === m.active)) {
-          useMeta(m);
+        const opened = await open(Secure, raw);
+        if (opened.kind === 'failed') {
+          lost.push([META_KEY, raw]);
+        } else {
+          const m = JSON.parse(opened.value) as Meta;
+          if (m?.accounts?.length && m.accounts.some(a => a.id === m.active)) {
+            useMeta(m);
+            if (opened.kind === 'plain' && Secure) {
+              void saveMeta();
+            }
+          }
         }
       }
     } catch {
@@ -130,11 +153,10 @@ async function loadAll(): Promise<void> {
     }
     const mine = (k: string) =>
       meta.active === MAIN ? k.startsWith(BASE) && !OTHER_ACCOUNT.test(k) : k.startsWith(PREFIX);
-    const keys = (await AsyncStorage.getAllKeys()).filter(mine);
-    if (keys.length === 0) {
-      return;
-    }
-    const entries = await AsyncStorage.multiGet(keys);
+    const keys = all.filter(mine);
+    // Copies kept by an earlier launch (read before this launch adds new ones).
+    const kept = all.filter(k => k.startsWith(LOST) && mine(k.slice(LOST.length)));
+    const entries = keys.length ? await AsyncStorage.multiGet(keys) : [];
     const upgrades: [string, string][] = [];
     await Promise.all(
       entries.map(async ([k, v]) => {
@@ -142,24 +164,52 @@ async function loadAll(): Promise<void> {
           return;
         }
         const name = k.slice(PREFIX.length);
-        if (v.startsWith(ENC) && Secure) {
-          try {
-            cache.set(name, await Secure.decrypt(v.slice(ENC.length)));
-          } catch {
-            /* key lost / corrupted blob: treat as absent rather than crash */
-          }
-        } else if (v.startsWith(ENC)) {
-          /* encrypted but no Keystore here: unreadable, skip */
-        } else {
-          cache.set(name, v);
-          // A sensitive value saved by an older build in plaintext: encrypt it now.
-          if (Secure && isSensitive(name)) {
-            upgrades.push([name, v]);
-          }
+        const opened = await open(Secure, v);
+        if (opened.kind === 'failed') {
+          // Key lost / corrupted / tampered: leave it out of memory, but keep the raw text.
+          lost.push([k, v]);
+          return;
+        }
+        cache.set(name, opened.value);
+        // A value saved by an older build in plaintext: encrypt it now.
+        if (opened.kind === 'plain' && Secure && shouldEncrypt(name)) {
+          upgrades.push([name, v]);
         }
       }),
     );
-    await Promise.all(upgrades.map(([name, v]) => writeRaw(name, v)));
+    for (const [name, v] of upgrades) {
+      enqueue(name, async () => {
+        // Skip if the value changed meanwhile; the new write already encrypted it.
+        if (cache.get(name) !== v) {
+          return;
+        }
+        try {
+          await AsyncStorage.setItem(PREFIX + name, await sealVerified(Secure!, v));
+        } catch {
+          /* the plain copy stays and this is retried next launch */
+        }
+      });
+    }
+    await flushStorage();
+    // A key that was unavailable once may be back: bring such a value home if nothing newer exists.
+    for (const k of kept) {
+      const raw = await AsyncStorage.getItem(k);
+      const name = k.slice(LOST.length + PREFIX.length).replace(/#\d+$/, '');
+      const opened = raw == null ? null : await open(Secure, raw);
+      if (opened?.kind !== 'ok') {
+        continue;
+      }
+      if (!cache.has(name)) {
+        cache.set(name, opened.value);
+        storage.set(name, opened.value);
+        await AsyncStorage.removeItem(k);
+      } else if (cache.get(name) === opened.value) {
+        // The value reads fine again, so the kept copy is only a duplicate.
+        await AsyncStorage.removeItem(k);
+      }
+    }
+    await flushStorage();
+    await keepLost(all, lost);
   } catch {
     // Fresh install / storage unavailable — start with an empty cache.
   }
@@ -248,10 +298,13 @@ export async function deleteAccount(id: string): Promise<boolean> {
   if (id === meta.active || !meta.accounts.some(a => a.id === id) || meta.accounts.length < 2) {
     return false;
   }
-  const mineKey = (k: string) =>
-    id === MAIN
+  // Kept copies of undecryptable values go with the account they belonged to.
+  const mineKey = (key: string) => {
+    const k = key.startsWith(LOST) ? key.slice(LOST.length) : key;
+    return id === MAIN
       ? (k.startsWith(BASE) && !OTHER_ACCOUNT.test(k)) || (k.startsWith('pulsemedia:') && !/^pulsemedia:a\d+:/.test(k))
       : k.startsWith(prefixFor(id)) || k.startsWith(blobFor(id));
+  };
   try {
     const doomed = (await AsyncStorage.getAllKeys()).filter(mineKey);
     await AsyncStorage.multiRemove(doomed);
@@ -305,6 +358,8 @@ export const StorageKeys = {
   onboarded: 'app.onboarded',
   welcomeDismissed: 'app.welcomeDismissed',
   pinSortHintSeen: 'app.pinSortHintSeen',
+  /** What was searched for in the Chats search (the "chat." prefix keeps it encrypted at rest). */
+  recentSearches: 'chat.recentSearches',
   phoneVerified: 'auth.phoneVerified',
   /** Fingerprint of the SIM that was in the phone when the number was verified. */
   simSig: 'auth.simSig',
@@ -337,7 +392,7 @@ export function setJSON(key: string, value: unknown): void {
 
 export async function saveBlob(key: string, value: string): Promise<number> {
   try {
-    const stored = Secure ? ENC + (await Secure.encrypt(value)) : value;
+    const stored = Secure ? await seal(Secure, value) : value;
     await AsyncStorage.setItem(BLOB + key, stored);
     return stored.length;
   } catch {
@@ -351,10 +406,9 @@ export async function loadBlob(key: string): Promise<string | null> {
     if (v == null) {
       return null;
     }
-    if (v.startsWith(ENC)) {
-      return Secure ? await Secure.decrypt(v.slice(ENC.length)) : null;
-    }
-    return v;
+    // A photo that cannot be opened is left on disk untouched and simply shows as unavailable.
+    const opened = await open(Secure, v);
+    return opened.kind === 'failed' ? null : opened.value;
   } catch {
     return null;
   }

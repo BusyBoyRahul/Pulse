@@ -11,8 +11,7 @@ import {usePairingStore} from '@/store/pairingStore';
 import {useGroupsStore, MAX_NAME, MAX_DESC, MAX_MEMBERS} from '@/store/groupsStore';
 import {usePeersStore} from '@/store/peersStore';
 import {usePrefsStore} from '@/store/prefsStore';
-import {pickProfilePhoto, takeProfilePhoto} from '@/services/imagePicker';
-import {alertDialog} from '@/components/Dialog';
+import {chooseGroupPicture} from '@/services/groupPicture';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -42,13 +41,7 @@ export default function CreateGroupScreen() {
     }
     setPic(thumb);
   };
-  const choosePic = () =>
-    alertDialog('Group picture', undefined, [
-      {text: 'Choose a photo', onPress: () => void pickProfilePhoto().then(p => p && takePic(p.thumb))},
-      {text: 'Take a photo', onPress: () => void takeProfilePhoto().then(p => p && takePic(p.thumb))},
-      ...(pic ? [{text: 'Remove picture', style: 'destructive' as const, onPress: () => setPic(null)}] : []),
-      {text: 'Cancel', style: 'cancel' as const},
-    ]);
+  const choosePic = () => chooseGroupPicture({hasPicture: !!pic, onPick: takePic, onRemove: () => setPic(null)});
 
   const nameOf = (key: string, fallback: string) => usePrefsStore.getState().nameFor(key, fallback);
   const people = useMemo(

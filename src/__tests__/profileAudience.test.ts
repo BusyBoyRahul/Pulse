@@ -85,6 +85,27 @@ describe('who can see my profile photo and about', () => {
     expect(C.prefs.getState().profiles[B.pub]?.bio).toBeUndefined();
   });
 
+  it('a linked phone number shows as a SIM mark for connections, and only as yes/no', async () => {
+    const {A, B, C} = await setup();
+    A.session.setState({phone: '+15551234567', phoneVerified: true});
+    await tick(35_000);
+    expect(C.prefs.getState().profiles[A.pub]?.sim).toBe(true);
+    // the number itself is nowhere in what C or the stranger B keep
+    expect(JSON.stringify(C.prefs.getState().profiles)).not.toContain('5551234567');
+    expect(B.prefs.getState().profiles[A.pub]?.sim).toBeUndefined();
+
+    // a changed SIM takes the mark away again, straight away
+    A.session.setState({phone: undefined, phoneVerified: false});
+    await tick(8_000);
+    expect(C.prefs.getState().profiles[A.pub]?.sim).toBe(false);
+  });
+
+  it('a stranger cannot put a SIM mark on themselves in my contacts', async () => {
+    const {B, C} = await setup();
+    C.profile.applyProfile(B.pub, {k: 'prof', n: 'Evil', s: true});
+    expect(C.prefs.getState().profiles[B.pub]?.sim).toBeUndefined();
+  });
+
   it('rejects a photo that is not plain base64', async () => {
     const {A, C} = await setup();
     C.profile.applyProfile(A.pub, {k: 'prof', n: 'Phone A', a: 'javascript:alert(1)', b: 'ok'});

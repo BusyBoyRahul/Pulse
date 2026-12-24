@@ -1,4 +1,4 @@
-import naclUtil from 'tweetnacl-util';
+import {encodeJson, decodeJson} from '@/services/jsonWire';
 import type {Fix} from '@/services/locationService';
 import {seal, open} from '@/services/crypto';
 import config from '@/config';
@@ -31,17 +31,9 @@ export function buildSosBroadcast(fix: Fix | null, opts: {name?: string; note?: 
 }
 
 /** Encode a broadcast for the wire (base64 JSON — any Pulse phone can open it). */
-export function encodeSosBroadcast(b: SosBroadcast): string {
-  return naclUtil.encodeBase64(naclUtil.decodeUTF8(JSON.stringify(b)));
-}
+export const encodeSosBroadcast = (b: SosBroadcast): string => encodeJson(b);
 
-export function decodeSosBroadcast(payload: string): SosBroadcast | null {
-  try {
-    return JSON.parse(naclUtil.encodeUTF8(naclUtil.decodeBase64(payload))) as SosBroadcast;
-  } catch {
-    return null;
-  }
-}
+export const decodeSosBroadcast = (payload: string): SosBroadcast | null => decodeJson<SosBroadcast>(payload);
 
 /** A contact carried inside the SOS so it can be notified with no account. */
 export type SosContact = {name: string; phone: string};

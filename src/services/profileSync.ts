@@ -20,6 +20,7 @@ export type ProfileWire = {
   n: string;
   /** photo thumb (''=removed) */ a?: string;
   /** about (''=removed) */ b?: string;
+  /** a phone number is linked to my account (yes/no only; the number itself is never sent) */ s?: boolean;
 };
 
 type SendFn = (peerKey: string, ev: ProfileWire) => void;
@@ -40,6 +41,7 @@ function build(): ProfileWire {
     n: s.profileName || 'Pulse user',
     a: a.photoAudience === 'nobody' ? '' : (s.avatarThumb ?? ''),
     b: a.aboutAudience === 'nobody' ? '' : (s.bio ?? ''),
+    s: s.phoneVerified,
   };
 }
 
@@ -73,6 +75,7 @@ export function applyProfile(from: string, w: ProfileWire): void {
     name: typeof w.n === 'string' ? w.n.slice(0, 40) : undefined,
     avatar: okB64(w.a) ? (w.a ? `data:image/jpeg;base64,${w.a}` : '') : undefined,
     bio: typeof w.b === 'string' ? w.b.slice(0, 80) : undefined,
+    sim: typeof w.s === 'boolean' ? w.s : undefined,
     seenAt: Date.now(),
   });
 }
@@ -100,7 +103,12 @@ export function startProfileSync(): void {
   });
   let last = useSessionStore.getState();
   useSessionStore.subscribe(s => {
-    if (s.profileName !== last.profileName || s.avatarThumb !== last.avatarThumb || s.bio !== last.bio) {
+    if (
+      s.profileName !== last.profileName ||
+      s.avatarThumb !== last.avatarThumb ||
+      s.bio !== last.bio ||
+      s.phoneVerified !== last.phoneVerified
+    ) {
       syncProfileAll(true);
     }
     last = s;

@@ -37,6 +37,7 @@ type State = {
   hydrate: () => void;
   add: (e: Omit<CallEntry, 'id'>) => void;
   remove: (id: string) => void;
+  removeMany: (ids: string[]) => void;
   clear: () => void;
   markSeen: () => void;
   /** Missed incoming calls I have not looked at yet. */
@@ -65,6 +66,13 @@ export const useCallLogStore = create<State>((set, get) => ({
 
   remove: id => {
     const calls = get().calls.filter(c => c.id !== id);
+    setJSON(KEY, calls);
+    set({calls});
+  },
+
+  removeMany: ids => {
+    const gone = new Set(ids);
+    const calls = get().calls.filter(c => !gone.has(c.id));
     setJSON(KEY, calls);
     set({calls});
   },

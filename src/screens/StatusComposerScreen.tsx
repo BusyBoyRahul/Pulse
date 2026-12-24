@@ -5,7 +5,7 @@ import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/navigation/types';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {IconButton, Pressy, Icon, Txt, Rim} from '@/components';
+import {IconButton, Pressy, Icon, Txt} from '@/components';
 import {colors, elevation, spacing} from '@/theme/theme';
 import {photos, PhotoKey, STATUS_BACKGROUNDS} from '@/assets/images';
 import {pickStatusPhoto, takeStatusPhoto} from '@/services/imagePicker';
@@ -170,7 +170,6 @@ export default function StatusComposerScreen() {
             accessibilityLabel="Share with my connections"
             style={[styles.shareFab, !photo && !text.trim() && styles.shareOff]}
           >
-            <Rim size={58} />
             <Icon name="send" size={24} color={colors.primary} />
           </Pressy>
         </View>

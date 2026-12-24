@@ -1,10 +1,10 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, Pressable, StatusBar, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {Animated, Easing, StatusBar, StyleSheet, View, useWindowDimensions} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {Avatar, CallButton, GroupAvatar, Icon, Txt} from '@/components';
+import {Avatar, CallButton, GroupAvatar, Icon, MinimiseButton, Txt} from '@/components';
 import {colors, radius, spacing, themeInfo} from '@/theme/theme';
 import {useGroupCallStore, groupCallMax} from '@/net/groupCall';
 import {useGroupsStore} from '@/store/groupsStore';
@@ -12,19 +12,8 @@ import {usePeersStore} from '@/store/peersStore';
 import {usePrefsStore} from '@/store/prefsStore';
 import {getIdentity} from '@/services/identity';
 import {displayName} from '@/services/names';
-
-const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
-};
-
-// The video view comes from the WebRTC engine; loaded only when a call screen opens.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function useRtcView(): any {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  return require('react-native-webrtc').RTCView;
-}
+import {formatClock} from '@/services/format';
+import {useRtcView} from '@/net/useRtcView';
 
 const ENDED: Record<string, string> = {
   declined: 'Declined',
@@ -81,7 +70,7 @@ export default function GroupCallScreen() {
         : c.phase === 'outgoing'
           ? 'Ringing the group…'
           : c.startedAt
-            ? `${clock(now - c.startedAt)} · ${people} ${people === 1 ? 'person' : 'people'}`
+            ? `${formatClock(now - c.startedAt)} · ${people} ${people === 1 ? 'person' : 'people'}`
             : 'Connecting…';
 
   const grid = c.phase === 'outgoing' || c.phase === 'active';
@@ -150,18 +139,7 @@ export default function GroupCallScreen() {
 
       <View style={[styles.top, {paddingTop: insets.top + spacing.sm}]} pointerEvents="box-none">
         {/* Leaves this screen but keeps the call going; the call bar brings you back. */}
-        <Pressable
-          onPress={() => nav.canGoBack() && nav.goBack()}
-          hitSlop={14}
-          accessibilityRole="button"
-          accessibilityLabel="Minimise the call"
-          style={[styles.minimise, dark && styles.minimiseVideo]}
-        >
-          <Icon name="chevronDown" size={18} color={textColor} />
-          <Txt variant="label" style={{color: textColor}}>
-            Minimise
-          </Txt>
-        </Pressable>
+        <MinimiseButton onPress={() => nav.canGoBack() && nav.goBack()} color={textColor} dark={dark} />
         <View style={[styles.badge, dark ? styles.badgeVideo : {backgroundColor: colors.primaryDim}]}>
           <Icon name="lock" size={12} color={dark ? '#FFFFFF' : colors.primaryBright} />
           <Txt variant="label" style={{color: dark ? '#FFFFFF' : colors.primaryBright}}>
@@ -274,19 +252,6 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     flex: {flex: 1, backgroundColor: colors.bg},
     top: {alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg},
-    minimise: {
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      height: 36,
-      paddingHorizontal: spacing.md,
-      borderRadius: 18,
-      backgroundColor: colors.surfaceRaised,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    minimiseVideo: {backgroundColor: 'rgba(0,0,0,0.45)', borderColor: 'transparent'},
     badge: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 28, borderRadius: 14},
     badgeVideo: {backgroundColor: 'rgba(0,0,0,0.45)'},
     head: {

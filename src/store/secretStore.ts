@@ -133,6 +133,17 @@ function wipe(id: string) {
   usePrefsStore.getState().patch(id, {disappear: undefined});
 }
 
+/** Wipe a chat and forget it here, without telling the other phone. */
+function dropChat(id: string) {
+  wipe(id);
+  useSecretStore.setState(s => {
+    const chats = {...s.chats};
+    delete chats[id];
+    return {chats};
+  });
+  save(useSecretStore.getState());
+}
+
 export const useSecretStore = create<State>((set, get) => ({
   chats: {},
   incoming: [],
@@ -182,7 +193,7 @@ export const useSecretStore = create<State>((set, get) => ({
       } else if (w.k === 'sc3') {
         const chat = get().chats[id];
         if (chat && chat.peerKey === from) {
-          get().end(id); // they ended it: it is gone here too
+          dropChat(id); // they ended it: it is gone here too, without telling them again
         } else {
           set(s => ({incoming: s.incoming.filter(i => i.id !== id)}));
           save(get());
@@ -262,13 +273,7 @@ export const useSecretStore = create<State>((set, get) => ({
       return;
     }
     sendWire(chat.peerKey, {k: 'sc3', n: myName(), c: id});
-    wipe(id);
-    set(s => {
-      const chats = {...s.chats};
-      delete chats[id];
-      return {chats};
-    });
-    save(get());
+    dropChat(id);
   },
 
   markReady: id => {

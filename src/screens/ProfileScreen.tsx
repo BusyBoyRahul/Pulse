@@ -80,7 +80,7 @@ export default function ProfileScreen() {
           <Txt variant="title" style={styles.nameTxt} numberOfLines={1}>
             {profileName || 'You'}
           </Txt>
-          {phoneVerified ? <Icon name="verified" size={20} color={colors.primary} /> : null}
+          {phoneVerified ? <Icon name="sim" size={20} color={colors.textSecondary} /> : null}
         </View>
         {bio ? (
           <Txt variant="body" tone="secondary" center numberOfLines={2}>
@@ -130,10 +130,10 @@ export default function ProfileScreen() {
                       <Txt variant="bodyStrong" numberOfLines={1} style={styles.accName}>
                         {labelOf(a, i + 1)}
                       </Txt>
-                      {a.phoneVerified ? <Icon name="verified" size={15} color={colors.primaryBright} /> : null}
+                      {a.phoneVerified ? <Icon name="sim" size={15} color={colors.textSecondary} /> : null}
                     </View>
                     <Txt variant="caption" tone={isActive ? 'accent' : 'muted'}>
-                      {isActive ? 'In use' : a.phoneVerified ? 'Verified number' : 'No phone number'}
+                      {isActive ? 'In use' : a.phoneVerified ? 'Number linked' : 'No phone number'}
                     </Txt>
                   </View>
                   <Icon

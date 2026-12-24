@@ -100,6 +100,14 @@ async function toStatusPhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>
 // multi-MB sends that would take too long.
 export const MAX_PHOTO_BYTES = 2_500_000;
 
+/** HD photos: the original re-encoded larger and sharper. Tried in this order until one fits `MAX_HD_PHOTO_BYTES`. */
+export const MAX_HD_PHOTO_BYTES = 8_000_000;
+export const HD_STEPS: {maxDim: number; quality: number}[] = [
+  {maxDim: 2560, quality: 88},
+  {maxDim: 2048, quality: 82},
+  {maxDim: 1600, quality: 78},
+];
+
 const chatPhotoOpts: ImageLibraryOptions = {
   mediaType: 'photo',
   quality: 0.7,
@@ -110,7 +118,8 @@ const chatPhotoOpts: ImageLibraryOptions = {
 };
 
 /** Result of picking a chat photo: "cancelled" needs no message, "too-large" does. */
-export type ChatPhotoResult = {ok: true; base64: string} | {ok: false; reason: 'cancelled' | 'too-large' | 'error'};
+export type ChatPhotoResult =
+  {ok: true; base64: string; uri?: string} | {ok: false; reason: 'cancelled' | 'too-large' | 'error'};
 
 async function toChatPhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>): Promise<ChatPhotoResult> {
   if (res.didCancel) {
@@ -126,7 +135,7 @@ async function toChatPhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>):
   if (b64.length > MAX_PHOTO_BYTES) {
     return {ok: false, reason: 'too-large'};
   }
-  return {ok: true, base64: b64};
+  return {ok: true, base64: b64, uri: res.assets?.[0]?.uri};
 }
 
 /** Pick a full-quality chat photo from the library, streamed in chunks. */
@@ -138,7 +147,10 @@ export async function pickChatPhoto(): Promise<ChatPhotoResult> {
 /** Pick up to `limit` full-quality photos at once. `skipped` counts the ones that were too large or unreadable. */
 export async function pickChatPhotos(
   limit: number,
-): Promise<{ok: true; photos: string[]; skipped: number} | {ok: false; reason: 'cancelled' | 'error'}> {
+): Promise<
+  | {ok: true; photos: string[]; uris: (string | undefined)[]; skipped: number}
+  | {ok: false; reason: 'cancelled' | 'error'}
+> {
   markExternal();
   const res = await launchImageLibrary({...chatPhotoOpts, selectionLimit: limit});
   if (res.didCancel) {
@@ -148,8 +160,13 @@ export async function pickChatPhotos(
     return {ok: false, reason: 'error'};
   }
   const assets = res.assets ?? [];
-  const photos = assets.map(a => a.base64).filter((b): b is string => !!b && b.length <= MAX_PHOTO_BYTES);
-  return {ok: true, photos, skipped: assets.length - photos.length};
+  const fit = assets.filter(a => !!a.base64 && a.base64.length <= MAX_PHOTO_BYTES);
+  return {
+    ok: true,
+    photos: fit.map(a => a.base64 as string),
+    uris: fit.map(a => a.uri),
+    skipped: assets.length - fit.length,
+  };
 }
 
 /** Take a chat photo with the camera. */

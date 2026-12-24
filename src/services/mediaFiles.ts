@@ -36,6 +36,16 @@ type NativeMedia = {
   recentMedia(limit: number): Promise<GalleryItem[]>;
   galleryPhoto(uri: string, maxDim: number, quality: number): Promise<string>;
   importUri(uri: string, maxBytes: number): Promise<PickedFile>;
+  readUri(uri: string, maxBytes: number): Promise<{b64: string; mime: string; size: number}>;
+  stickerFit(b64: string, maxDim: number, maxChars: number): Promise<{b64: string; mime: string}>;
+  takeShared(): Promise<{uri: string; mime: string; name?: string}[]>;
+  unzipEntries(
+    uri: string,
+    maxEntries: number,
+    maxEntryBytes: number,
+    maxTotalBytes: number,
+  ): Promise<{name: string; size: number; b64: string}[]>;
+  shareFile(path: string, mime: string, title: string): Promise<boolean>;
   voiceStart(): Promise<boolean>;
   voiceStop(): Promise<{path: string; durationMs: number; size: number}>;
   voiceCancel(): Promise<boolean>;
@@ -235,6 +245,97 @@ export const mediaFiles = {
     } catch {
       return null;
     }
+  },
+
+  /** The file's own bytes (base64, never re-encoded, so a GIF stays animated). {tooLarge: true} if over maxBytes; null if unreadable. */
+  async readUri(
+    uri: string,
+    maxBytes: number,
+  ): Promise<{b64: string; mime: string; size: number} | {tooLarge: true} | null> {
+    if (!Native) {
+      return null;
+    }
+    try {
+      return await Native.readUri(uri, maxBytes);
+    } catch (e) {
+      return (e as {code?: string}).code === 'TOO_LARGE' ? {tooLarge: true} : null;
+    }
+  },
+
+  /** A picture as a sticker: long side at most maxDim, see-through parts kept, shrunk until its text fits maxChars if it can. */
+  async fitSticker(b64: string, maxDim: number, maxChars: number): Promise<{b64: string; mime: string} | null> {
+    if (!Native) {
+      return null;
+    }
+    try {
+      return await Native.stickerFit(b64, maxDim, maxChars);
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Pictures and sticker pack files (.pulsestickers, .wastickers, .zip) other apps shared into Pulse or opened with it
+   * since the last call. Each is handed over once. `name` is the file name for a pack file, empty for a picture.
+   */
+  async takeShared(): Promise<{uri: string; mime: string; name?: string}[]> {
+    if (!Native) {
+      return [];
+    }
+    try {
+      return (await Native.takeShared()) ?? [];
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * The files inside a ZIP (content://, file:// or a path in Pulse's folder), unpacked in memory, never written to disk:
+   * [{name (bare file name), size, b64}]. Folders, hidden files and __MACOSX are left out; a single file over `entryBytes`
+   * is left out. {tooLarge: true} if the zip has too many files or unpacks to more than `totalBytes`; null if it is not a
+   * zip, cannot be read, or this phone cannot do it.
+   */
+  async unzipEntries(
+    uri: string,
+    limits?: {entries?: number; entryBytes?: number; totalBytes?: number},
+  ): Promise<{name: string; size: number; b64: string}[] | {tooLarge: true} | null> {
+    if (!Native) {
+      return null;
+    }
+    try {
+      return (
+        (await Native.unzipEntries(
+          uri,
+          limits?.entries ?? 60,
+          limits?.entryBytes ?? 1_000_000,
+          limits?.totalBytes ?? 12_000_000,
+        )) ?? null
+      );
+    } catch (e) {
+      return (e as {code?: string}).code === 'TOO_LARGE' ? {tooLarge: true} : null;
+    }
+  },
+
+  /** Hand a file from Pulse's folder to Android's Share sheet. false if it could not be shared. */
+  async shareFile(path: string, mime: string, title: string): Promise<boolean> {
+    if (!Native) {
+      return false;
+    }
+    try {
+      markExternal();
+      return (await Native.shareFile(path, mime, title)) === true;
+    } catch {
+      return false;
+    }
+  },
+
+  /** Called when pictures or pack files are shared into Pulse while it is already open; call takeShared() then. */
+  onShared(cb: () => void): () => void {
+    if (!Native) {
+      return () => {};
+    }
+    const sub = new NativeEventEmitter(NativeModules.MediaFiles).addListener('PulseShare', cb);
+    return () => sub.remove();
   },
 
   allocate: (path: string, size: number) =>

@@ -166,6 +166,14 @@ export default function SettingsScreen() {
           },
           {id: 'starred', icon: 'star', title: 'Starred messages', onPress: () => nav.navigate('Starred')},
           {
+            id: 'stickers',
+            icon: 'sticker',
+            title: 'Stickers',
+            subtitle: 'Packs · import, export, share',
+            keywords: 'sticker pack gif emoji import export share whatsapp telegram',
+            onPress: () => nav.navigate('StickerManager'),
+          },
+          {
             id: 'storage',
             icon: 'database',
             title: 'Storage & backup',

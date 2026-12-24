@@ -28,7 +28,7 @@ export function sharedMedia(messages: ChatMessage[]): SharedMedia {
   const links: MediaLink[] = [];
   for (const m of messages) {
     if (m.type === 'image') {
-      if (m.image && !m.viewOnce && !m.mediaGone) {
+      if (m.image && !m.viewOnce && !m.mediaGone && m.media !== 'sticker') {
         visual.push({kind: 'photo', id: m.id, at: m.timestamp, image: m.image, msg: m});
       }
     } else if (m.type === 'file' && m.file) {

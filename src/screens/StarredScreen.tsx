@@ -1,10 +1,10 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useMemo} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {Image, Pressable, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Txt, Icon, Card, useHeaderSearch} from '@/components';
+import {Screen, Txt, Icon, Card, Reveal, useHeaderSearch} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
@@ -42,7 +42,11 @@ export default function StarredScreen() {
 
   const textOf = (m: (typeof starred)[number]) =>
     m.type === 'image'
-      ? 'Photo'
+      ? m.media === 'sticker'
+        ? 'Sticker'
+        : m.media === 'gif'
+          ? 'GIF'
+          : 'Photo'
       : m.type === 'poll'
         ? `Poll: ${m.poll?.question ?? ''}`
         : m.type === 'contact'
@@ -73,31 +77,45 @@ export default function StarredScreen() {
         </Card>
       ) : (
         <View style={styles.list}>
-          {shown.map(m => {
+          {shown.map((m, i) => {
             const title = titleOf(m.conversationId, m.convKind);
             return (
-              <Card key={m.id} flat style={styles.row}>
-                <Pressable
-                  style={styles.body}
-                  onPress={() =>
-                    nav.navigate('Conversation', {conversationId: m.conversationId, kind: m.convKind, title})
-                  }
-                >
-                  <Txt variant="label" tone="secondary">
-                    {m.mine ? 'You' : m.fromName} · {title} · {when(m.timestamp)}
-                  </Txt>
-                  <Txt variant="body" numberOfLines={3} style={styles.text}>
-                    {textOf(m)}
-                  </Txt>
-                </Pressable>
-                <Pressable
-                  hitSlop={10}
-                  accessibilityLabel="Remove star"
-                  onPress={() => useChatStore.getState().toggleStar(m.conversationId, m.id)}
-                >
-                  <Icon name="star" size={20} color={colors.text} fill={colors.text} />
-                </Pressable>
-              </Card>
+              <Reveal key={m.id} index={i}>
+                <Card flat style={styles.row}>
+                  <Pressable
+                    style={styles.body}
+                    onPress={() =>
+                      nav.navigate('Conversation', {
+                        conversationId: m.conversationId,
+                        kind: m.convKind,
+                        title,
+                        jumpTo: m.id,
+                      })
+                    }
+                  >
+                    <Txt variant="label" tone="secondary">
+                      {m.mine ? 'You' : m.fromName} · {title} · {when(m.timestamp)}
+                    </Txt>
+                    <Txt variant="body" numberOfLines={3} style={styles.text}>
+                      {textOf(m)}
+                    </Txt>
+                  </Pressable>
+                  {m.type === 'image' && m.image ? (
+                    <Image
+                      source={{uri: `data:image/jpeg;base64,${m.image}`}}
+                      style={styles.thumb}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                  <Pressable
+                    hitSlop={10}
+                    accessibilityLabel="Remove star"
+                    onPress={() => useChatStore.getState().toggleStar(m.conversationId, m.id)}
+                  >
+                    <Icon name="star" size={20} color={colors.text} fill={colors.text} />
+                  </Pressable>
+                </Card>
+              </Reveal>
             );
           })}
         </View>
@@ -113,5 +131,6 @@ const styles = themedStyles(() =>
     row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
     body: {flex: 1},
     text: {marginTop: spacing.xs},
+    thumb: {width: 48, height: 48, borderRadius: 10, backgroundColor: colors.surfaceHover},
   }),
 );
