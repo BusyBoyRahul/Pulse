@@ -140,14 +140,42 @@ export default function StatusViewerScreen() {
   const holds = useRef(new Set<string>());
 
   const close = useCallback(() => nav.goBack(), [nav]);
+  /** The next person who has an update you have not seen yet (the Status page's order: newest first), or null. */
+  const nextNewPerson = useCallback((): string | null => {
+    const st = useStatusStore.getState();
+    const blocked = usePrefsStore.getState().prefs;
+    const now = Date.now();
+    return (
+      Object.entries(st.feeds)
+        .map(([key, f]) => {
+          const its = f.items.filter(i => i.exp > now);
+          return {key, last: its[its.length - 1]?.at ?? 0, unseen: its.filter(i => !st.seen[i.id]).length};
+        })
+        .filter(r => r.unseen > 0 && r.key !== author && !blocked[r.key]?.blocked)
+        .sort((x, y) => y.last - x.last)[0]?.key ?? null
+    );
+  }, [author]);
+  const goTo = useCallback(
+    (key: string) => {
+      holds.current.clear();
+      nav.replace('StatusViewer', {author: key});
+    },
+    [nav],
+  );
   const next = useCallback(() => {
     holds.current.clear();
     if (index + 1 < items.length) {
       setIndex(index + 1);
+      return;
+    }
+    // The last update of this person: carry on with the next person who has something new, else leave.
+    const nextPerson = isMine ? null : nextNewPerson();
+    if (nextPerson) {
+      goTo(nextPerson);
     } else {
       close();
     }
-  }, [index, items.length, close]);
+  }, [index, items.length, close, isMine, nextNewPerson, goTo]);
   const back = useCallback(() => {
     holds.current.clear();
     setIndex(i => Math.max(0, i - 1));

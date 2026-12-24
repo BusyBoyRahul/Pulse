@@ -25,6 +25,17 @@ export default function MediaGalleryScreen() {
   const [tab, setTab] = useState<Tab | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
 
+  /** Save the photo that is open to the phone's gallery (an HD preview fetches the sharp copy first, as in the chat). */
+  const saveViewed = async (p: MediaPhoto) => {
+    if (p.msg.hdPending) {
+      useChatStore.getState().requestHd(p.msg.conversationId, p.msg.convKind, p.msg.id);
+      ToastAndroid.show('Getting the HD photo first. Tap save again when it is done', ToastAndroid.SHORT);
+      return;
+    }
+    const ok = await mediaFiles.saveImage(p.image, `Pulse-${Date.now()}.jpg`);
+    ToastAndroid.show(ok ? 'Saved to your photos' : 'Couldn’t save the photo', ToastAndroid.SHORT);
+  };
+
   const counts: Record<Tab, number> = {
     visual: media.visual.length,
     files: media.files.length,
@@ -199,6 +210,7 @@ export default function MediaGalleryScreen() {
         image={viewing !== null && photos[viewing] ? photos[viewing].image : null}
         onClose={() => setViewing(null)}
         gallery={viewing !== null ? {images: photos.map(p => p.image), index: viewing, onIndex: setViewing} : undefined}
+        onSave={viewing !== null && photos[viewing] ? () => void saveViewed(photos[viewing]) : undefined}
       />
     </Screen>
   );

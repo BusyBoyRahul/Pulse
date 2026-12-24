@@ -179,7 +179,7 @@ const styles = themedStyles(() =>
       backgroundColor: colors.primary,
     },
     tab: {flex: 1, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 2},
-    label: {fontSize: 10, lineHeight: 12, letterSpacing: 0.3},
+    label: {fontSize: 11, lineHeight: 13, letterSpacing: 0.3},
     badge: {
       position: 'absolute',
       top: -6,

@@ -17,6 +17,7 @@ import Svg, {Circle, Line, Path, Rect, Text as SvgText, TSpan} from 'react-nativ
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, spacing, themeInfo} from '@/theme/theme';
 import {PhotoEdits, mediaFiles} from '@/services/mediaFiles';
+import {alertDialog} from './Dialog';
 import {Icon, IconName} from './Icon';
 import {Txt} from './Text';
 import {Corner, Rect4, dragCorner, snapFrame, touchesStroke, textBox} from './editorMath';
@@ -433,6 +434,17 @@ export function PhotoEditor({
   const changed =
     strokes.length > 0 || texts.length > 0 || crop.x > 0.001 || crop.y > 0.001 || crop.w < 0.999 || crop.h < 0.999;
 
+  // Leaving with edits asks first, so a stray tap on the X or the back button does not lose the work.
+  const leave = () => {
+    if (!changed) {
+      return onCancel();
+    }
+    alertDialog('Discard your edits?', 'The changes you made to this photo will be lost.', [
+      {text: 'Keep editing', style: 'cancel'},
+      {text: 'Discard', style: 'destructive', onPress: onCancel},
+    ]);
+  };
+
   const undo = () => {
     if (tool === 'crop') {
       setLock(0);
@@ -528,7 +540,7 @@ export function PhotoEditor({
   const selText = texts.find(t => t.id === sel);
 
   return (
-    <Modal visible={visible} transparent={false} animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible} transparent={false} animationType="fade" onRequestClose={leave} statusBarTranslucent>
       <StatusBar
         barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
         backgroundColor="transparent"
@@ -536,7 +548,7 @@ export function PhotoEditor({
       />
       <View style={[styles.root, {paddingTop: insets.top + spacing.sm}]}>
         <View style={styles.top}>
-          {bar('x', 'Cancel editing', onCancel)}
+          {bar('x', 'Cancel editing', leave)}
           <View style={styles.topRight}>
             {bar(
               'undo',

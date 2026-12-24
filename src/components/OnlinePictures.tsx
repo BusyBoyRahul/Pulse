@@ -22,6 +22,7 @@ import {
 } from '@/services/gifSearch';
 import {addToStickers, saveGif} from '@/services/stickerFlow';
 import {MAX_GIF_CHARS, MAX_STICKER_CHARS} from '@/store/stickerStore';
+import {Button} from './Button';
 import {Icon} from './Icon';
 import {Popover, PopoverItem} from './Popover';
 import {Txt} from './Text';
@@ -128,7 +129,7 @@ export function OnlinePictures({kind, onSend}: Props) {
           maxLength={60}
         />
         {query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel="Clear search">
+          <Pressable onPress={() => setQuery('')} hitSlop={16} accessibilityLabel="Clear search">
             <Icon name="x" size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
@@ -138,6 +139,7 @@ export function OnlinePictures({kind, onSend}: Props) {
           <Txt variant="caption" tone="secondary" center>
             {error}
           </Txt>
+          <Button size="sm" variant="secondary" label="Try again" onPress={() => void load(query, null, false)} />
         </View>
       ) : (
         <FlatList
@@ -235,7 +237,7 @@ const styles = themedStyles(() =>
     searchInput: {flex: 1, color: colors.text, fontSize: 15, padding: 0},
     grid: {paddingHorizontal: spacing.lg, paddingBottom: spacing.xl},
     gifCell: {borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised},
-    center: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl},
+    center: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, gap: spacing.md},
     spinner: {marginVertical: spacing.lg},
     credit: {marginVertical: spacing.md},
   }),

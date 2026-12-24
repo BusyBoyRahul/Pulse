@@ -178,12 +178,21 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
 
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
-    .onEnd(() => {
+    .onEnd(e => {
       if (savedScale.value > 1) {
         reset();
       } else {
+        // Zoom in on the spot that was tapped (not the middle), so what you tapped on stays under your finger.
+        const mx = (width * 2.5 - width) / 2;
+        const my = (height * 2.5 - height) / 2;
+        const nx = Math.max(-mx, Math.min(mx, (width / 2 - e.x) * 1.5));
+        const ny = Math.max(-my, Math.min(my, (height / 2 - e.y) * 1.5));
         scale.value = withTiming(2.5, {duration: 180});
+        x.value = withTiming(nx, {duration: 180});
+        y.value = withTiming(ny, {duration: 180});
         savedScale.value = 2.5;
+        savedX.value = nx;
+        savedY.value = ny;
       }
     });
 

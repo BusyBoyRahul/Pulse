@@ -15,6 +15,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, elevation, spacing, themeInfo} from '@/theme/theme';
 import Animated, {ZoomIn} from 'react-native-reanimated';
+import {alertDialog} from './Dialog';
 import {DustImage} from './DustImage';
 import {SpoilerDust} from './DustField';
 import {Icon, IconName} from './Icon';
@@ -169,8 +170,25 @@ export function MediaComposer({
   const photoBytes = (i: OutItem) => (i.kind === 'photo' ? Math.round(i.base64.length * 0.75) : 0);
   const totalBytes = items.reduce((n, i) => n + photoBytes(i), 0);
 
+  // Closing with a caption written or several pictures picked asks first, so a stray tap does not drop them.
+  const leave = () => {
+    if (!caption.trim() && items.length < 2) {
+      return onClose();
+    }
+    alertDialog(
+      'Discard this?',
+      items.length > 1
+        ? 'Nothing is sent, and the pictures you picked are dropped.'
+        : 'Nothing is sent, and your caption is dropped.',
+      [
+        {text: 'Keep editing', style: 'cancel'},
+        {text: 'Discard', style: 'destructive', onPress: onClose},
+      ],
+    );
+  };
+
   return (
-    <Modal visible={visible} transparent={false} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent={false} animationType="fade" onRequestClose={leave} statusBarTranslucent>
       <StatusBar
         barStyle={themeInfo.isDark ? 'light-content' : 'dark-content'}
         backgroundColor="transparent"
@@ -183,7 +201,7 @@ export function MediaComposer({
         ]}
       >
         <View style={styles.top}>
-          <Round icon="x" label="Discard" onPress={onClose} />
+          <Round icon="x" label="Discard" onPress={leave} />
           <View style={styles.topRight}>
             {cur?.kind === 'photo' ? <Round icon="edit" label="Edit photo" onPress={() => onEdit(cur.key)} /> : null}
             {cur?.kind === 'photo' ? <Round icon="rotate" label="Rotate" onPress={() => onRotate(cur.key)} /> : null}

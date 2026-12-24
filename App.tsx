@@ -25,7 +25,7 @@ import {initStorage} from '@/services/storage';
 import {useSettingsStore} from '@/store/settingsStore';
 import {usePrefsStore} from '@/store/prefsStore';
 import {useLockStore} from '@/store/lockStore';
-import {LockGate, DialogHost, AvatarCropHost, CallBar} from '@/components';
+import {LockGate, DialogHost, AvatarCropHost, UndoHost, CallBar} from '@/components';
 import {useSessionStore} from '@/store/sessionStore';
 import {bootstrapMesh} from '@/services/bootstrap';
 import type {RootStackParamList, MainTabParamList} from '@/navigation/types';
@@ -489,6 +489,8 @@ export default function App() {
           <DialogHost />
           {/* Fitting a picked photo into the square for profile and group pictures. */}
           <AvatarCropHost />
+          {/* A small "done, Undo" message after a swipe or a tap that is easy to take back. */}
+          <UndoHost />
           {/* Drawn last so the PIN screen covers everything when the app is locked. */}
           {isReady ? <LockGate /> : null}
         </View>

@@ -53,6 +53,7 @@ import {
   PopoverItem,
   PopoverDivider,
   GlobalSearchResults,
+  showUndo,
 } from '@/components';
 import {alpha, colors, radius, shadowTone, spacing, typography} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
@@ -686,10 +687,18 @@ export default function ChatListScreen() {
             <SwipeAction progress={progress} icon="archive" label={i.archived ? 'Unarchive' : 'Archive'} side="end" />
           )}
           onSwipeableOpen={(direction, swipeable) => {
+            // Done at once, with a message to take it back (it is easy to swipe the wrong row, and the row then moves away).
+            const prefs = usePrefsStore.getState();
             if (direction === 'left') {
-              usePrefsStore.getState().patch(i.id, {pinned: !i.pinned});
+              prefs.patch(i.id, {pinned: !i.pinned});
+              showUndo(i.pinned ? 'Chat unpinned' : 'Chat pinned', () =>
+                usePrefsStore.getState().patch(i.id, {pinned: !!i.pinned}),
+              );
             } else {
-              usePrefsStore.getState().patch(i.id, {archived: !i.archived});
+              prefs.patch(i.id, {archived: !i.archived});
+              showUndo(i.archived ? 'Chat unarchived' : 'Chat archived', () =>
+                usePrefsStore.getState().patch(i.id, {archived: !!i.archived}),
+              );
             }
             swipeable.close();
           }}
@@ -1467,7 +1476,7 @@ const styles = themedStyles(() =>
     // The filter tabs are switched off (dimmed, untouchable) while chats are being selected.
     chipsOff: {opacity: 0.4},
     // A roomy touch target around the pin icon, since it is the drag handle of a pinned chat.
-    pinHandle: {padding: 10, margin: -10},
+    pinHandle: {padding: 14, margin: -14},
     gripHit: {
       minWidth: 44,
       alignSelf: 'stretch',

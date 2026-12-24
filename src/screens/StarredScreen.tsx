@@ -4,7 +4,7 @@ import {Image, Pressable, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Txt, Icon, Card, Reveal, useHeaderSearch} from '@/components';
+import {Screen, Txt, Icon, Card, Reveal, showUndo, useHeaderSearch} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
@@ -108,9 +108,15 @@ export default function StarredScreen() {
                     />
                   ) : null}
                   <Pressable
-                    hitSlop={10}
+                    hitSlop={8}
+                    style={styles.starBtn}
                     accessibilityLabel="Remove star"
-                    onPress={() => useChatStore.getState().toggleStar(m.conversationId, m.id)}
+                    onPress={() => {
+                      useChatStore.getState().toggleStar(m.conversationId, m.id);
+                      showUndo('Removed from starred', () =>
+                        useChatStore.getState().toggleStar(m.conversationId, m.id),
+                      );
+                    }}
                   >
                     <Icon name="star" size={20} color={colors.text} fill={colors.text} />
                   </Pressable>
@@ -129,6 +135,7 @@ const styles = themedStyles(() =>
     empty: {alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.xl},
     list: {gap: spacing.sm, marginTop: spacing.lg},
     row: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+    starBtn: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
     body: {flex: 1},
     text: {marginTop: spacing.xs},
     thumb: {width: 48, height: 48, borderRadius: 10, backgroundColor: colors.surfaceHover},

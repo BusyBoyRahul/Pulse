@@ -16,12 +16,12 @@ When you do have internet, Pulse uses that too.
   <img src="https://img.shields.io/badge/%E2%AC%87%20%20Download%20Pulse.apk-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download Pulse.apk" height="52" />
 </a>
 
-<sub>Version 1.3.1 · 58 MB · Android 6.0 or newer · [all releases](../../releases)</sub>
+<sub>Version 1.3.2 · 58 MB · Android 6.0 or newer · [all releases](../../releases)</sub>
 
 <br>
 
 ![Android](https://img.shields.io/badge/Android-6.0%2B-3DDC84?logo=android&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.3.1-2F8BFF)
+![Version](https://img.shields.io/badge/version-1.3.2-2F8BFF)
 ![Tests](https://img.shields.io/badge/tests-483%20passing-brightgreen)
 ![Works offline](https://img.shields.io/badge/works-offline-1e40af)
 ![Encrypted](https://img.shields.io/badge/chats-end--to--end%20encrypted-111827)
@@ -298,8 +298,8 @@ npm run android          # run on a connected phone or emulator
 **Publish a release** (the download button always serves the newest one):
 
 ```powershell
-gh release create v1.3.1 Pulse.apk --latest --title "Pulse 1.3.1"
-gh release delete v1.3 --cleanup-tag -y      # keep only the newest
+gh release create v1.3.2 Pulse.apk --latest --title "Pulse 1.3.2"
+gh release delete v1.3.1 --cleanup-tag -y      # keep only the newest
 ```
 
 </details>

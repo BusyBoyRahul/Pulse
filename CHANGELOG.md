@@ -1,5 +1,20 @@
 # What changed
 
+## 1.3.2 — 2026-12-24
+
+**Easier and safer**
+
+- **Undo.** Swiping a chat to pin or archive it, or removing a star, now shows "Chat archived · Undo" (and the like) for a few seconds, so a wrong swipe is one tap to take back.
+- **Asks before throwing work away.** Closing the photo editor after editing, or the photo preview with a caption written or several pictures picked, asks "Discard?" first.
+- The photo you open from a chat's **Media** screen now has a Save button.
+- **Double-tap to zoom** a photo zooms in on the spot you tapped.
+- The GIF and sticker search has a **Try again** button when it cannot reach the internet.
+- **Status:** after the last update of one person, Status carries on with the next person who has something new (like WhatsApp), and closes when there is nobody new. Tap right for next, tap left for back and swipe down to close, as before; sideways swipes are left alone because they mean "go back" everywhere else in Pulse.
+- Bigger touch areas on small buttons (the pinned-chat handle, the star in Starred, the buttons in the sticker panel) and slightly larger labels on the bottom tabs.
+- Checked with both ways Android lets you navigate: with the three buttons (Back, Home, Recents) and with swipe gestures. The bottom bar, message box and emoji panel stay clear of the system area in both, and the Back button closes the panel, then the chat, then the app, in that order.
+
+- Version 1.3.2 (versionCode 6). Automated tests: 483.
+
 ## 1.3.1 — 2026-12-24
 
 **GIFs and stickers now play, and you can see them**

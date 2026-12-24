@@ -387,6 +387,7 @@ function StickersTab({
           accessibilityRole="button"
           accessibilityLabel="Add stickers"
           style={styles.round}
+          hitSlop={4}
           scaleTo={0.9}
         >
           <Icon name="plus" size={20} color={colors.text} />
@@ -410,6 +411,7 @@ function StickersTab({
             accessibilityRole="button"
             accessibilityLabel="Pack options"
             style={styles.roundSmall}
+            hitSlop={5}
             scaleTo={0.9}
           >
             <Icon name="more" size={18} color={colors.text} />

@@ -35,6 +35,7 @@ export {Sheet} from './Sheet';
 export {MuteSheet} from './MuteSheet';
 export {alertDialog, DialogHost} from './Dialog';
 export {AvatarCropHost} from './AvatarCropper';
+export {showUndo, UndoHost} from './UndoBar';
 export {MaskedNumber} from './MaskedNumber';
 export {SettingRow, SettingGroup, SettingLabel} from './SettingRow';
 export {Tile3D, IconTile, tileColor} from './Tile3D';
