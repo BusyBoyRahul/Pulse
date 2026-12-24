@@ -62,7 +62,7 @@ export function OnlinePictures({kind, onSend}: Props) {
   const [held, setHeld] = useState<OnlinePicture | null>(null);
   const run = useRef(0);
   const {width} = useWindowDimensions();
-  const cols = kind === 'gif' ? 3 : 4;
+  const cols = kind === 'gif' ? 2 : 4; // two across: a GIF needs room to be seen
   const cell = Math.floor((width - spacing.lg * 2 - spacing.sm * (cols - 1)) / cols);
 
   const load = useCallback(

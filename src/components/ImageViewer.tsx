@@ -52,7 +52,7 @@ const MAX_ZOOM = 5;
 
 /**
  * Full-screen photo. Tap to hide or show the buttons (and the status bar), double-tap or pinch to zoom, drag to move
- * around when zoomed. The buttons sit on discs with an edge, so they stay visible over a white photo.
+ * around when zoomed, pull it down (or up) to close it. The buttons sit on discs with an edge, so they stay visible over a white photo.
  */
 export function ImageViewer({image, caption, onClose, onSave, actions, onReply, gallery, saveLabel, hd}: Props) {
   const {width, height} = useWindowDimensions();
@@ -88,6 +88,8 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
   const y = useSharedValue(0);
   const savedX = useSharedValue(0);
   const savedY = useSharedValue(0);
+  /** Which way this drag is going while the photo is not zoomed: 0 not decided yet, 1 sideways (paging), 2 down or up (closing). */
+  const axis = useSharedValue(0);
 
   useEffect(() => {
     if (image) {
@@ -100,8 +102,9 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
       y.value = 0;
       savedX.value = 0;
       savedY.value = 0;
+      axis.value = 0;
     }
-  }, [image, scale, savedScale, x, y, savedX, savedY]);
+  }, [image, scale, savedScale, x, y, savedX, savedY, axis]);
 
   // Black behind the navigation bar too while a photo is open.
   useEffect(() => {
@@ -135,22 +138,38 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
     });
 
   const pan = Gesture.Pan()
+    .onStart(() => {
+      axis.value = 0;
+    })
     .onUpdate(e => {
+      if (
+        savedScale.value <= 1 &&
+        axis.value === 0 &&
+        Math.max(Math.abs(e.translationX), Math.abs(e.translationY)) > 12
+      ) {
+        axis.value = Math.abs(e.translationY) > Math.abs(e.translationX) || !paged ? 2 : 1;
+      }
       if (savedScale.value > 1) {
         const mx = (width * scale.value - width) / 2;
         const my = (height * scale.value - height) / 2;
         x.value = Math.max(-mx, Math.min(mx, savedX.value + e.translationX));
         y.value = Math.max(-my, Math.min(my, savedY.value + e.translationY));
-      } else if (paged) {
+      } else if (axis.value === 2) {
+        y.value = e.translationY; // not zoomed: pull the photo down (or up) to close it
+        x.value = e.translationX * 0.3;
+      } else if (axis.value === 1) {
         x.value = e.translationX * 0.6; // not zoomed: the photo follows the finger as you page
       }
     })
     .onEnd(e => {
       if (savedScale.value <= 1) {
-        if (paged && Math.abs(e.translationX) > 70 && Math.abs(e.translationX) > Math.abs(e.translationY)) {
+        if (axis.value === 2 && (Math.abs(e.translationY) > 110 || Math.abs(e.velocityY) > 900)) {
+          runOnJS(onClose)();
+        } else if (axis.value === 1 && Math.abs(e.translationX) > 70) {
           runOnJS(step)(e.translationX < 0 ? 1 : -1);
         }
         x.value = withTiming(0, {duration: 160});
+        y.value = withTiming(0, {duration: 160});
         return;
       }
       savedX.value = x.value;
@@ -178,6 +197,8 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
 
   const photoStyle = useAnimatedStyle(() => ({
     transform: [{translateX: x.value}, {translateY: y.value}, {scale: scale.value}],
+    // The further it is pulled down (not zoomed), the fainter it gets, so it is clear it is about to close.
+    opacity: savedScale.value <= 1 ? Math.max(0.35, 1 - Math.abs(y.value) / (height * 0.6)) : 1,
   }));
 
   return (

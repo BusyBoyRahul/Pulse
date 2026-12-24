@@ -1,5 +1,5 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Image, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, TextInput, View} from 'react-native';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/navigation/types';
@@ -50,6 +50,25 @@ export default function StatusComposerScreen() {
   const [photo, setPhoto] = useState<string | null>(editing?.photo ?? null);
   const post = useStatusStore(s => s.post);
 
+  // Closing (the X, the back button or a swipe back) with something written or picked asks first, so it is never lost by accident.
+  const dirty = useRef(false);
+  dirty.current = (text.trim() !== (editing?.text ?? '') && !!text.trim()) || (!!photo && photo !== editing?.photo);
+  const shared = useRef(false);
+  useEffect(
+    () =>
+      nav.addListener('beforeRemove', e => {
+        if (shared.current || !dirty.current) {
+          return;
+        }
+        e.preventDefault();
+        alertDialog('Discard this status?', 'What you wrote or picked will be lost.', [
+          {text: 'Keep editing', style: 'cancel'},
+          {text: 'Discard', style: 'destructive', onPress: () => nav.dispatch(e.data.action)},
+        ]);
+      }),
+    [nav],
+  );
+
   const cycle = () => {
     const all = [...COLOURS.map(c => `c:${c}`), ...STATUS_BACKGROUNDS.map(p => `p:${p}`)];
     setPhoto(null);
@@ -89,6 +108,7 @@ export default function StatusComposerScreen() {
       useStatusStore.getState().remove(editId);
     }
     post(photo ? {kind: 'photo', text: t, bg, photo} : {kind: 'text', text: t, bg});
+    shared.current = true;
     nav.goBack();
   };
 

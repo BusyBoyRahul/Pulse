@@ -25,7 +25,7 @@ import {initStorage} from '@/services/storage';
 import {useSettingsStore} from '@/store/settingsStore';
 import {usePrefsStore} from '@/store/prefsStore';
 import {useLockStore} from '@/store/lockStore';
-import {LockGate, DialogHost, CallBar} from '@/components';
+import {LockGate, DialogHost, AvatarCropHost, CallBar} from '@/components';
 import {useSessionStore} from '@/store/sessionStore';
 import {bootstrapMesh} from '@/services/bootstrap';
 import type {RootStackParamList, MainTabParamList} from '@/navigation/types';
@@ -487,6 +487,8 @@ export default function App() {
           {isReady ? <CallBar /> : null}
           {/* Pulse's own confirm / notice pop-ups (instead of the grey system alert). */}
           <DialogHost />
+          {/* Fitting a picked photo into the square for profile and group pictures. */}
+          <AvatarCropHost />
           {/* Drawn last so the PIN screen covers everything when the app is locked. */}
           {isReady ? <LockGate /> : null}
         </View>

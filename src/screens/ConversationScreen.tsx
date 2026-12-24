@@ -37,6 +37,7 @@ import Reanimated, {
   FadeOut,
   ZoomIn,
   LinearTransition,
+  runOnJS,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -368,6 +369,8 @@ export default function ConversationScreen() {
   const [attachInFlow, setAttachInFlow] = useState(false);
   /** The emoji / GIF / sticker panel (it shares the attach panel's place under the message box); null = closed. */
   const [chatPanel, setChatPanel] = useState<PanelTab | null>(null);
+  /** The emoji / GIF / sticker panel pulled up tall. */
+  const [chatExpanded, setChatExpanded] = useState(false);
   const lastPanelTab = useRef<PanelTab>('emoji');
   /** A sticker, GIF or photo tapped in the chat: its pop-up (to keep it). */
   const [picSheet, setPicSheet] = useState<ChatMessage | null>(null);
@@ -823,8 +826,17 @@ export default function ConversationScreen() {
       return;
     }
     if (!searching) {
-      listRef.current?.scrollToOffset({offset: 0, animated: true});
+      const added = messages.length - prevCount.current;
+      // A new message pulls the chat down only when you are already at the bottom (or it is yours). Reading older
+      // messages, you stay where you are, and a round button shows how many arrived.
+      if (added === 0 || messages[messages.length - 1]?.mine || scrollY.value < 250) {
+        listRef.current?.scrollToOffset({offset: 0, animated: true});
+        setNewBelow(0);
+      } else if (added > 0) {
+        setNewBelow(n => n + added);
+      }
     }
+    prevCount.current = messages.length;
     markSeen(conversationId, kind);
     if (AppState.currentState === 'active') {
       usePrefsStore.getState().markRead(conversationId);
@@ -900,6 +912,11 @@ export default function ConversationScreen() {
       setAttachExpanded(false);
     }
   }, [attachOpen]);
+  useEffect(() => {
+    if (!chatPanel) {
+      setChatExpanded(false);
+    }
+  }, [chatPanel]);
 
   // Back from the attach panel (added something, or closed it): the preview comes back.
   useEffect(() => {
@@ -943,7 +960,11 @@ export default function ConversationScreen() {
         return true;
       }
       if (chatPanel) {
-        setChatPanel(null);
+        if (chatExpanded) {
+          setChatExpanded(false);
+        } else {
+          setChatPanel(null);
+        }
         return true;
       }
       if (editing) {
@@ -955,7 +976,7 @@ export default function ConversationScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [selecting, searching, editing, attachOpen, attachExpanded, chatPanel]);
+  }, [selecting, searching, editing, attachOpen, attachExpanded, chatPanel, chatExpanded]);
 
   const allCalls = useCallLogStore(s => s.calls);
   const callsHere = useMemo(
@@ -1051,8 +1072,22 @@ export default function ConversationScreen() {
   useEffect(() => {
     dockSV.value = dockH;
   }, [dockH, dockSV]);
+  /** The chat is scrolled well up from the newest message: show the round "go to the latest" button. */
+  const [far, setFar] = useState(false);
+  const farSV = useSharedValue(false);
+  /** Messages that came in while you were reading further up. */
+  const [newBelow, setNewBelow] = useState(0);
+  const prevCount = useRef(messages.length);
   const onListScroll = useAnimatedScrollHandler(e => {
     scrollY.value = e.contentOffset.y;
+    const isFar = e.contentOffset.y > 250;
+    if (isFar !== farSV.value) {
+      farSV.value = isFar;
+      runOnJS(setFar)(isFar);
+      if (!isFar) {
+        runOnJS(setNewBelow)(0);
+      }
+    }
   });
   const onRowsShown = useRef(({viewableItems}: {viewableItems: {key?: string | null}[]}) => {
     stickyApi.current?.setVisible(viewableItems.map(v => String(v.key)));
@@ -2321,6 +2356,10 @@ export default function ConversationScreen() {
     chatPanel && !editing ? (
       <ChatPanel
         height={kbHeight}
+        maxHeight={Math.max(kbHeight + 80, windowH - headerHeight - 150)}
+        expanded={chatExpanded}
+        onExpandedChange={setChatExpanded}
+        onClose={() => setChatPanel(null)}
         tab={chatPanel}
         onTab={showPanelTab}
         onEmoji={putEmoji}
@@ -2384,6 +2423,8 @@ export default function ConversationScreen() {
             windowSize={11}
             updateCellsBatchingPeriod={40}
             showsVerticalScrollIndicator={false}
+            // Scrolling the chat puts the keyboard away.
+            keyboardDismissMode="on-drag"
             // Room for the floating message box (this is the bottom of the chat, because the list is inverted).
             ListHeaderComponent={<View style={{height: dockH}} />}
             // The top of the chat: the encryption note is the very first thing, and scrolls away with it.
@@ -2444,6 +2485,36 @@ export default function ConversationScreen() {
               selecting={selecting}
               onOpen={key => nav.navigate('Contact', {publicKey: key})}
             />
+          ) : null}
+
+          {/* Scrolled up: one round button back to the newest message, with how many came in meanwhile. */}
+          {far && !selecting ? (
+            <Reanimated.View
+              entering={ZoomIn.duration(160)}
+              exiting={FadeOut.duration(120)}
+              style={[styles.toLatest, {bottom: dockH + spacing.md}]}
+            >
+              <Pressable
+                onPress={() => {
+                  listRef.current?.scrollToOffset({offset: 0, animated: true});
+                  setNewBelow(0);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  newBelow > 0 ? `${newBelow} new messages, go to the latest` : 'Go to the latest message'
+                }
+                style={styles.toLatestBtn}
+              >
+                <Icon name="chevronDown" size={22} color={colors.text} />
+              </Pressable>
+              {newBelow > 0 ? (
+                <View style={styles.toLatestBadge} pointerEvents="none">
+                  <Txt variant="label" style={{color: colors.onPrimary}}>
+                    {newBelow > 99 ? '99+' : newBelow}
+                  </Txt>
+                </View>
+              ) : null}
+            </Reanimated.View>
           ) : null}
 
           {/* A call is going on in this group: tap to join it (it was started by somebody else, or you left it). */}
@@ -3524,6 +3595,8 @@ function MessageBubbleView({
   const tx = useRef(new Animated.Value(0)).current;
   const selectingRef = useRef(selecting);
   selectingRef.current = selecting;
+  /** The swipe has gone far enough to reply (it buzzes once as it gets there, so you know to let go). */
+  const armed = useRef(false);
 
   const pan = useRef(
     PanResponder.create({
@@ -3533,8 +3606,15 @@ function MessageBubbleView({
         if (g.dx > 0) {
           tx.setValue(Math.min(g.dx, 72));
         }
+        if (g.dx > 52 && !armed.current) {
+          armed.current = true;
+          Vibration.vibrate(10);
+        } else if (g.dx <= 52) {
+          armed.current = false;
+        }
       },
       onPanResponderRelease: (_e, g) => {
+        armed.current = false;
         if (g.dx > 52) {
           onReply(msg);
         }
@@ -4515,6 +4595,30 @@ const styles = themedStyles(() =>
     dock: {position: 'absolute', left: 0, right: 0, bottom: 0},
     // Floats over the bottom of the chat (covering the message box); takes no room, so nothing in the chat moves.
     attachOverlay: {position: 'absolute', left: 0, right: 0, bottom: 0},
+    toLatest: {position: 'absolute', right: spacing.lg},
+    toLatestBtn: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...elevation.floating,
+    },
+    toLatestBadge: {
+      position: 'absolute',
+      top: -7,
+      right: -3,
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 5,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
     callBar: {
       position: 'absolute',
       top: spacing.xs,

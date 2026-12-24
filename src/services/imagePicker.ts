@@ -1,19 +1,19 @@
 import {launchImageLibrary, launchCamera, ImageLibraryOptions} from 'react-native-image-picker';
 import {markExternal} from '@/services/appLifecycle';
+import {askProfileCrop} from '@/services/avatarCrop';
 import {mediaFiles} from '@/services/mediaFiles';
 import {STATUS_PHOTO_MAX} from '@/store/statusStore';
 
 /**
- * Profile-picture picking. Uses the OS photo picker (no storage permission on
- * modern Android). Images are downscaled so they store compactly on-device.
+ * Profile-picture picking. Uses the OS photo picker (no storage permission on modern Android). The photo is picked at a size
+ * that can be framed well, the person fits it into the square (see AvatarCropper), and only then is it shrunk so it stays
+ * small enough to ride the presence broadcast (peers see your photo) yet still crisp at avatar sizes.
  */
-// Small enough to ride the presence broadcast (peers see your photo) yet still
-// crisp at avatar sizes. includeBase64 gives us the thumbnail to share.
 const opts: ImageLibraryOptions = {
   mediaType: 'photo',
-  quality: 0.6,
-  maxWidth: 256,
-  maxHeight: 256,
+  quality: 0.9,
+  maxWidth: 1600,
+  maxHeight: 1600,
   includeBase64: true,
   selectionLimit: 1,
 };
@@ -23,7 +23,7 @@ const MAX_AVATAR_THUMB = 14000;
 
 export type ProfilePhoto = {uri: string; thumb: string | null};
 
-function toProfilePhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>): ProfilePhoto | null {
+async function toProfilePhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>): Promise<ProfilePhoto | null> {
   if (res.didCancel || res.errorCode) {
     return null;
   }
@@ -32,8 +32,19 @@ function toProfilePhoto(res: Awaited<ReturnType<typeof launchImageLibrary>>): Pr
     return null;
   }
   const b64 = asset.base64;
-  const thumb = b64 && b64.length <= MAX_AVATAR_THUMB ? b64 : null;
-  return {uri: asset.uri, thumb};
+  if (b64) {
+    const box = await askProfileCrop(b64);
+    if (!box) {
+      return null; // backed out of the framing screen
+    }
+    const square = await mediaFiles.composePhoto(b64, {crop: box});
+    const small = square ? await mediaFiles.fitPhoto(square, MAX_AVATAR_THUMB) : null;
+    if (small) {
+      return {uri: 'data:image/jpeg;base64,' + small, thumb: small.length <= MAX_AVATAR_THUMB ? small : null};
+    }
+  }
+  // It could not be framed (no native part here): use the picked file as it is.
+  return {uri: asset.uri, thumb: b64 && b64.length <= MAX_AVATAR_THUMB ? b64 : null};
 }
 
 export async function pickProfilePhoto(): Promise<ProfilePhoto | null> {

@@ -1,6 +1,6 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useMemo, useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, ToastAndroid, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, ToastAndroid, View, useWindowDimensions} from 'react-native';
 import {colors, radius, spacing} from '@/theme/theme';
 import type {ChatMessage} from '@/types';
 import {DEFAULT_PACK_NAME, isStickerMime, useStickerStore} from '@/store/stickerStore';
@@ -14,8 +14,9 @@ import {Txt} from './Text';
 /** Long-press and tap-while-selecting, the same hooks the photo bubbles get from the chat screen. */
 type Press = {selecting: boolean; toggle: () => void; longPress: () => void};
 
-const STICKER = 168;
-const GIF_W = 230;
+/** How big a sticker or GIF is drawn in a chat: a share of the screen width, so it is easy to see on any phone. */
+const stickerSize = (screenW: number) => Math.min(240, Math.round(screenW * 0.52));
+const gifWidth = (screenW: number) => Math.min(320, Math.round(screenW * 0.76));
 
 const uriOf = (m: ChatMessage) =>
   `data:${m.mime ?? (m.media === 'gif' ? 'image/gif' : 'image/webp')};base64,${m.image}`;
@@ -34,9 +35,12 @@ export function StickerBubble({
   press?: Press;
 }) {
   const gif = msg.media === 'gif';
+  const {width: screenW} = useWindowDimensions();
+  const STICKER = stickerSize(screenW);
+  const GIF_W = gifWidth(screenW);
   const [ratio, setRatio] = useState(gif ? 4 / 3 : 1);
   const w = gif ? GIF_W : STICKER;
-  const h = gif ? Math.round(Math.min(300, Math.max(120, GIF_W / ratio))) : STICKER;
+  const h = gif ? Math.round(Math.min(460, Math.max(140, GIF_W / ratio))) : STICKER;
 
   if (!msg.image) {
     return (
@@ -167,6 +171,7 @@ export function PictureSheet({msg, onClose}: {msg: ChatMessage | null; onClose: 
   const [pick, setPick] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const gif = msg?.media === 'gif';
+  const {width: screenW, height: screenH} = useWindowDimensions();
   const target = pick ?? packs.find(p => p.name === DEFAULT_PACK_NAME)?.id ?? packs[0]?.id;
 
   const keep = async () => {
@@ -183,7 +188,12 @@ export function PictureSheet({msg, onClose}: {msg: ChatMessage | null; onClose: 
   return (
     <Sheet visible={!!msg} onClose={onClose} title={gif ? 'GIF' : msg?.media === 'sticker' ? 'Sticker' : 'Picture'}>
       {msg?.image ? (
-        <View style={styles.sheetPic}>
+        <View
+          style={[
+            styles.sheetPic,
+            {height: Math.min(440, Math.round(screenH * 0.5)), width: Math.min(screenW - 64, 440)},
+          ]}
+        >
           <Image source={{uri: uriOf(msg)}} style={styles.fill} resizeMode="contain" />
         </View>
       ) : null}
@@ -211,7 +221,7 @@ export function PictureSheet({msg, onClose}: {msg: ChatMessage | null; onClose: 
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    sheetPic: {width: '100%', height: 220, marginBottom: spacing.sm},
+    sheetPic: {alignSelf: 'center', marginBottom: spacing.sm},
     chips: {gap: spacing.sm, paddingBottom: spacing.sm},
     fill: {width: '100%', height: '100%'},
     wait: {

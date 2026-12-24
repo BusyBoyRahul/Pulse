@@ -4,7 +4,7 @@ import {KeyboardAvoidingView, Platform, Pressable, StyleSheet, ToastAndroid, Vie
 import {useNavigation} from '@react-navigation/native';
 import {useHeaderHeight} from '@react-navigation/elements';
 
-import {Screen, Button, Txt, TextField, Avatar, Icon, SettingRow, SettingGroup, SettingLabel} from '@/components';
+import {Screen, Button, TextField, Avatar, Icon, SettingRow, SettingGroup, SettingLabel} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import {useSessionStore} from '@/store/sessionStore';
 import {alertDialog} from '@/components/Dialog';
@@ -79,14 +79,8 @@ export default function EditProfileScreen() {
             </View>
           </Pressable>
           <View style={styles.photoActions}>
-            <Txt variant="caption" tone="accent" onPress={changePhoto}>
-              Change photo
-            </Txt>
-            {avatar ? (
-              <Txt variant="caption" tone="muted" onPress={() => setAvatar(null)}>
-                Remove
-              </Txt>
-            ) : null}
+            <Button size="sm" variant="secondary" label="Change photo" onPress={changePhoto} />
+            {avatar ? <Button size="sm" variant="ghost" label="Remove" onPress={() => setAvatar(null)} /> : null}
           </View>
         </View>
 
@@ -137,6 +131,6 @@ const styles = themedStyles(() =>
       borderWidth: 3,
       borderColor: colors.bg,
     },
-    photoActions: {flexDirection: 'row', gap: spacing.lg},
+    photoActions: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
   }),
 );

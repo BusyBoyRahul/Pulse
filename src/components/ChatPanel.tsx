@@ -1,8 +1,10 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Animated as RNAnimated,
   FlatList,
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -36,8 +38,15 @@ import {Txt} from './Text';
 export type PanelTab = 'emoji' | 'gif' | 'stickers';
 
 type Props = {
-  /** The height to take (the keyboard's, so the panel sits in the keyboard's place). */
+  /** The height to take when resting (the keyboard's, so the panel sits in the keyboard's place). */
   height: number;
+  /** The height when pulled up to see more GIFs and stickers at once. */
+  maxHeight: number;
+  /** Pulled up (true) or resting at keyboard height (false). Controlled by the screen so Back can shrink it. */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  /** Pulled down from the resting height: put the panel away. */
+  onClose: () => void;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   /** An emoji was tapped: type it into the message. */
@@ -91,6 +100,10 @@ function Pic({kind, id, mime, style}: {kind: 'sticker' | 'gif'; id: string; mime
  */
 export function ChatPanel({
   height,
+  maxHeight,
+  expanded,
+  onExpandedChange,
+  onClose,
   tab,
   onTab,
   onEmoji,
@@ -102,9 +115,73 @@ export function ChatPanel({
   onManage,
 }: Props) {
   const insets = useSafeAreaInsets();
+
+  // The grab bar at the top drags the panel: up for a taller panel (more GIFs and stickers at once), down to shrink or close it.
+  // (A tap on the bar does the same as pulling it up or back.) Same feel as the attach panel.
+  const hAnim = useRef(new RNAnimated.Value(expanded ? maxHeight : height)).current;
+  const cur = useRef(expanded ? maxHeight : height);
+  const start = useRef(0);
+  const live = useRef({height, maxHeight, expanded, onExpandedChange, onClose});
+  live.current = {height, maxHeight, expanded, onExpandedChange, onClose};
+  useEffect(() => {
+    const id = hAnim.addListener(({value}) => {
+      cur.current = value;
+    });
+    return () => hAnim.removeListener(id);
+  }, [hAnim]);
+  useEffect(() => {
+    RNAnimated.timing(hAnim, {toValue: expanded ? maxHeight : height, duration: 220, useNativeDriver: false}).start();
+  }, [expanded, height, maxHeight, hAnim]);
+  const handlePan = useMemo(() => {
+    const settle = (dy: number, vy: number) => {
+      const L = live.current;
+      if (!L.expanded) {
+        if (dy > 70 || vy > 0.9) {
+          return L.onClose();
+        }
+        if (dy < -40 || vy < -0.5) {
+          return L.onExpandedChange(true);
+        }
+      } else if (dy > 90 || vy > 0.6) {
+        return L.onExpandedChange(false);
+      }
+      // not far enough: spring back to where it was
+      RNAnimated.timing(hAnim, {
+        toValue: L.expanded ? L.maxHeight : L.height,
+        duration: 160,
+        useNativeDriver: false,
+      }).start();
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        start.current = cur.current;
+      },
+      onPanResponderMove: (_e, g) => {
+        const L = live.current;
+        hAnim.setValue(Math.max(L.height * 0.55, Math.min(L.maxHeight, start.current - g.dy)));
+      },
+      onPanResponderRelease: (_e, g) => {
+        if (Math.abs(g.dy) < 6 && Math.abs(g.dx) < 6) {
+          return live.current.onExpandedChange(!live.current.expanded);
+        }
+        settle(g.dy, g.vy);
+      },
+      onPanResponderTerminate: (_e, g) => settle(g.dy, g.vy),
+    });
+  }, [hAnim]);
+
   return (
     <Animated.View entering={SlideInDown.springify().damping(20).stiffness(220)} exiting={SlideOutDown.duration(170)}>
-      <View style={[styles.panel, {height, paddingBottom: insets.bottom}]}>
+      <RNAnimated.View style={[styles.panel, {height: hAnim, paddingBottom: insets.bottom}]}>
+        <View
+          style={styles.handleZone}
+          {...handlePan.panHandlers}
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? 'Make the panel smaller' : 'Pull up to see more'}
+        >
+          <View style={styles.grabber} />
+        </View>
         <View style={styles.tabs}>
           {TABS.map(t => (
             <Pressy
@@ -145,7 +222,7 @@ export function ChatPanel({
             <GifsTab onGif={onGif} onOnline={onOnline} />
           )}
         </View>
-      </View>
+      </RNAnimated.View>
     </Animated.View>
   );
 }
@@ -513,7 +590,7 @@ function SavedGifs({onGif}: {onGif: (id: string, mime: string) => void}) {
   const {width} = useWindowDimensions();
   useEffect(() => useStickerStore.getState().hydrate(), []);
 
-  const cols = 3;
+  const cols = 2; // two across: a GIF needs room to be seen
   const cell = Math.floor((width - spacing.lg * 2 - spacing.sm * (cols - 1)) / cols);
 
   if (gifs.length === 0) {
@@ -636,6 +713,8 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     panel: {backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border},
     flex: {flex: 1},
+    handleZone: {height: 24, alignItems: 'center', justifyContent: 'center'},
+    grabber: {width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border},
     fill: {width: '100%', height: '100%'},
     loading: {backgroundColor: colors.surfaceRaised, borderRadius: radius.md, opacity: 0.5},
     // One rounded track holding the three tabs; the chosen one is a filled pill inside it.

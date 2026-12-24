@@ -192,7 +192,14 @@ export default function ContactScreen() {
   return (
     <Screen scroll edges={['left', 'right']} bottomClear={false}>
       <View style={styles.hero}>
-        <Avatar name={name} uri={avatar} seed={key} size={112} ring />
+        <Pressable
+          onPress={() => avatar && setViewing(avatar.replace(/^data:[^,]*,/, ''))}
+          disabled={!avatar}
+          accessibilityRole="button"
+          accessibilityLabel={avatar ? 'View profile picture' : undefined}
+        >
+          <Avatar name={name} uri={avatar} seed={key} size={112} ring />
+        </Pressable>
         <Txt variant="title" style={styles.name} numberOfLines={2} center>
           {name}
         </Txt>

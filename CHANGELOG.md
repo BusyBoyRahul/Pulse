@@ -1,5 +1,28 @@
 # What changed
 
+## 1.3.1 — 2026-12-24
+
+**GIFs and stickers now play, and you can see them**
+
+- GIFs and animated stickers were only showing their first picture. They move now.
+- They are bigger in the chat (a share of the screen width, so they look right on any phone). Tapping one opens a much larger view.
+- The panel under the message box has a **handle**: pull it up to see many more emoji, GIFs and stickers at once, pull it down to make it smaller or close it, or tap the handle. Back makes it smaller first. GIFs are shown two across instead of three.
+
+**Profile and group pictures: fit them yourself**
+
+- After you choose or take a photo, a **Fit your photo** screen opens: drag to move the photo, pinch (or double-tap) to zoom, and a circle shows how it will look. Tap **Use photo** to save it, or Cancel. Before, the photo was cut to a square for you with no say.
+
+**Easier gestures and fewer surprises**
+
+- Pull a full-screen photo down (or up) to close it; it fades as you pull.
+- The chat no longer jumps to the bottom when a message arrives while you are reading older ones. A round button takes you back to the latest, with a count of the messages that came in.
+- Scrolling the chat puts the keyboard away.
+- Swipe-to-reply buzzes once when it is far enough to let go.
+- Closing a status you have started writing, or picked a picture for, asks before throwing it away.
+- **Change photo** and **Remove** on Edit profile are proper buttons. A contact's profile picture opens big when tapped.
+
+- Version 1.3.1 (versionCode 5). Automated tests: 483.
+
 ## 1.3 — 2026-12-24
 
 **HD photos, preview first**
