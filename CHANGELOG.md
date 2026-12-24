@@ -1,6 +1,6 @@
 # What changed
 
-## Unreleased
+## 1.3 — 2026-12-24
 
 **HD photos, preview first**
 
@@ -63,6 +63,21 @@
 - If something ever cannot be opened (a damaged file, or the phone's key is gone), Pulse does not crash and does not throw it away. It keeps a copy aside and puts it back by itself if the key returns.
 - Backups work the same as before. The backup file is sealed with your passphrase and restoring it locks everything again with this phone's key.
 - Still not locked: videos, files and voice notes saved in Pulse's private folder. Photos in chats were already locked.
+
+**Smoother and faster**
+
+- Chats redraw far less: a message bubble is only drawn again when something it shows changes, so typing, receipts and photo progress no longer redraw every message. Older messages no longer fade in while you scroll, and long chats draw in smaller batches.
+- Photo and file progress is shown in 2% steps and no longer starts a save of the whole chat history on every step.
+- The chat list no longer redraws when a nearby phone only says hello again, and screens behind the one you are looking at stop updating.
+- Calls, typing signals and group invites reuse their shared encryption key instead of working it out again each time.
+- **Dragging a pinned chat** no longer flickers or slides twice when you drop it, and the new order is saved in one go.
+- Not measured on a real phone yet: the emulator is too slow to judge smoothness.
+
+**Keys kept out of the code**
+
+- The online GIF search key now lives in `src/secrets.ts`, which is committed empty. The real key is a GitHub Actions secret and a private file on the builder's PC, so it is never published.
+- A development signing secret that had been committed in `server/.env.example` was removed, and the matching public key in the app was replaced. The app does not use it.
+- Version 1.3 (versionCode 4). Automated tests: 478.
 
 ## 1.2 — 2026-12-21
 
