@@ -145,9 +145,18 @@ describe('WhatsApp packs and ZIPs of stickers: what is in the file', () => {
     expect(plan?.stickers.map(s => s.name)).toEqual(['1.webp', '2.webp', '10.webp']);
   });
 
-  it('a ZIP with no stickers in it is nothing, and so is one of video stickers', () => {
+  it('a ZIP with no stickers in it is nothing, and so is one of Telegram animated (.tgs) stickers', () => {
     expect(planZip([file('title.txt'), file('x.jpg')], 'a.zip', {})).toBeNull();
-    expect(planZip([file('0.webm'), file('1.webm')], 'video.zip', {})).toBeNull();
+    expect(planZip([file('0.tgs'), file('1.tgs')], 'animated.zip', {})).toBeNull();
+  });
+
+  it('video stickers (WebM and MP4) are stickers too, in order, with their own type', () => {
+    const plan = planZip([file('10.webm'), file('2.webm'), file('clip.mp4'), file('tray.png')], 'spider.zip', {});
+    expect(plan?.stickers.map(s => [s.name, s.mime])).toEqual([
+      ['2.webm', 'video/webm'],
+      ['10.webm', 'video/webm'],
+      ['clip.mp4', 'video/mp4'],
+    ]);
   });
 
   it('leaves out empty files and ones too big to be a sticker, but has no limit on how many stickers', () => {
@@ -251,13 +260,13 @@ describe('keeping a pack file', () => {
       expect(asked.reduce((a, b) => a + b, 0)).toBe(40);
     });
 
-    it('says a pack of video stickers is video, and a full list of packs is full', async () => {
+    it('says Telegram animated packs are not supported, and a full list of packs is full', async () => {
       serve([
-        {name: '0.webm', size: 90_000},
-        {name: '1.webm', size: 90_000},
+        {name: '0.tgs', size: 90_000},
+        {name: '1.tgs', size: 90_000},
       ]);
       const v = await openPackFrom('content://x/v.zip', 'v.zip');
-      expect(!v.ok && v.message).toContain('video stickers');
+      expect(!v.ok && v.message).toContain('animated stickers');
       serve(files(3));
       useStickerStore.setState({
         hydrated: true,

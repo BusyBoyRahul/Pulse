@@ -12,6 +12,7 @@ import {useSecretStore, SECRET_TIMERS, onSecretWipe} from './secretStore';
 import {useStatusStore, onStatusSend, StatusWire} from './statusStore';
 import {useNetStore} from '@/net/netStore';
 import {onProfileSend, applyProfile, ProfileWire} from '@/services/profileSync';
+import {extOfMime} from '@/services/mimeExt';
 import {getJSON, setJSON, saveBlob, loadBlob, blobFile, pictureBytes, removeBlob} from '@/services/storage';
 import {lanManager} from '@/lan/lanManager';
 import {useGroupsStore, canSendIn} from './groupsStore';
@@ -408,12 +409,12 @@ function cleanAlbum(a: unknown, max = 10): AlbumTag | undefined {
 }
 
 /** The formats a picture message may have. Anything else is shown as a plain photo. */
-const PICTURE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const PICTURE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/webm', 'video/mp4'];
 
-/** What kind of picture came over the wire: a sticker, a GIF, or (undefined) a photo. A sticker must be PNG or WebP, a GIF must be a GIF. */
+/** What kind of picture came over the wire: a sticker, a GIF, or (undefined) a photo. A sticker must be PNG, WebP, WebM or MP4, a GIF must be a GIF. */
 function cleanMedia(kd: unknown, mime: unknown): {media?: 'sticker' | 'gif'; mime?: string} {
   const m = typeof mime === 'string' && PICTURE_MIMES.includes(mime) && mime !== 'image/jpeg' ? mime : undefined;
-  if (kd === 's' && (m === 'image/png' || m === 'image/webp')) {
+  if (kd === 's' && (m === 'image/png' || m === 'image/webp' || m === 'video/webm' || m === 'video/mp4')) {
     return {media: 'sticker', mime: m};
   }
   if (kd === 'g' && (m === 'image/gif' || m === 'image/webp')) {
@@ -1233,8 +1234,7 @@ let progressOnly = false;
 
 /** Patch fields on a single message (used for media progress / status). */
 /** The file type a picture is kept under (a photo is a JPEG; a sticker or GIF says its own type). */
-const extOf = (mime?: string): string =>
-  mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/gif' ? 'gif' : 'jpg';
+const extOf = extOfMime;
 
 function setMedia(set: Setter, conversationId: string, id: string, patch: Partial<ChatMessage>) {
   // Progress is never saved (see `snapshot`), so a change that is only progress does not start a save.

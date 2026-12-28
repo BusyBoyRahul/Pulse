@@ -2,14 +2,16 @@ import {create} from 'zustand';
 import nacl from 'tweetnacl';
 import {decodeBase64, decodeUTF8} from 'tweetnacl-util';
 import {getJSON, setJSON, saveBlob, loadBlob, blobFile, removeBlob} from '@/services/storage';
+import {extOfMime} from '@/services/mimeExt';
 
 /**
  * My stickers and saved GIFs, kept on this phone (and nowhere else). The list lives in the encrypted "chat." storage; each
  * picture is its own encrypted file, apart from the chat photos, so a busy chat can never push a sticker out.
  *
- * A sticker is a PNG or WebP, a saved GIF is a GIF; both are stored exactly as they will be sent.
+ * A sticker is a PNG or WebP picture, or a short video (WebM or MP4) that plays over and over; a saved GIF is a GIF. All are
+ * stored exactly as they will be sent (a video sticker stays the small video it came as).
  */
-export type StickerMime = 'image/png' | 'image/webp';
+export type StickerMime = 'image/png' | 'image/webp' | 'video/webm' | 'video/mp4';
 
 export type StickerItem = {id: string; mime: StickerMime};
 export type StickerPack = {id: string; name: string; items: StickerItem[]; at: number};
@@ -25,6 +27,8 @@ export const MAX_GIFS = 60;
 export const MAX_STICKER_CHARS = 250_000;
 /** An animated WebP sticker may be bigger (about 525 KB, WhatsApp's own limit is 500 KB): it cannot be shrunk without stopping. */
 export const MAX_ANIMATED_STICKER_CHARS = 700_000;
+/** A video sticker may be bigger still (about 6 MB): a video cannot be shrunk here, and it is far smaller than the same moving picture as WebP. */
+export const MAX_VIDEO_STICKER_CHARS = 8_000_000;
 export const MAX_GIF_CHARS = 4_000_000;
 export const DEFAULT_PACK_NAME = 'My stickers';
 
@@ -74,7 +78,23 @@ export function pictureId(data: string): string {
   return out;
 }
 
-export const isStickerMime = (m: string): m is StickerMime => m === 'image/png' || m === 'image/webp';
+export const isVideoMime = (m: string | undefined): m is 'video/webm' | 'video/mp4' =>
+  m === 'video/webm' || m === 'video/mp4';
+
+export const isStickerMime = (m: string): m is StickerMime => m === 'image/png' || m === 'image/webp' || isVideoMime(m);
+
+/** Does this base64 text start like the video type it says it is? (WebM starts with the bytes 1A 45 DF A3, MP4 has "ftyp" at 4.) */
+export function looksLikeVideo(data: string, mime: string): boolean {
+  try {
+    const b = decodeBase64(data.slice(0, 16));
+    if (mime === 'video/webm') {
+      return b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
+    }
+    return mime === 'video/mp4' && b.length >= 8 && String.fromCharCode(b[4], b[5], b[6], b[7]) === 'ftyp';
+  } catch {
+    return false;
+  }
+}
 
 /** Is this base64 text an animated WebP? (A WebP file with the "VP8X" header and its animation flag set.) */
 export function isAnimatedWebp(data: string): boolean {
@@ -92,7 +112,10 @@ export function isAnimatedWebp(data: string): boolean {
 
 /** Can this picture be a sticker just as it is? A PNG or WebP of a fitting size (an animated one may be bigger). */
 export const fitsAsSticker = (data: string, mime: string): mime is StickerMime =>
-  isStickerMime(mime) && data.length <= (isAnimatedWebp(data) ? MAX_ANIMATED_STICKER_CHARS : MAX_STICKER_CHARS);
+  isStickerMime(mime) &&
+  (isVideoMime(mime)
+    ? data.length <= MAX_VIDEO_STICKER_CHARS && looksLikeVideo(data, mime)
+    : data.length <= (isAnimatedWebp(data) ? MAX_ANIMATED_STICKER_CHARS : MAX_STICKER_CHARS));
 
 const newPackId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const cleanName = (n: string) => n.trim().replace(/\s+/g, ' ').slice(0, 30);
@@ -318,7 +341,7 @@ export const useStickerStore = create<StickerState>((set, get) => {
 
     fileOf: async (kind, id, mime) => {
       const key = `${kind === 'sticker' ? 'stk' : 'gif'}.${id}`;
-      const file = await blobFile(key, mime === 'image/png' ? 'png' : mime === 'image/gif' ? 'gif' : 'webp');
+      const file = await blobFile(key, extOfMime(mime));
       return file ?? get().dataOf(kind, id);
     },
 

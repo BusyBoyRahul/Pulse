@@ -1,9 +1,17 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Image, ImageProps, View} from 'react-native';
+import {Image, ImageProps, StyleProp, View, ViewStyle} from 'react-native';
 import {mediaFiles} from '@/services/mediaFiles';
 import {DustImage} from './DustImage';
+import {VideoSticker} from './VideoSticker';
 
-const EXT: Record<string, string> = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif'};
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'video/webm': 'webm',
+  'video/mp4': 'mp4',
+};
 
 // Short addresses made this session (picture name -> file:// address), and the ones being made right now.
 const known = new Map<string, string>();
@@ -85,17 +93,41 @@ type Props = Omit<ImageProps, 'source'> & {
   b64?: string;
   /** The picture's file is gone (Android cleared its cache): the owner should open it again. */
   onGone?: () => void;
+  /** A video sticker plays only while this is true; otherwise it shows its first frame. (Pictures ignore it.) */
+  playing?: boolean;
 };
 
 /**
  * Draws a picture kept as base64 text without handing that text to the screen: it is saved once as a file and drawn from
  * its short address. While the file is being made an empty box of the same size is shown.
  */
-export function StoredImage({id, mime, b64, onError, onGone, style, ...rest}: Props) {
+export function StoredImage({id, mime, b64, onError, onGone, playing, style, ...rest}: Props) {
   const {uri, redo} = usePictureAddress(id, mime, b64);
   const retried = useRef(false);
   if (!b64 || uri === undefined) {
     return <View style={style} />;
+  }
+  if (mime.startsWith('video/')) {
+    // A video cannot be drawn from text: it needs its file. Without one there is nothing to show.
+    return uri ? (
+      <VideoSticker
+        uri={uri}
+        playing={playing}
+        style={style as StyleProp<ViewStyle>}
+        onError={() => {
+          if (!retried.current) {
+            retried.current = true;
+            if (b64.startsWith('file://')) {
+              onGone?.();
+            } else {
+              redo();
+            }
+          }
+        }}
+      />
+    ) : (
+      <View style={style} />
+    );
   }
   return (
     <Image

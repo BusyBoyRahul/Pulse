@@ -8,6 +8,7 @@ import {
   StickerPack,
   fitsAsSticker,
   isAnimatedWebp,
+  isVideoMime,
   useStickerStore,
 } from '@/store/stickerStore';
 
@@ -75,18 +76,27 @@ export function decodePack(text: string): PackFile | null {
   return pictures.length > 0 ? {name: name || 'Stickers', pictures} : null;
 }
 
-const IMAGE = /\.(webp|png)$/i;
+const IMAGE = /\.(webp|png|webm|mp4)$/i;
 /** A pack's own icon (WhatsApp's tray image): not a sticker. */
 const TRAY = /(^|[^a-z])tray([^a-z]|$)/i;
-/** One sticker file may be this big (it is shrunk to fit if needed); bigger ones are left out. */
-const ENTRY_MAX = 4_000_000;
+/** One sticker file may be this big (a picture is shrunk to fit if needed); bigger ones are left out. */
+const ENTRY_MAX = 6_000_000;
 /** Stickers are read out of a ZIP in groups of at most this many bytes, so a big pack never fills the phone's memory. */
 const GROUP_BYTES = 8_000_000;
 /** How many stickers make up the cover picture of a pack. */
 const COVERS = 4;
 
 export type ZipFile = {name: string; size: number};
-export type ZipSticker = {name: string; mime: 'image/webp' | 'image/png'; size: number};
+export type ZipSticker = {name: string; mime: 'image/webp' | 'image/png' | 'video/webm' | 'video/mp4'; size: number};
+
+const mimeOfName = (name: string): ZipSticker['mime'] =>
+  /\.png$/i.test(name)
+    ? 'image/png'
+    : /\.webm$/i.test(name)
+      ? 'video/webm'
+      : /\.mp4$/i.test(name)
+        ? 'video/mp4'
+        : 'image/webp';
 
 /** The small text files of a pack worth reading: `title.txt` and WhatsApp's `contents.json`. */
 export const zipTextNames = (list: ZipFile[]): string[] =>
@@ -155,7 +165,7 @@ export function planZip(
     .map(f => ({
       name: f.name,
       size: f.size,
-      mime: /\.png$/i.test(f.name) ? ('image/png' as const) : ('image/webp' as const),
+      mime: mimeOfName(f.name),
     }))
     .sort(
       (a, b) => (rank.get(a.name) ?? 1e9) - (rank.get(b.name) ?? 1e9) || (natural(a.name) < natural(b.name) ? -1 : 1),
@@ -189,7 +199,7 @@ export async function addPackFile(file: PackFile): Promise<ImportResult> {
   for (const p of file.pictures) {
     if (fitsAsSticker(p.data, p.mime)) {
       fitted.push(p);
-    } else {
+    } else if (!isVideoMime(p.mime)) {
       // An animated sticker that is too big can only be kept as a still picture.
       if (isAnimatedWebp(p.data)) {
         still += 1;
@@ -260,6 +270,7 @@ async function readStickers(uri: string, wanted: ZipSticker[]): Promise<PackPict
   const got = await mediaFiles.unzipEntries(
     uri,
     wanted.map(s => s.name),
+    {entryBytes: ENTRY_MAX, totalBytes: GROUP_BYTES + ENTRY_MAX},
   );
   if (!got || 'tooLarge' in got) {
     return null;
@@ -306,8 +317,8 @@ async function openZip(uri: string, fileName: string): Promise<OpenResult> {
   if (!plan) {
     return {
       ok: false,
-      message: list.some(f => /\.(webm|mp4|tgs)$/i.test(f.name))
-        ? 'Those are video stickers (.webm). Pulse can only keep picture stickers (WebP or PNG)'
+      message: list.some(f => /\.tgs$/i.test(f.name))
+        ? 'Those are Telegram animated stickers (.tgs). Pulse can keep WebP, PNG, WebM and MP4 stickers'
         : 'No stickers found in that file',
     };
   }

@@ -1,5 +1,19 @@
 # What changed
 
+## 1.3.4 — 2026-12-28
+
+**Video stickers**
+
+- Video stickers (WebM and MP4) now work. They stay the small video file they came as (a few KB to a few MB, where the same moving picture as WebP can be 100 MB), travel in chats like any sticker, and play on a loop, silently, while you can see them. In the sticker panel, the Sticker manager and pack covers they show their first frame, so a big pack stays light. Packs of video stickers can be imported from a ZIP like any other, and a pack that mixes pictures and videos works too.
+- Telegram's animated .tgs stickers still cannot be kept; Pulse now says so.
+
+**Sticker ZIPs that would not open**
+
+- Android 14 refused any ZIP whose file paths start with "/" (several sticker apps make them), so Pulse said it could not open the file. Pulse only ever uses the file's own name, never its path, so it now reads these.
+- ZIPs that keep files uncompressed with their sizes written after them showed up as empty, so Pulse found "no stickers". Pulse now notices this and reads the ZIP's own index instead.
+
+- Version 1.3.4 (versionCode 8). Automated tests: 509.
+
 ## 1.3.3 — 2026-12-28
 
 **The app no longer freezes in chats**

@@ -77,6 +77,7 @@ export function StickerBubble({
         id={msg.id}
         mime={mimeOf(msg)}
         b64={visible ? msg.image : undefined}
+        playing={!press?.selecting}
         onGone={() => useChatStore.getState().reopenMedia(msg.conversationId, msg.id)}
         style={styles.fill}
         resizeMode={gif ? 'cover' : 'contain'}
@@ -213,7 +214,14 @@ export function PictureSheet({msg, onClose}: {msg: ChatMessage | null; onClose: 
             {height: Math.min(440, Math.round(screenH * 0.5)), width: Math.min(screenW - 64, 440)},
           ]}
         >
-          <StoredImage id={msg.id} mime={mimeOf(msg)} b64={msg.image} style={styles.fill} resizeMode="contain" />
+          <StoredImage
+            id={msg.id}
+            mime={mimeOf(msg)}
+            b64={msg.image}
+            playing
+            style={styles.fill}
+            resizeMode="contain"
+          />
         </View>
       ) : null}
       {!gif && packs.length > 1 ? (

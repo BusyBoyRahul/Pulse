@@ -880,6 +880,70 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
    * (a zip bomb), far beyond any sticker pack.
    */
   private fun walkZip(uriStr: String, perEntry: Long, want: (String) -> Boolean, got: (String, ByteArray?, Long) -> Unit) {
+    // Android 14 refuses zips whose file paths start with "/" or contain ".." (several sticker apps make them). Pulse never writes a
+    // zip entry to a path: only the bare file name is used, and any name with ".." is skipped below, so the check is not needed here.
+    if (Build.VERSION.SDK_INT >= 34) {
+      try {
+        dalvik.system.ZipPathValidator.clearCallback()
+      } catch (_: Throwable) {}
+    }
+    val done = HashSet<String>()
+    val track: (String, ByteArray?, Long) -> Unit = { name, bytes, size ->
+      done.add(name)
+      got(name, bytes, size)
+    }
+    try {
+      walkZipStream(uriStr, perEntry, want, track)
+    } catch (e: java.util.zip.ZipException) {
+      // Some zips (made by several sticker and chat apps) keep files uncompressed with their sizes written after them; Android
+      // cannot read those front to back. Read them through the zip's own index from a temporary copy instead.
+      walkZipFile(uriStr, perEntry, want, track, done)
+    }
+  }
+
+  /** The one place that decides what to do with each file inside a ZIP (see walkZip), whichever way the zip is being read. */
+  private class ZipWalker(
+      val perEntry: Long,
+      val want: (String) -> Boolean,
+      val got: (String, ByteArray?, Long) -> Unit,
+      val seen: HashSet<String>,
+  ) {
+    private val buf = ByteArray(32 * 1024)
+    private var total = 0L
+    private var visited = 0
+
+    fun entry(rawName: String, isDirectory: Boolean, open: () -> java.io.InputStream) {
+      if (++visited > 5000) throw ZipFail("TOO_LARGE", "too many files")
+      if (isDirectory) return
+      val full = rawName.replace('\\', '/')
+      val base = full.substringAfterLast('/')
+      val usable =
+          !full.contains("..") && !full.split('/').any { it == "__MACOSX" || it.startsWith(".") } && base.isNotEmpty() && seen.add(base)
+      var keep = usable && want(base)
+      val bytes = ByteArrayOutputStream()
+      var size = 0L
+      open().use { zip ->
+        while (true) {
+          val n = zip.read(buf)
+          if (n < 0) break
+          size += n
+          total += n
+          if (total > 400_000_000L) throw ZipFail("TOO_LARGE", "unpacks to too much")
+          if (keep) {
+            if (size > perEntry) {
+              keep = false
+              bytes.reset()
+            } else {
+              bytes.write(buf, 0, n)
+            }
+          }
+        }
+      }
+      if (usable) got(base, if (keep) bytes.toByteArray() else null, size)
+    }
+  }
+
+  private fun walkZipStream(uriStr: String, perEntry: Long, want: (String) -> Boolean, got: (String, ByteArray?, Long) -> Unit) {
     val stream = openZipSource(uriStr) ?: throw ZipFail("NO_ACCESS", "not allowed to read this file")
     stream.use { raw ->
       val input = java.io.BufferedInputStream(raw)
@@ -897,45 +961,54 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
       if (!local && !empty) throw ZipFail("NOT_A_ZIP", "not a zip file")
       if (empty) return
       val zip = java.util.zip.ZipInputStream(input)
-      val buf = ByteArray(32 * 1024)
-      val seen = HashSet<String>()
-      var total = 0L
-      var visited = 0
-      try {
-        while (true) {
-          val entry = zip.nextEntry ?: break
-          if (++visited > 5000) throw ZipFail("TOO_LARGE", "too many files")
-          if (entry.isDirectory) continue
-          val full = entry.name.replace('\\', '/')
-          val base = full.substringAfterLast('/')
-          val usable =
-              !full.contains("..") && !full.split('/').any { it == "__MACOSX" || it.startsWith(".") } && base.isNotEmpty() && seen.add(base)
-          var keep = usable && want(base)
-          val bytes = ByteArrayOutputStream()
-          var size = 0L
-          while (true) {
-            val n = zip.read(buf)
-            if (n < 0) break
-            size += n
-            total += n
-            if (total > 400_000_000L) throw ZipFail("TOO_LARGE", "unpacks to too much")
-            if (keep) {
-              if (size > perEntry) {
-                keep = false
-                bytes.reset()
-              } else {
-                bytes.write(buf, 0, n)
-              }
-            }
-          }
-          if (usable) got(base, if (keep) bytes.toByteArray() else null, size)
+      val walker = ZipWalker(perEntry, want, got, HashSet())
+      while (true) {
+        val entry = zip.nextEntry ?: break
+        // Uncompressed files whose size is written after them show up here as size 0 or unknown: this reader cannot be trusted for them.
+        if (!entry.isDirectory && entry.method == java.util.zip.ZipEntry.STORED && entry.size <= 0L) {
+          throw java.util.zip.ZipException("stored entry of unknown size")
         }
-      } catch (e: java.util.zip.ZipException) {
-        if (visited == 0) throw ZipFail("NOT_A_ZIP", "not a zip file")
-        throw e
+        // the walker reads this entry to its end; closing its stream must not close the zip, so it gets a view that ignores close()
+        walker.entry(entry.name, entry.isDirectory) {
+          object : java.io.FilterInputStream(zip) {
+            override fun close() {}
+          }
+        }
       }
     }
   }
+
+  /** The same walk, through the zip's index (needs a seekable file, so the zip is copied into the cache folder first and removed after). */
+  private fun walkZipFile(
+      uriStr: String,
+      perEntry: Long,
+      want: (String) -> Boolean,
+      got: (String, ByteArray?, Long) -> Unit,
+      done: Set<String>,
+  ) {
+    val source = openZipSource(uriStr) ?: throw ZipFail("NO_ACCESS", "not allowed to read this file")
+    val tmp = File.createTempFile("zip", ".tmp", ctx.cacheDir)
+    try {
+      source.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+      val zf =
+          try {
+            java.util.zip.ZipFile(tmp)
+          } catch (e: java.util.zip.ZipException) {
+            throw ZipFail("NOT_A_ZIP", "not a zip file")
+          }
+      zf.use { z ->
+        val walker = ZipWalker(perEntry, want, got, HashSet(done))
+        val all = z.entries()
+        while (all.hasMoreElements()) {
+          val entry = all.nextElement()
+          walker.entry(entry.name, entry.isDirectory) { z.getInputStream(entry) }
+        }
+      }
+    } finally {
+      tmp.delete()
+    }
+  }
+
 
   private fun rejectZip(promise: Promise, e: Exception) {
     when (e) {

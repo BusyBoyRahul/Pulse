@@ -2,6 +2,7 @@ import {themedStyles} from '@/theme/themed';
 import React from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import {colors, radius, spacing} from '@/theme/theme';
+import {StoredImage} from './StoredImage';
 import {Txt} from './Text';
 
 type Picture = {data: string; mime: string};
@@ -27,15 +28,26 @@ export function PackCover({covers, size = 96}: {covers: Picture[]; size?: number
     <View style={[styles.cover, {width: size, height: size}]}>
       {rows.map((row, r) => (
         <View key={r} style={styles.coverRow}>
-          {row.map((p, i) => (
-            <Image
-              key={i}
-              source={{uri: `data:${p.mime};base64,${p.data}`}}
-              style={{width: cell, height: shown.length === 1 ? size : cell}}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-            />
-          ))}
+          {row.map((p, i) =>
+            p.mime.startsWith('video/') ? (
+              // a video sticker shows its first frame (it is read from a small file, not from the text)
+              <StoredImage
+                key={i}
+                id={`cover-${p.data.length}-${p.data.slice(60, 76)}`}
+                mime={p.mime}
+                b64={p.data}
+                style={{width: cell, height: shown.length === 1 ? size : cell}}
+              />
+            ) : (
+              <Image
+                key={i}
+                source={{uri: `data:${p.mime};base64,${p.data}`}}
+                style={{width: cell, height: shown.length === 1 ? size : cell}}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            ),
+          )}
         </View>
       ))}
     </View>
