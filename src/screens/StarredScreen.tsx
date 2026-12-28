@@ -1,10 +1,10 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useMemo} from 'react';
-import {Image, Pressable, StyleSheet, View} from 'react-native';
+import {Pressable, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {Screen, Txt, Icon, Card, Reveal, showUndo, useHeaderSearch} from '@/components';
+import {Screen, Txt, Icon, Card, Reveal, StoredImage, showUndo, useHeaderSearch} from '@/components';
 import {colors, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
@@ -101,11 +101,7 @@ export default function StarredScreen() {
                     </Txt>
                   </Pressable>
                   {m.type === 'image' && m.image ? (
-                    <Image
-                      source={{uri: `data:image/jpeg;base64,${m.image}`}}
-                      style={styles.thumb}
-                      resizeMode="cover"
-                    />
+                    <StoredImage id={m.id} mime="image/jpeg" b64={m.image} style={styles.thumb} resizeMode="cover" />
                   ) : null}
                   <Pressable
                     hitSlop={8}

@@ -5,6 +5,7 @@ import {colors, radius, spacing} from '@/theme/theme';
 import {sharedMedia, MediaVisual} from '@/services/sharedMedia';
 import type {ChatMessage} from '@/types';
 import {Icon} from './Icon';
+import {StoredImage} from './StoredImage';
 import {SettingLabel, SettingRow, SettingGroup} from './SettingRow';
 import {Txt} from './Text';
 
@@ -66,8 +67,10 @@ export function MediaStrip({messages, onOpen, onSeeAll}: Props) {
               accessibilityLabel={it.kind === 'video' ? 'Video' : 'Photo'}
             >
               {it.kind === 'photo' ? (
-                <Image
-                  source={{uri: `data:image/jpeg;base64,${it.image}`}}
+                <StoredImage
+                  id={it.id}
+                  mime="image/jpeg"
+                  b64={it.image}
                   style={StyleSheet.absoluteFill}
                   resizeMode="cover"
                 />

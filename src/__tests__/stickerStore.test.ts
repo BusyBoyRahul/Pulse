@@ -17,13 +17,17 @@ jest.mock('@/services/storage', () => ({
   },
 }));
 
+import {encodeBase64} from 'tweetnacl-util';
 import {
   DEFAULT_PACK_NAME,
   MAX_GIFS,
   MAX_PER_PACK,
+  MAX_ANIMATED_STICKER_CHARS,
   MAX_STICKER_CHARS,
+  fitsAsSticker,
   hasGif,
   hasSticker,
+  isAnimatedWebp,
   pictureId,
   useStickerStore,
 } from '@/store/stickerStore';
@@ -182,5 +186,43 @@ describe('saved GIFs', () => {
       await store().addGif(gif(i));
     }
     expect(await store().addGif(gif(999))).toEqual({ok: false, reason: 'full'});
+  });
+});
+
+describe('animated stickers', () => {
+  beforeEach(fresh);
+
+  // A WebP file header with the animation flag set ("VP8X"), then filler to make it as long as asked.
+  const webp = (animated: boolean, chars = 0) => {
+    const head = new Uint8Array(36);
+    const put = (at: number, s: string) => s.split('').forEach((c, i) => (head[at + i] = c.charCodeAt(0)));
+    put(0, 'RIFF');
+    put(8, 'WEBP');
+    put(12, 'VP8X');
+    head[16] = 10;
+    head[20] = animated ? 0x12 : 0x10;
+    return encodeBase64(head) + 'A'.repeat(chars);
+  };
+
+  it('tells an animated WebP from a still one, a PNG and nonsense', () => {
+    expect(isAnimatedWebp(webp(true))).toBe(true);
+    expect(isAnimatedWebp(webp(false))).toBe(false);
+    expect(isAnimatedWebp('iVBORw0KGgo=')).toBe(false);
+    expect(isAnimatedWebp('UklGR!!!')).toBe(false);
+    expect(isAnimatedWebp('')).toBe(false);
+  });
+
+  it('an animated sticker may be longer than a still one, but not without end', () => {
+    expect(fitsAsSticker(webp(false, MAX_STICKER_CHARS), 'image/webp')).toBe(false);
+    expect(fitsAsSticker(webp(true, MAX_STICKER_CHARS), 'image/webp')).toBe(true);
+    expect(fitsAsSticker(webp(true, MAX_ANIMATED_STICKER_CHARS), 'image/webp')).toBe(false);
+    expect(fitsAsSticker(webp(true), 'image/jpeg')).toBe(false);
+  });
+
+  it('keeps a big animated sticker as it is, and refuses a big still one', async () => {
+    const moving = webp(true, 400_000);
+    expect((await store().addSticker(moving, 'image/webp')).ok).toBe(true);
+    expect(await store().dataOf('sticker', pictureId(moving))).toBe(moving);
+    expect(await store().addSticker(webp(false, 400_000), 'image/webp')).toEqual({ok: false, reason: 'big'});
   });
 });

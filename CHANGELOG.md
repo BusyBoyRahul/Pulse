@@ -1,5 +1,28 @@
 # What changed
 
+## 1.3.3 — 2026-12-28
+
+**The app no longer freezes in chats**
+
+- Every photo, GIF and sticker used to be handed to the screen as a huge block of text each time it came into view. That froze a chat for up to a couple of seconds on a fast computer, and more on a phone. Pictures are now kept as small files and drawn from those, so scrolling and opening chats stay smooth. This covers chat photos, GIFs and stickers, the sticker panel, the Media and Starred screens and the full-screen photo viewer.
+
+**Sticker packs: any size, with a cover and a name**
+
+- A big pack no longer says "too big". Packs are read a few stickers at a time, and one with more than 30 stickers is added as several packs ("Name 1/4", "Name 2/4" …). A 130-sticker, 15 MB pack was tested.
+- Before a pack is added you see its **cover** (its first stickers together), its **name** and how many stickers it holds. This is in Stickers → Import a pack file, and when another app shares a pack to Pulse. Saved packs show the same cover in the Sticker manager. WhatsApp's `contents.json` is read too, so name and order come out right.
+- A real **progress bar** shows while a pack is being opened and added ("Adding 31 of 130").
+- **Animated stickers stay animated** (up to about 525 KB, WhatsApp's own limit). Only a bigger one is kept as a still picture, and the message says how many.
+- **New pack** now asks for a name and then opens your gallery to choose pictures; every pack's menu has **Add pictures**.
+- A pack made only of video stickers (.webm) says clearly that Pulse can only keep picture stickers.
+- Fixed: opening a pack file when Pulse was not running could replace the packs you already had.
+
+**Overlaps**
+
+- The title on the Share to Pulse and Stickers screens no longer sits on top of the header.
+- The pulled-up GIF and sticker panel no longer grows up under the chat header when the keyboard is open.
+
+- Version 1.3.3 (versionCode 7). Automated tests: 496.
+
 ## 1.3.2 — 2026-12-24
 
 **Easier and safer**

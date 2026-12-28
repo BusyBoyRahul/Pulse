@@ -1,6 +1,6 @@
 import {create} from 'zustand';
 import nacl from 'tweetnacl';
-import {decodeUTF8} from 'tweetnacl-util';
+import {decodeBase64, decodeUTF8} from 'tweetnacl-util';
 import {getJSON, setJSON, saveBlob, loadBlob, removeBlob} from '@/services/storage';
 
 /**
@@ -23,6 +23,8 @@ export const MAX_PER_PACK = 30;
 export const MAX_GIFS = 60;
 /** Biggest stickers and GIFs, as base64 text (about 190 KB and 3 MB of picture). */
 export const MAX_STICKER_CHARS = 250_000;
+/** An animated WebP sticker may be bigger (about 525 KB, WhatsApp's own limit is 500 KB): it cannot be shrunk without stopping. */
+export const MAX_ANIMATED_STICKER_CHARS = 700_000;
 export const MAX_GIF_CHARS = 4_000_000;
 export const DEFAULT_PACK_NAME = 'My stickers';
 
@@ -71,6 +73,24 @@ export function pictureId(data: string): string {
 }
 
 export const isStickerMime = (m: string): m is StickerMime => m === 'image/png' || m === 'image/webp';
+
+/** Is this base64 text an animated WebP? (A WebP file with the "VP8X" header and its animation flag set.) */
+export function isAnimatedWebp(data: string): boolean {
+  if (!data.startsWith('UklGR')) {
+    return false;
+  }
+  try {
+    const b = decodeBase64(data.slice(0, 44));
+    const at = (i: number, s: string) => s.split('').every((c, k) => b[i + k] === c.charCodeAt(0));
+    return b.length >= 21 && at(8, 'WEBP') && at(12, 'VP8X') && (b[20] & 0x02) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Can this picture be a sticker just as it is? A PNG or WebP of a fitting size (an animated one may be bigger). */
+export const fitsAsSticker = (data: string, mime: string): mime is StickerMime =>
+  isStickerMime(mime) && data.length <= (isAnimatedWebp(data) ? MAX_ANIMATED_STICKER_CHARS : MAX_STICKER_CHARS);
 
 const newPackId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const cleanName = (n: string) => n.trim().replace(/\s+/g, ' ').slice(0, 30);
@@ -160,7 +180,7 @@ export const useStickerStore = create<StickerState>((set, get) => {
       if (!isStickerMime(mime) || !data) {
         return {ok: false, reason: 'bad'};
       }
-      if (data.length > MAX_STICKER_CHARS) {
+      if (!fitsAsSticker(data, mime)) {
         return {ok: false, reason: 'big'};
       }
       let packs = get().packs;
@@ -206,7 +226,7 @@ export const useStickerStore = create<StickerState>((set, get) => {
       const id = newPackId();
       const items: StickerItem[] = [];
       for (const pic of pictures.slice(0, MAX_PER_PACK)) {
-        if (!isStickerMime(pic.mime) || !pic.data || pic.data.length > MAX_STICKER_CHARS) {
+        if (!pic.data || !fitsAsSticker(pic.data, pic.mime)) {
           continue;
         }
         const sid = pictureId(pic.data);

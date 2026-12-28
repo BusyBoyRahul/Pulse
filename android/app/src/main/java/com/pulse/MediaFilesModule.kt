@@ -42,6 +42,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.ByteArrayOutputStream
@@ -143,6 +144,61 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
     } catch (e: Exception) {
       promise.reject("WRITE_FAILED", e.message, e)
     }
+  }
+
+  // ---- pictures kept as files, so the screen is handed a short address instead of megabytes of text ----------------
+
+  private fun picturesDir(): File = File(ctx.cacheDir, "pics").apply { mkdirs() }
+
+  /** A plain file name only: letters, digits, dot, dash, underscore; never a path. */
+  private fun pictureFile(name: String): File? =
+      if (name.isNotEmpty() && name.length <= 120 && !name.startsWith(".") && name.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }) {
+        File(picturesDir(), name)
+      } else {
+        null
+      }
+
+  /** The file:// address of a picture already kept in the cache folder, or null. */
+  @ReactMethod
+  fun cachedPicture(name: String, promise: Promise) {
+    val f = pictureFile(name)
+    promise.resolve(if (f != null && f.isFile && f.length() > 0) Uri.fromFile(f).toString() else null)
+  }
+
+  /**
+   * Keeps a picture (base64) as a file in the cache folder (Android may clear it when space is short; the app makes it again
+   * from its encrypted copy). Resolves the file:// address. The folder is trimmed to 300 MB, oldest first.
+   */
+  @ReactMethod
+  fun cachePicture(name: String, b64: String, promise: Promise) {
+    Thread {
+          try {
+            val f = pictureFile(name) ?: return@Thread promise.reject("BAD_NAME", "not a plain file name")
+            val part = File(f.parentFile, f.name + ".part")
+            part.writeBytes(Base64.decode(b64, Base64.NO_WRAP))
+            if (!part.renameTo(f)) {
+              part.copyTo(f, overwrite = true)
+              part.delete()
+            }
+            val all = picturesDir().listFiles { x -> x.isFile && !x.name.endsWith(".part") } ?: emptyArray()
+            var total = all.sumOf { it.length() }
+            if (total > 300L * 1024 * 1024) {
+              for (x in all.sortedBy { it.lastModified() }) {
+                if (total <= 240L * 1024 * 1024) break
+                if (x != f) {
+                  total -= x.length()
+                  x.delete()
+                }
+              }
+            }
+            promise.resolve(Uri.fromFile(f).toString())
+          } catch (e: OutOfMemoryError) {
+            promise.reject("CACHE_FAILED", "not enough memory")
+          } catch (e: Exception) {
+            promise.reject("CACHE_FAILED", e.message, e)
+          }
+        }
+        .start()
   }
 
   /** A second copy of a stored file (forwarding must not share one file between two chats). */
@@ -832,98 +888,144 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
     promise.resolve(out)
   }
 
+  /** Why a ZIP could not be read; becomes the rejection code (NO_ACCESS, NOT_A_ZIP, TOO_LARGE). */
+  private class ZipFail(val code: String, message: String) : Exception(message)
+
   /**
-   * The files inside a ZIP (a content://, file:// address or a path in Pulse's folder), read straight into memory:
-   * nothing is ever written to disk. Resolves [{name, size, b64}]; `name` is the bare file name (no folders).
-   * Folders, __MACOSX, hidden files and any name containing ".." are skipped. Every byte that is really unpacked counts
-   * (declared sizes are not trusted), skipped files included: past maxTotalBytes it stops and rejects TOO_LARGE; a single
-   * file over maxEntryBytes is left out. More than maxEntries usable files also rejects TOO_LARGE.
-   * Other rejections: NOT_A_ZIP, NO_ACCESS (Android refuses us), READ_FAILED.
+   * Reads a ZIP once, front to back, from a content://, file:// address or a path in Pulse's folder. Nothing is written to
+   * disk. For every usable file (a bare name, no folders; folders, __MACOSX, hidden files and any name containing ".." are
+   * skipped; a second file with the same bare name is skipped) every byte is really unpacked and counted (declared sizes are
+   * not trusted) and `got(name, bytes, size)` is called with the real size. `bytes` is the content when `want(name)` said yes
+   * and the file is at most perEntry bytes, else null. Throws ZipFail; passing 400 MB unpacked or 5000 files is TOO_LARGE
+   * (a zip bomb), far beyond any sticker pack.
    */
-  @ReactMethod
-  fun unzipEntries(uriStr: String, maxEntries: Int, maxEntryBytes: Double, maxTotalBytes: Double, promise: Promise) {
-    Thread {
-          try {
-            val perEntry = maxEntryBytes.toLong()
-            val totalLimit = maxTotalBytes.toLong()
-            val entryLimit = maxEntries.coerceAtLeast(0)
-            val stream = openZipSource(uriStr) ?: return@Thread promise.reject("NO_ACCESS", "not allowed to read this file")
-            val names = ArrayList<String>()
-            val sizes = ArrayList<Int>()
-            val datas = ArrayList<ByteArray>()
-            stream.use { raw ->
-              val input = java.io.BufferedInputStream(raw)
-              input.mark(8)
-              val head = ByteArray(4)
-              var got = 0
-              while (got < 4) {
-                val n = input.read(head, got, 4 - got)
-                if (n < 0) break
-                got += n
-              }
-              input.reset()
-              val local = got == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
-              val empty = got == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x05.toByte() && head[3] == 0x06.toByte()
-              if (!local && !empty) return@Thread promise.reject("NOT_A_ZIP", "not a zip file")
-              if (empty) return@use
-              val zip = java.util.zip.ZipInputStream(input)
-              val buf = ByteArray(32 * 1024)
-              var total = 0L
-              var visited = 0
-              try {
-                while (true) {
-                  val entry = zip.nextEntry ?: break
-                  if (++visited > entryLimit * 10 + 100) return@Thread promise.reject("TOO_LARGE", "too many files")
-                  if (entry.isDirectory) continue
-                  val full = entry.name.replace('\\', '/')
-                  val base = full.substringAfterLast('/')
-                  val usable =
-                      !full.contains("..") &&
-                          !full.split('/').any { it == "__MACOSX" || it.startsWith(".") } &&
-                          base.isNotEmpty()
-                  if (usable && names.size >= entryLimit) return@Thread promise.reject("TOO_LARGE", "too many files")
-                  var keep = usable
-                  val bytes = ByteArrayOutputStream()
-                  while (true) {
-                    val n = zip.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > totalLimit) return@Thread promise.reject("TOO_LARGE", total.toString())
-                    if (keep) {
-                      if (bytes.size() + n > perEntry) {
-                        keep = false
-                        bytes.reset()
-                      } else {
-                        bytes.write(buf, 0, n)
-                      }
-                    }
-                  }
-                  if (keep) {
-                    names.add(base)
-                    sizes.add(bytes.size())
-                    datas.add(bytes.toByteArray())
-                  }
-                }
-              } catch (e: java.util.zip.ZipException) {
-                if (visited == 0) return@Thread promise.reject("NOT_A_ZIP", "not a zip file")
-                throw e
+  private fun walkZip(uriStr: String, perEntry: Long, want: (String) -> Boolean, got: (String, ByteArray?, Long) -> Unit) {
+    val stream = openZipSource(uriStr) ?: throw ZipFail("NO_ACCESS", "not allowed to read this file")
+    stream.use { raw ->
+      val input = java.io.BufferedInputStream(raw)
+      input.mark(8)
+      val head = ByteArray(4)
+      var read = 0
+      while (read < 4) {
+        val n = input.read(head, read, 4 - read)
+        if (n < 0) break
+        read += n
+      }
+      input.reset()
+      val local = read == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
+      val empty = read == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x05.toByte() && head[3] == 0x06.toByte()
+      if (!local && !empty) throw ZipFail("NOT_A_ZIP", "not a zip file")
+      if (empty) return
+      val zip = java.util.zip.ZipInputStream(input)
+      val buf = ByteArray(32 * 1024)
+      val seen = HashSet<String>()
+      var total = 0L
+      var visited = 0
+      try {
+        while (true) {
+          val entry = zip.nextEntry ?: break
+          if (++visited > 5000) throw ZipFail("TOO_LARGE", "too many files")
+          if (entry.isDirectory) continue
+          val full = entry.name.replace('\\', '/')
+          val base = full.substringAfterLast('/')
+          val usable =
+              !full.contains("..") && !full.split('/').any { it == "__MACOSX" || it.startsWith(".") } && base.isNotEmpty() && seen.add(base)
+          var keep = usable && want(base)
+          val bytes = ByteArrayOutputStream()
+          var size = 0L
+          while (true) {
+            val n = zip.read(buf)
+            if (n < 0) break
+            size += n
+            total += n
+            if (total > 400_000_000L) throw ZipFail("TOO_LARGE", "unpacks to too much")
+            if (keep) {
+              if (size > perEntry) {
+                keep = false
+                bytes.reset()
+              } else {
+                bytes.write(buf, 0, n)
               }
             }
+          }
+          if (usable) got(base, if (keep) bytes.toByteArray() else null, size)
+        }
+      } catch (e: java.util.zip.ZipException) {
+        if (visited == 0) throw ZipFail("NOT_A_ZIP", "not a zip file")
+        throw e
+      }
+    }
+  }
+
+  private fun rejectZip(promise: Promise, e: Exception) {
+    when (e) {
+      is ZipFail -> promise.reject(e.code, e.message)
+      is SecurityException -> promise.reject("NO_ACCESS", "not allowed to read this file")
+      else -> promise.reject("READ_FAILED", e.message, e)
+    }
+  }
+
+  /**
+   * What is inside a ZIP, without keeping any of it in memory: resolves [{name, size}] (bare file names and their real
+   * sizes, in the order of the zip). Rejects NOT_A_ZIP, NO_ACCESS (Android refuses us), TOO_LARGE, READ_FAILED.
+   */
+  @ReactMethod
+  fun zipList(uriStr: String, promise: Promise) {
+    Thread {
+          try {
             val out = Arguments.createArray()
-            for (k in names.indices) {
+            walkZip(uriStr, 0L, { false }) { name, _, size ->
               val m = Arguments.createMap()
-              m.putString("name", names[k])
-              m.putInt("size", sizes[k])
-              m.putString("b64", Base64.encodeToString(datas[k], Base64.NO_WRAP))
+              m.putString("name", name)
+              m.putDouble("size", size.toDouble())
               out.pushMap(m)
             }
             promise.resolve(out)
-          } catch (e: SecurityException) {
-            promise.reject("NO_ACCESS", "not allowed to read this file")
           } catch (e: OutOfMemoryError) {
             promise.reject("TOO_LARGE", "not enough memory")
           } catch (e: Exception) {
-            promise.reject("READ_FAILED", e.message, e)
+            rejectZip(promise, e)
+          }
+        }
+        .start()
+  }
+
+  /**
+   * Some of the files inside a ZIP, read straight into memory (nothing is written to disk): resolves [{name, size, b64}] for
+   * the `names` that exist, in the order of the zip. A file over maxEntryBytes is left out. If the files kept add up to more
+   * than maxTotalBytes it rejects TOO_LARGE (ask for fewer names per call). Other rejections as for zipList.
+   */
+  @ReactMethod
+  fun unzipEntries(uriStr: String, names: ReadableArray, maxEntryBytes: Double, maxTotalBytes: Double, promise: Promise) {
+    Thread {
+          try {
+            val wanted = HashSet<String>()
+            for (i in 0 until names.size()) names.getString(i)?.let { wanted.add(it) }
+            val limit = maxTotalBytes.toLong()
+            var kept = 0L
+            val outNames = ArrayList<String>()
+            val outData = ArrayList<ByteArray>()
+            walkZip(uriStr, maxEntryBytes.toLong(), { it in wanted }) { name, bytes, _ ->
+              if (bytes != null) {
+                kept += bytes.size
+                if (kept > limit) throw ZipFail("TOO_LARGE", "too much at once")
+                outNames.add(name)
+                outData.add(bytes)
+              }
+            }
+            val out = Arguments.createArray()
+            for (k in outNames.indices) {
+              val m = Arguments.createMap()
+              m.putString("name", outNames[k])
+              m.putInt("size", outData[k].size)
+              m.putString("b64", Base64.encodeToString(outData[k], Base64.NO_WRAP))
+              out.pushMap(m)
+            }
+            promise.resolve(out)
+          } catch (e: OutOfMemoryError) {
+            promise.reject("TOO_LARGE", "not enough memory")
+          } catch (e: Exception) {
+            rejectZip(promise, e)
           }
         }
         .start()

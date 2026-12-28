@@ -39,9 +39,12 @@ type NativeMedia = {
   readUri(uri: string, maxBytes: number): Promise<{b64: string; mime: string; size: number}>;
   stickerFit(b64: string, maxDim: number, maxChars: number): Promise<{b64: string; mime: string}>;
   takeShared(): Promise<{uri: string; mime: string; name?: string}[]>;
+  cachedPicture(name: string): Promise<string | null>;
+  cachePicture(name: string, b64: string): Promise<string>;
+  zipList(uri: string): Promise<{name: string; size: number}[]>;
   unzipEntries(
     uri: string,
-    maxEntries: number,
+    names: string[],
     maxEntryBytes: number,
     maxTotalBytes: number,
   ): Promise<{name: string; size: number; b64: string}[]>;
@@ -132,13 +135,14 @@ export const mediaFiles = {
   /** The saved folder (once known) — lets stores build file paths synchronously. */
   dirSync: () => dirCache,
 
-  async pick(mime?: string): Promise<PickResult> {
+  /** Pick one file (copied into Pulse's folder). `maxBytes` defaults to the biggest file that can be sent. */
+  async pick(mime?: string, maxBytes: number = MAX_FILE_BYTES): Promise<PickResult> {
     if (!Native) {
       return {ok: false, reason: 'error'};
     }
     try {
       markExternal();
-      return {ok: true, file: await Native.pickFile(mime ?? null, MAX_FILE_BYTES)};
+      return {ok: true, file: await Native.pickFile(mime ?? null, maxBytes)};
     } catch (e) {
       const code = (e as {code?: string}).code;
       return {ok: false, reason: code === 'CANCELLED' ? 'cancelled' : code === 'TOO_LARGE' ? 'too-large' : 'error'};
@@ -290,26 +294,39 @@ export const mediaFiles = {
   },
 
   /**
-   * The files inside a ZIP (content://, file:// or a path in Pulse's folder), unpacked in memory, never written to disk:
-   * [{name (bare file name), size, b64}]. Folders, hidden files and __MACOSX are left out; a single file over `entryBytes`
-   * is left out. {tooLarge: true} if the zip has too many files or unpacks to more than `totalBytes`; null if it is not a
-   * zip, cannot be read, or this phone cannot do it.
+   * What is inside a ZIP (content://, file:// or a path in Pulse's folder) without keeping any of it in memory: the bare
+   * file name and real size of every file (folders, hidden files and __MACOSX are left out). {tooLarge: true} if it is
+   * absurdly big (thousands of files, or hundreds of MB unpacked); null if it is not a zip, cannot be read, or this phone
+   * cannot do it.
+   */
+  async zipList(uri: string): Promise<{name: string; size: number}[] | {tooLarge: true} | null> {
+    if (!Native) {
+      return null;
+    }
+    try {
+      return (await Native.zipList(uri)) ?? null;
+    } catch (e) {
+      return (e as {code?: string}).code === 'TOO_LARGE' ? {tooLarge: true} : null;
+    }
+  },
+
+  /**
+   * Some files out of a ZIP, unpacked in memory and never written to disk: [{name (bare file name), size, b64}] for the
+   * `names` that exist. A single file over `entryBytes` is left out. {tooLarge: true} if the files add up to more than
+   * `totalBytes` (ask for fewer names); null if it is not a zip, cannot be read, or this phone cannot do it.
    */
   async unzipEntries(
     uri: string,
-    limits?: {entries?: number; entryBytes?: number; totalBytes?: number},
+    names: string[],
+    limits?: {entryBytes?: number; totalBytes?: number},
   ): Promise<{name: string; size: number; b64: string}[] | {tooLarge: true} | null> {
     if (!Native) {
       return null;
     }
     try {
       return (
-        (await Native.unzipEntries(
-          uri,
-          limits?.entries ?? 60,
-          limits?.entryBytes ?? 1_000_000,
-          limits?.totalBytes ?? 12_000_000,
-        )) ?? null
+        (await Native.unzipEntries(uri, names, limits?.entryBytes ?? 4_000_000, limits?.totalBytes ?? 12_000_000)) ??
+        null
       );
     } catch (e) {
       return (e as {code?: string}).code === 'TOO_LARGE' ? {tooLarge: true} : null;
@@ -346,6 +363,12 @@ export const mediaFiles = {
     Native ? Native.writeChunk(path, offset, b64).catch(() => false) : Promise.resolve(false),
   info: (path: string) =>
     Native ? Native.fileInfo(path).catch(() => ({exists: false, size: 0})) : Promise.resolve({exists: false, size: 0}),
+  /** The file:// address of a picture kept in the cache folder under this name, or null. */
+  cachedPicture: (name: string): Promise<string | null> =>
+    Native ? Native.cachedPicture(name).catch(() => null) : Promise.resolve(null),
+  /** Keep a picture (base64) as a file in the cache folder and get its file:// address (null if that is not possible). */
+  cachePicture: (name: string, b64: string): Promise<string | null> =>
+    Native ? Native.cachePicture(name, b64).catch(() => null) : Promise.resolve(null),
   copy: (path: string): Promise<string | null> =>
     Native ? Native.copyFile(path).catch(() => null) : Promise.resolve(null),
   remove: (path: string) => (Native ? Native.deleteFile(path).catch(() => false) : Promise.resolve(false)),

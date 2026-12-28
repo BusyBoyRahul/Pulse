@@ -3,7 +3,6 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated as RNAnimated,
   FlatList,
-  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -32,6 +31,7 @@ import {OnlinePictures} from './OnlinePictures';
 import {Popover, PopoverDivider, PopoverItem} from './Popover';
 import {Pressy} from './Pressy';
 import {Sheet} from './Sheet';
+import {StoredImage} from './StoredImage';
 import {TextField} from './TextField';
 import {Txt} from './Text';
 
@@ -87,7 +87,7 @@ function Pic({kind, id, mime, style}: {kind: 'sticker' | 'gif'; id: string; mime
   }, [kind, id]);
   return data ? (
     <Animated.View entering={FadeIn.duration(140)} style={style}>
-      <Image source={{uri: `data:${mime};base64,${data}`}} style={styles.fill} resizeMode="contain" />
+      <StoredImage id={`${kind}-${id}`} mime={mime} b64={data} style={styles.fill} resizeMode="contain" />
     </Animated.View>
   ) : (
     <View style={[style, styles.loading]} />

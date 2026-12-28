@@ -22,7 +22,8 @@ describe('sticker and share helpers without the native module', () => {
     expect(await media.readUri('content://x/1', 1000)).toBeNull();
     expect(await media.fitSticker('AAAA', 512, 1000)).toBeNull();
     expect(await media.takeShared()).toEqual([]);
-    expect(await media.unzipEntries('content://x/pack.zip')).toBeNull();
+    expect(await media.unzipEntries('content://x/pack.zip', ['a.webp'])).toBeNull();
+    expect(await media.zipList('content://x/pack.zip')).toBeNull();
     expect(await media.shareFile('/files/a.pulsestickers', 'application/json', 'Share pack')).toBe(false);
     const off = media.onShared(() => {});
     expect(typeof off).toBe('function');
@@ -77,7 +78,20 @@ describe('sticker and share helpers with the native module', () => {
     ]);
   });
 
-  it('unzips with default limits, maps TOO_LARGE to {tooLarge: true}, other failures to null', async () => {
+  it('lists a zip, maps TOO_LARGE to {tooLarge: true}, other failures to null', async () => {
+    const files = [{name: 'a.webp', size: 3}];
+    const zipList = jest
+      .fn()
+      .mockResolvedValueOnce(files)
+      .mockRejectedValueOnce(Object.assign(new Error('big'), {code: 'TOO_LARGE'}))
+      .mockRejectedValueOnce(Object.assign(new Error('nope'), {code: 'NOT_A_ZIP'}));
+    const media = load({zipList});
+    expect(await media.zipList('content://x/pack.zip')).toEqual(files);
+    expect(await media.zipList('content://x/pack.zip')).toEqual({tooLarge: true});
+    expect(await media.zipList('content://x/pack.zip')).toBeNull();
+  });
+
+  it('unzips the named files with default limits, maps TOO_LARGE to {tooLarge: true}, other failures to null', async () => {
     const entries = [{name: 'a.webp', size: 3, b64: 'UklG'}];
     const unzipEntries = jest
       .fn()
@@ -87,13 +101,13 @@ describe('sticker and share helpers with the native module', () => {
       .mockRejectedValueOnce(Object.assign(new Error('refused'), {code: 'NO_ACCESS'}))
       .mockResolvedValueOnce([]);
     const media = load({unzipEntries});
-    expect(await media.unzipEntries('content://x/pack.zip')).toEqual(entries);
-    expect(unzipEntries).toHaveBeenLastCalledWith('content://x/pack.zip', 60, 1_000_000, 12_000_000);
-    expect(await media.unzipEntries('content://x/pack.zip')).toEqual({tooLarge: true});
-    expect(await media.unzipEntries('content://x/pack.zip')).toBeNull();
-    expect(await media.unzipEntries('content://x/pack.zip')).toBeNull();
-    expect(await media.unzipEntries('file:///a.zip', {entries: 5, entryBytes: 10, totalBytes: 100})).toEqual([]);
-    expect(unzipEntries).toHaveBeenLastCalledWith('file:///a.zip', 5, 10, 100);
+    expect(await media.unzipEntries('content://x/pack.zip', ['a.webp'])).toEqual(entries);
+    expect(unzipEntries).toHaveBeenLastCalledWith('content://x/pack.zip', ['a.webp'], 4_000_000, 12_000_000);
+    expect(await media.unzipEntries('content://x/pack.zip', ['a.webp'])).toEqual({tooLarge: true});
+    expect(await media.unzipEntries('content://x/pack.zip', ['a.webp'])).toBeNull();
+    expect(await media.unzipEntries('content://x/pack.zip', ['a.webp'])).toBeNull();
+    expect(await media.unzipEntries('file:///a.zip', ['b.png'], {entryBytes: 10, totalBytes: 100})).toEqual([]);
+    expect(unzipEntries).toHaveBeenLastCalledWith('file:///a.zip', ['b.png'], 10, 100);
   });
 
   it('shares a file through Android and reports false when it fails', async () => {

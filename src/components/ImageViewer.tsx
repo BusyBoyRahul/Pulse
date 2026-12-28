@@ -1,7 +1,6 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useState} from 'react';
 import {
-  Image,
   Keyboard,
   Modal,
   Pressable,
@@ -25,6 +24,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, themeInfo} from '@/theme/theme';
 import {notifier} from '@/services/notifier';
 import {Icon, IconName} from './Icon';
+import {StoredImage, anonId} from './StoredImage';
 import {Txt} from './Text';
 
 type Props = {
@@ -221,7 +221,13 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
         <GestureDetector gesture={gesture}>
           <Animated.View style={[{width, height}, photoStyle]}>
             {image ? (
-              <Image source={{uri: `data:image/jpeg;base64,${image}`}} style={{width, height}} resizeMode="contain" />
+              <StoredImage
+                id={anonId(image)}
+                mime="image/jpeg"
+                b64={image}
+                style={{width, height}}
+                resizeMode="contain"
+              />
             ) : null}
           </Animated.View>
         </GestureDetector>
@@ -289,8 +295,10 @@ export function ImageViewer({image, caption, onClose, onSave, actions, onReply, 
                       accessibilityLabel={`Photo ${i + 1}`}
                       style={[styles.thumb, i === gallery.index && styles.thumbOn]}
                     >
-                      <Image
-                        source={{uri: `data:image/jpeg;base64,${img}`}}
+                      <StoredImage
+                        id={anonId(img)}
+                        mime="image/jpeg"
+                        b64={img}
                         style={styles.thumbImg}
                         resizeMode="cover"
                       />

@@ -3,7 +3,7 @@ import React, {useMemo, useState} from 'react';
 import {FlatList, Image, Linking, Pressable, StyleSheet, ToastAndroid, View, useWindowDimensions} from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
 
-import {Screen, Txt, Icon, IconTile, ImageViewer} from '@/components';
+import {Screen, Txt, Icon, IconTile, ImageViewer, StoredImage} from '@/components';
 import {colors, radius, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
@@ -122,8 +122,10 @@ export default function MediaGalleryScreen() {
               accessibilityLabel={item.kind === 'video' ? 'Video' : 'Photo'}
             >
               {item.kind === 'photo' ? (
-                <Image
-                  source={{uri: `data:image/jpeg;base64,${item.image}`}}
+                <StoredImage
+                  id={item.id}
+                  mime="image/jpeg"
+                  b64={item.image}
                   style={StyleSheet.absoluteFill}
                   resizeMode="cover"
                   resizeMethod="resize"

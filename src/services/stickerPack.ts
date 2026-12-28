@@ -1,15 +1,24 @@
 import naclUtil from 'tweetnacl-util';
 import {mediaFiles} from '@/services/mediaFiles';
 import {STICKER_DIM} from '@/services/stickerFlow';
-import {MAX_PER_PACK, MAX_STICKER_CHARS, StickerPack, isStickerMime, useStickerStore} from '@/store/stickerStore';
+import {
+  MAX_PACKS,
+  MAX_PER_PACK,
+  MAX_STICKER_CHARS,
+  StickerPack,
+  fitsAsSticker,
+  isAnimatedWebp,
+  useStickerStore,
+} from '@/store/stickerStore';
 
 /**
  * Sticker packs as files: save a pack, share it through Android, bring one in. Everything here is on the phone; no account
  * or server is involved.
  *
  *  - A Pulse pack is a small text file, `Name.pulsestickers`: JSON with the pack's name and every sticker's picture.
- *  - A WhatsApp pack (`.wastickers`) is a ZIP with `title.txt` and WebP stickers; a plain ZIP of pictures works too. This is
- *    how stickers from WhatsApp, Telegram and other apps come in: share or save the pack as a file and open it in Pulse.
+ *  - A WhatsApp pack (`.wastickers`) is a ZIP with `title.txt` (or `contents.json`) and WebP stickers; a plain ZIP of
+ *    pictures works too. This is how stickers from WhatsApp, Telegram and other apps come in: share or save the pack as a
+ *    file and open it in Pulse. Any size: a pack is read in small groups and split into packs of 30 stickers.
  */
 export const PACK_EXT = '.pulsestickers';
 const FORMAT = 'pulse-stickers';
@@ -17,7 +26,7 @@ const FORMAT = 'pulse-stickers';
 export type PackPicture = {data: string; mime: string};
 export type PackFile = {name: string; pictures: PackPicture[]};
 
-const MAX_FILE_BYTES = 12_000_000;
+const MAX_FILE_BYTES = 32_000_000;
 
 /** Make a safe file name from a pack's name. */
 export const fileNameFor = (name: string): string =>
@@ -54,11 +63,10 @@ export function decodePack(text: string): PackFile | null {
     if (
       s &&
       typeof s.m === 'string' &&
-      isStickerMime(s.m) &&
       typeof s.d === 'string' &&
       s.d.length > 0 &&
-      s.d.length <= MAX_STICKER_CHARS &&
-      /^[A-Za-z0-9+/=]+$/.test(s.d)
+      /^[A-Za-z0-9+/=]+$/.test(s.d) &&
+      fitsAsSticker(s.d, s.m)
     ) {
       pictures.push({data: s.d, mime: s.m});
     }
@@ -68,43 +76,124 @@ export function decodePack(text: string): PackFile | null {
 }
 
 const IMAGE = /\.(webp|png)$/i;
+/** A pack's own icon (WhatsApp's tray image): not a sticker. */
+const TRAY = /(^|[^a-z])tray([^a-z]|$)/i;
+/** One sticker file may be this big (it is shrunk to fit if needed); bigger ones are left out. */
+const ENTRY_MAX = 4_000_000;
+/** Stickers are read out of a ZIP in groups of at most this many bytes, so a big pack never fills the phone's memory. */
+const GROUP_BYTES = 8_000_000;
+/** How many stickers make up the cover picture of a pack. */
+const COVERS = 4;
 
-/**
- * A pack from the entries of a ZIP (a WhatsApp `.wastickers` or any ZIP of pictures): its name comes from `title.txt`,
- * else the file's name. The tray icon (`tray…`) is left out. Only WebP and PNG count as stickers.
- */
-export function packFromZip(entries: {name: string; b64: string}[], fileName: string): PackFile | null {
-  const title = entries.find(e => e.name.toLowerCase() === 'title.txt');
-  let name = '';
-  if (title) {
-    try {
-      name = naclUtil.encodeUTF8(naclUtil.decodeBase64(title.b64)).trim();
-    } catch {
-      name = '';
+export type ZipFile = {name: string; size: number};
+export type ZipSticker = {name: string; mime: 'image/webp' | 'image/png'; size: number};
+
+/** The small text files of a pack worth reading: `title.txt` and WhatsApp's `contents.json`. */
+export const zipTextNames = (list: ZipFile[]): string[] =>
+  list.filter(f => /^(title\.txt|contents\.json)$/i.test(f.name) && f.size <= 200_000).map(f => f.name);
+
+/** "2.webp" before "10.webp". */
+const natural = (name: string): string => name.toLowerCase().replace(/\d+/g, d => d.padStart(9, '0'));
+
+/** What WhatsApp's `contents.json` says about the first pack in it: its name, its icon file and its stickers in order. */
+function readContents(text: string | undefined): {name: string; tray: string; order: string[]} {
+  const none = {name: '', tray: '', order: [] as string[]};
+  if (!text) {
+    return none;
+  }
+  try {
+    const p = (JSON.parse(text) as {sticker_packs?: unknown}).sticker_packs;
+    const first = (Array.isArray(p) ? p[0] : null) as {
+      name?: unknown;
+      tray_image_file?: unknown;
+      stickers?: unknown;
+    } | null;
+    if (!first) {
+      return none;
     }
+    const order = Array.isArray(first.stickers)
+      ? (first.stickers as {image_file?: unknown}[]).flatMap(s =>
+          typeof s?.image_file === 'string' ? [s.image_file] : [],
+        )
+      : [];
+    return {
+      name: typeof first.name === 'string' ? first.name.trim() : '',
+      tray: typeof first.tray_image_file === 'string' ? first.tray_image_file : '',
+      order,
+    };
+  } catch {
+    return none;
   }
-  if (!name) {
-    name = fileName
-      .replace(/\.[^.]+$/, '')
-      .replace(/[_-]+/g, ' ')
-      .trim();
-  }
-  const pictures: PackPicture[] = entries
-    .filter(e => IMAGE.test(e.name) && !/^tray/i.test(e.name))
-    .slice(0, MAX_PER_PACK)
-    .map(e => ({data: e.b64, mime: /\.png$/i.test(e.name) ? 'image/png' : 'image/webp'}));
-  return pictures.length > 0 ? {name: name.slice(0, 30) || 'Stickers', pictures} : null;
 }
 
-export type ImportResult = {ok: true; name: string; saved: number; packId: string} | {ok: false; message: string};
+/**
+ * A pack from the file list of a ZIP (a WhatsApp `.wastickers` or any ZIP of pictures) and its small text files (keyed by
+ * lower-case file name): its name comes from `title.txt`, else `contents.json`, else the file's name. The pack's own icon
+ * is left out; only WebP and PNG count as stickers. They keep WhatsApp's order when `contents.json` gives one, else go by
+ * file name (1, 2, … 10). null when there are no stickers.
+ */
+export function planZip(
+  list: ZipFile[],
+  fileName: string,
+  texts: Record<string, string>,
+): {name: string; stickers: ZipSticker[]} | null {
+  const contents = readContents(texts['contents.json']);
+  const names = [
+    texts['title.txt']?.trim(),
+    contents.name,
+    fileName
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim(),
+  ];
+  const name = (names.find(n => !!n) ?? '').slice(0, 30);
+  const rank = new Map(contents.order.map((n, i) => [n.replace(/^.*\//, ''), i]));
+  const stickers: ZipSticker[] = list
+    .filter(
+      f => IMAGE.test(f.name) && !TRAY.test(f.name) && f.name !== contents.tray && f.size > 0 && f.size <= ENTRY_MAX,
+    )
+    .map(f => ({
+      name: f.name,
+      size: f.size,
+      mime: /\.png$/i.test(f.name) ? ('image/png' as const) : ('image/webp' as const),
+    }))
+    .sort(
+      (a, b) => (rank.get(a.name) ?? 1e9) - (rank.get(b.name) ?? 1e9) || (natural(a.name) < natural(b.name) ? -1 : 1),
+    );
+  return stickers.length > 0 ? {name: name || 'Stickers', stickers} : null;
+}
+
+export type ImportResult =
+  | {ok: true; name: string; saved: number; packId: string; packs: number; of: number; still?: number}
+  | {ok: false; message: string};
+
+/** What to tell the person after an import. */
+export function importedText(r: ImportResult): string {
+  if (!r.ok) {
+    return r.message;
+  }
+  const n = `${r.saved} sticker${r.saved === 1 ? '' : 's'}`;
+  const still = r.still ? ` · ${r.still} too big to keep moving` : '';
+  if (r.of <= 1) {
+    return `Added “${r.name}” · ${n}${still}`;
+  }
+  return r.packs === r.of
+    ? `Added “${r.name}” · ${n} in ${r.packs} packs${still}`
+    : `Added ${r.packs} of ${r.of} packs of “${r.name}” · ${n}. The rest could not be saved${still}`;
+}
 
 /** Keep what a pack file holds as a new pack. Pictures too big for a sticker are shrunk; the rest are skipped. */
 export async function addPackFile(file: PackFile): Promise<ImportResult> {
   const fitted: PackPicture[] = [];
+  let still = 0;
   for (const p of file.pictures) {
-    if (p.data.length <= MAX_STICKER_CHARS && isStickerMime(p.mime)) {
+    if (fitsAsSticker(p.data, p.mime)) {
       fitted.push(p);
     } else {
+      // An animated sticker that is too big can only be kept as a still picture.
+      if (isAnimatedWebp(p.data)) {
+        still += 1;
+      }
       const made = await mediaFiles.fitSticker(p.data, STICKER_DIM, MAX_STICKER_CHARS);
       if (made) {
         fitted.push({data: made.b64, mime: made.mime});
@@ -113,19 +202,169 @@ export async function addPackFile(file: PackFile): Promise<ImportResult> {
   }
   const r = await useStickerStore.getState().addPack(file.name, fitted);
   return r
-    ? {ok: true, name: file.name, saved: r.saved, packId: r.id}
+    ? {ok: true, name: file.name, saved: r.saved, packId: r.id, packs: 1, of: 1, still}
     : {ok: false, message: 'No stickers could be added'};
 }
 
 const decodeText = (b64: string): string => naclUtil.encodeUTF8(naclUtil.decodeBase64(b64));
 
+/** A pack that was opened from a file, ready to be shown and then added. */
+export type OpenedPack = {
+  name: string;
+  /** How many stickers it will add. */
+  count: number;
+  /** How many packs they make: a pack holds 30 stickers, so a big one is split ("Name 1/3"…). */
+  parts: number;
+  /** The first stickers (up to 4), to show as the pack's cover. */
+  covers: PackPicture[];
+  /** Keep it. `onProgress(done, total)` says how far it is. Says in words what happened when it fails. */
+  add: (onProgress?: (done: number, total: number) => void) => Promise<ImportResult>;
+};
+export type OpenResult = {ok: true; pack: OpenedPack} | {ok: false; message: string};
+
+/** The name of part `i` (0-based) of `parts`: "Cats", or "Cats 2/4", always within the 30 letters a pack name may have. */
+export function partName(name: string, i: number, parts: number): string {
+  if (parts <= 1) {
+    return name;
+  }
+  const tail = ` ${i + 1}/${parts}`;
+  return name.slice(0, 30 - tail.length).trimEnd() + tail;
+}
+
+/** Split into runs of at most `max` items. */
+const chunk = <T>(items: T[], max: number): T[][] => {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += max) {
+    out.push(items.slice(i, i + max));
+  }
+  return out;
+};
+
+/** Split into runs that stay under GROUP_BYTES in size (a single file is never split). */
+const groupBySize = (items: ZipSticker[]): ZipSticker[][] => {
+  const out: ZipSticker[][] = [];
+  let bytes = 0;
+  for (const s of items) {
+    if (out.length === 0 || bytes + s.size > GROUP_BYTES) {
+      out.push([]);
+      bytes = 0;
+    }
+    out[out.length - 1].push(s);
+    bytes += s.size;
+  }
+  return out;
+};
+
+/** Read some stickers out of a ZIP, in the order asked. null when it cannot be read. */
+async function readStickers(uri: string, wanted: ZipSticker[]): Promise<PackPicture[] | null> {
+  const got = await mediaFiles.unzipEntries(
+    uri,
+    wanted.map(s => s.name),
+  );
+  if (!got || 'tooLarge' in got) {
+    return null;
+  }
+  const byName = new Map(got.map(e => [e.name, e.b64]));
+  return wanted.flatMap(s => {
+    const data = byName.get(s.name);
+    return data ? [{data, mime: s.mime}] : [];
+  });
+}
+
+/** Is there room for `parts` more packs? Says in words if not. */
+function roomFor(parts: number): string | null {
+  const room = MAX_PACKS - useStickerStore.getState().packs.length;
+  if (room >= parts) {
+    return null;
+  }
+  return parts === 1
+    ? `You already have ${MAX_PACKS} sticker packs. Delete one to add another`
+    : `This pack makes ${parts} packs but there is room for ${Math.max(room, 0)} more. Delete some packs first`;
+}
+
+async function openZip(uri: string, fileName: string): Promise<OpenResult> {
+  const list = await mediaFiles.zipList(uri);
+  if (!list) {
+    return {ok: false, message: 'Couldn’t open that file'};
+  }
+  if ('tooLarge' in list) {
+    return {ok: false, message: 'That file is too big to be a sticker pack'};
+  }
+  const texts: Record<string, string> = {};
+  const textNames = zipTextNames(list);
+  const small = textNames.length > 0 ? await mediaFiles.unzipEntries(uri, textNames) : null;
+  if (small && !('tooLarge' in small)) {
+    for (const e of small) {
+      try {
+        texts[e.name.toLowerCase()] = decodeText(e.b64);
+      } catch {
+        // a text file that is not text: ignored
+      }
+    }
+  }
+  const plan = planZip(list, fileName, texts);
+  if (!plan) {
+    return {
+      ok: false,
+      message: list.some(f => /\.(webm|mp4|tgs)$/i.test(f.name))
+        ? 'Those are video stickers (.webm). Pulse can only keep picture stickers (WebP or PNG)'
+        : 'No stickers found in that file',
+    };
+  }
+  const parts = chunk(plan.stickers, MAX_PER_PACK);
+  const full = roomFor(parts.length);
+  if (full) {
+    return {ok: false, message: full};
+  }
+  const covers = await readStickers(uri, plan.stickers.slice(0, COVERS));
+  if (!covers || covers.length === 0) {
+    return {ok: false, message: 'Couldn’t open that file'};
+  }
+  return {
+    ok: true,
+    pack: {
+      name: plan.name,
+      count: plan.stickers.length,
+      parts: parts.length,
+      covers,
+      add: async onProgress => {
+        let saved = 0;
+        let still = 0;
+        let packs = 0;
+        let first = '';
+        let done = 0;
+        for (let p = 0; p < parts.length; p++) {
+          const pictures: PackPicture[] = [];
+          for (const group of groupBySize(parts[p])) {
+            const read = await readStickers(uri, group);
+            pictures.push(...(read ?? []));
+            done += group.length;
+            onProgress?.(done, plan.stickers.length);
+          }
+          const r = await addPackFile({name: partName(plan.name, p, parts.length), pictures});
+          if (r.ok) {
+            saved += r.saved;
+            still += r.still ?? 0;
+            packs += 1;
+            first = first || r.packId;
+          }
+        }
+        return packs > 0
+          ? {ok: true, name: plan.name, saved, packId: first, packs, of: parts.length, still}
+          : {ok: false, message: 'No stickers could be added'};
+      },
+    },
+  };
+}
+
 /**
- * Open a pack file from a place on the phone (`content://`, `file://`) and add it. `name` is the file's name, which tells
- * the kinds apart. Says in words what happened when it fails.
+ * Open a pack file from a place on the phone (`content://`, `file://`) so it can be shown (name, cover, how many) before it
+ * is added. `name` is the file's name, which tells the kinds apart. Says in words what happened when it fails. Nothing is
+ * kept until `add()`.
  */
-export async function importPackFrom(uri: string, name: string): Promise<ImportResult> {
-  const lower = name.toLowerCase();
-  if (lower.endsWith(PACK_EXT)) {
+export async function openPackFrom(uri: string, name: string): Promise<OpenResult> {
+  useStickerStore.getState().hydrate();
+  if (name.toLowerCase().endsWith(PACK_EXT)) {
     const r = await mediaFiles.readUri(uri, MAX_FILE_BYTES);
     if (!r) {
       return {ok: false, message: 'Couldn’t open that file'};
@@ -139,17 +378,26 @@ export async function importPackFrom(uri: string, name: string): Promise<ImportR
     } catch {
       file = null;
     }
-    return file ? addPackFile(file) : {ok: false, message: 'That is not a Pulse sticker pack'};
+    if (!file) {
+      return {ok: false, message: 'That is not a Pulse sticker pack'};
+    }
+    const full = roomFor(1);
+    if (full) {
+      return {ok: false, message: full};
+    }
+    const pack = file;
+    return {
+      ok: true,
+      pack: {
+        name: pack.name,
+        count: pack.pictures.length,
+        parts: 1,
+        covers: pack.pictures.slice(0, COVERS),
+        add: () => addPackFile(pack),
+      },
+    };
   }
-  const entries = await mediaFiles.unzipEntries(uri);
-  if (!entries) {
-    return {ok: false, message: 'Couldn’t open that file'};
-  }
-  if ('tooLarge' in entries) {
-    return {ok: false, message: 'That pack is too big'};
-  }
-  const file = packFromZip(entries, name);
-  return file ? addPackFile(file) : {ok: false, message: 'No stickers found in that file'};
+  return openZip(uri, name);
 }
 
 /** Write a pack to a file in Pulse's own folder, ready to be saved or shared. Returns where, or null. */

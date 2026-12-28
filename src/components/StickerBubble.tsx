@@ -1,6 +1,6 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useMemo, useState} from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, ToastAndroid, View, useWindowDimensions} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, ToastAndroid, View, useWindowDimensions} from 'react-native';
 import {colors, radius, spacing} from '@/theme/theme';
 import type {ChatMessage} from '@/types';
 import {DEFAULT_PACK_NAME, isStickerMime, useStickerStore} from '@/store/stickerStore';
@@ -9,6 +9,7 @@ import {Button} from './Button';
 import {Chip} from './Chip';
 import {Icon} from './Icon';
 import {Sheet} from './Sheet';
+import {StoredImage} from './StoredImage';
 import {Txt} from './Text';
 
 /** Long-press and tap-while-selecting, the same hooks the photo bubbles get from the chat screen. */
@@ -18,8 +19,7 @@ type Press = {selecting: boolean; toggle: () => void; longPress: () => void};
 const stickerSize = (screenW: number) => Math.min(240, Math.round(screenW * 0.52));
 const gifWidth = (screenW: number) => Math.min(320, Math.round(screenW * 0.76));
 
-const uriOf = (m: ChatMessage) =>
-  `data:${m.mime ?? (m.media === 'gif' ? 'image/gif' : 'image/webp')};base64,${m.image}`;
+const mimeOf = (m: ChatMessage) => m.mime ?? (m.media === 'gif' ? 'image/gif' : 'image/webp');
 
 /**
  * A sticker or a GIF in a chat. A sticker has no bubble around it, so its see-through parts show the wallpaper; a GIF
@@ -68,8 +68,10 @@ export function StickerBubble({
       accessibilityLabel={gif ? 'GIF' : 'Sticker'}
       style={[{width: w, height: h}, gif && styles.gif]}
     >
-      <Image
-        source={{uri: uriOf(msg)}}
+      <StoredImage
+        id={msg.id}
+        mime={mimeOf(msg)}
+        b64={msg.image}
         style={styles.fill}
         resizeMode={gif ? 'cover' : 'contain'}
         onLoad={e => {
@@ -137,7 +139,9 @@ export function StickerPackCard({members, press}: {members: ChatMessage[]; press
       <View style={styles.preview}>
         {members.slice(0, 8).map(m => (
           <View key={m.id} style={styles.thumb}>
-            {m.image ? <Image source={{uri: uriOf(m)}} style={styles.fill} resizeMode="contain" /> : null}
+            {m.image ? (
+              <StoredImage id={m.id} mime={mimeOf(m)} b64={m.image} style={styles.fill} resizeMode="contain" />
+            ) : null}
           </View>
         ))}
       </View>
@@ -194,7 +198,7 @@ export function PictureSheet({msg, onClose}: {msg: ChatMessage | null; onClose: 
             {height: Math.min(440, Math.round(screenH * 0.5)), width: Math.min(screenW - 64, 440)},
           ]}
         >
-          <Image source={{uri: uriOf(msg)}} style={styles.fill} resizeMode="contain" />
+          <StoredImage id={msg.id} mime={mimeOf(msg)} b64={msg.image} style={styles.fill} resizeMode="contain" />
         </View>
       ) : null}
       {!gif && packs.length > 1 ? (

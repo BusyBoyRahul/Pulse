@@ -1,10 +1,11 @@
 import {themedStyles} from '@/theme/themed';
 import React from 'react';
-import {Image, Pressable, StyleSheet, View, ViewStyle} from 'react-native';
+import {Pressable, StyleSheet, View, ViewStyle} from 'react-native';
 import {colors} from '@/theme/theme';
 import type {ChatMessage} from '@/types';
 import {SpoilerDust} from './DustField';
 import {Icon} from './Icon';
+import {StoredImage} from './StoredImage';
 import {Txt} from './Text';
 
 type Props = {
@@ -107,8 +108,10 @@ export function AlbumGrid({
           >
             {m?.image ? (
               <>
-                <Image
-                  source={{uri: `data:image/jpeg;base64,${m.image}`}}
+                <StoredImage
+                  id={m.id}
+                  mime="image/jpeg"
+                  b64={m.image}
                   style={StyleSheet.absoluteFill}
                   resizeMode="cover"
                   blurRadius={hidden ? 40 : 0}

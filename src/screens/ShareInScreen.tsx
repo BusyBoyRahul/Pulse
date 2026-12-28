@@ -1,17 +1,17 @@
 import {themedStyles} from '@/theme/themed';
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {Image, ScrollView, StyleSheet, ToastAndroid, View} from 'react-native';
 import {RouteProp, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {Avatar, Button, Chip, Pressy, Screen, Sheet, Txt} from '@/components';
+import {Avatar, Button, Chip, PackCard, Pressy, ProgressBar, Screen, Sheet, Txt} from '@/components';
 import {colors, radius, spacing} from '@/theme/theme';
 import type {RootStackParamList} from '@/navigation/types';
 import {mediaFiles} from '@/services/mediaFiles';
 import {STICKER_DIM, saveMany} from '@/services/stickerFlow';
-import {importPackFrom} from '@/services/stickerPack';
+import {importedText, openPackFrom, OpenResult} from '@/services/stickerPack';
 import {
   DEFAULT_PACK_NAME,
-  isStickerMime,
+  fitsAsSticker,
   MAX_GIF_CHARS,
   MAX_STICKER_CHARS,
   useStickerStore,
@@ -37,7 +37,7 @@ export default function ShareInScreen() {
   const nav = useNavigation<Nav>();
   const {items: shared} = useRoute<RouteProp<RootStackParamList, 'ShareIn'>>().params;
   // A sticker pack file (a Pulse pack, a WhatsApp pack or a ZIP of stickers) is added whole; pictures are handled one by one.
-  const packFiles = shared.filter(i => /.(pulsestickers|wastickers|zip)$/i.test(i.name ?? ''));
+  const packFiles = useMemo(() => shared.filter(i => /.(pulsestickers|wastickers|zip)$/i.test(i.name ?? '')), [shared]);
   const items = shared.filter(i => !packFiles.includes(i));
   const packs = useStickerStore(s => s.packs);
   const groups = useGroupsStore(s => s.groups);
@@ -47,6 +47,20 @@ export default function ShareInScreen() {
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [asSticker, setAsSticker] = useState(false);
+  // Each pack file is opened first, so its cover, name and size show before anything is added.
+  const [opened, setOpened] = useState<Record<string, OpenResult>>({});
+  const [progress, setProgress] = useState<{done: number; total: number} | null>(null);
+  useEffect(() => {
+    // Saved packs must be loaded before anything is added, or the new pack would replace them.
+    useStickerStore.getState().hydrate();
+    let alive = true;
+    packFiles.forEach(f => {
+      void openPackFrom(f.uri, f.name ?? '').then(r => alive && setOpened(o => ({...o, [f.uri]: r})));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [packFiles]);
 
   const target = pack ?? packs.find(p => p.name === DEFAULT_PACK_NAME)?.id ?? packs[0]?.id;
   const gifs = items.filter(i => i.mime === 'image/gif');
@@ -74,11 +88,16 @@ export default function ShareInScreen() {
     nav.goBack();
   };
 
-  const addPack = async (file: {uri: string; name?: string}) => {
+  const addPack = async (file: {uri: string}) => {
+    const o = opened[file.uri];
+    if (!o?.ok) {
+      return;
+    }
     setBusy(true);
-    const r = await importPackFrom(file.uri, file.name ?? '');
+    const r = await o.pack.add((done, total) => setProgress({done, total}));
     setBusy(false);
-    toast(r.ok ? `Added “${r.name}” · ${r.saved} sticker${r.saved === 1 ? '' : 's'}` : r.message);
+    setProgress(null);
+    toast(importedText(r));
     if (r.ok) {
       nav.replace('StickerManager');
     }
@@ -102,7 +121,7 @@ export default function ShareInScreen() {
           }
           let data = r.b64;
           let mime = r.mime;
-          if (!isStickerMime(mime) || data.length > MAX_STICKER_CHARS) {
+          if (!fitsAsSticker(data, mime)) {
             const made = await mediaFiles.fitSticker(data, STICKER_DIM, MAX_STICKER_CHARS);
             if (!made) {
               continue;
@@ -123,7 +142,7 @@ export default function ShareInScreen() {
   };
 
   return (
-    <Screen scroll>
+    <Screen scroll edges={['left', 'right']} bottomClear={false}>
       <Txt variant="title">
         {items.length === 0
           ? packFiles.length === 1
@@ -133,13 +152,15 @@ export default function ShareInScreen() {
             ? 'Shared picture'
             : `${items.length} shared pictures`}
       </Txt>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-        {items.slice(0, 12).map(it => (
-          <View key={it.uri} style={styles.thumb}>
-            <Image source={{uri: it.uri}} style={styles.fill} resizeMode="contain" />
-          </View>
-        ))}
-      </ScrollView>
+      {items.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+          {items.slice(0, 12).map(it => (
+            <View key={it.uri} style={styles.thumb}>
+              <Image source={{uri: it.uri}} style={styles.fill} resizeMode="contain" />
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
 
       {others.length > 0 && packs.length > 1 ? (
         <>
@@ -155,14 +176,38 @@ export default function ShareInScreen() {
       ) : null}
 
       <View style={styles.actions}>
-        {packFiles.map(f => (
-          <Button
-            key={f.uri}
-            label={packFiles.length === 1 ? 'Add this sticker pack' : `Add ${f.name || 'pack'}`}
-            loading={busy}
-            onPress={() => void addPack(f)}
-          />
-        ))}
+        {packFiles.map(f => {
+          const o = opened[f.uri];
+          return (
+            <View key={f.uri} style={styles.packBox}>
+              {!o ? (
+                <ProgressBar label={`Reading ${f.name || 'the pack'}…`} />
+              ) : o.ok ? (
+                <>
+                  <PackCard name={o.pack.name} count={o.pack.count} parts={o.pack.parts} covers={o.pack.covers} />
+                  {busy ? (
+                    <ProgressBar
+                      value={progress ? progress.done / progress.total : undefined}
+                      label={progress ? `Adding ${progress.done} of ${progress.total}` : 'Starting…'}
+                    />
+                  ) : null}
+                  <Button
+                    label={o.pack.parts > 1 ? `Add ${o.pack.parts} packs` : 'Add this pack'}
+                    loading={busy}
+                    onPress={() => void addPack(f)}
+                  />
+                </>
+              ) : (
+                <>
+                  <Txt variant="bodyStrong">{f.name || 'Sticker pack'}</Txt>
+                  <Txt variant="caption" tone="secondary">
+                    {o.message}
+                  </Txt>
+                </>
+              )}
+            </View>
+          );
+        })}
         {others.length > 0 ? (
           <Button
             label={others.length === 1 ? 'Add to my stickers' : `Add ${others.length} to my stickers`}
@@ -246,6 +291,14 @@ const styles = themedStyles(() =>
     },
     chips: {gap: spacing.sm, paddingVertical: spacing.sm},
     actions: {gap: spacing.sm, marginTop: spacing.lg},
+    packBox: {
+      gap: spacing.md,
+      padding: spacing.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     asRow: {flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm},
     chatList: {maxHeight: 320},
     chatRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm},

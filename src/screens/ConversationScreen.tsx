@@ -72,7 +72,7 @@ import {
   AlbumGrid,
   HeaderSearchField,
   DustField,
-  DustImage,
+  StoredDustImage,
   SpoilerDust,
   StickyAvatars,
   StickerBubble,
@@ -283,6 +283,8 @@ export default function ConversationScreen() {
   const {params} = useRoute<ConvRoute>();
   const {conversationId, kind} = params;
   const {width: screenW, height: windowH} = useWindowDimensions();
+  // The space the chat really has: it shrinks when the keyboard is up, so a pulled-up panel never grows under the header.
+  const [areaH, setAreaH] = useState(0);
 
   const messages = useChatStore(s => s.byConversation[conversationId] ?? []);
   const reactions = useChatStore(s => s.reactions);
@@ -2330,7 +2332,7 @@ export default function ConversationScreen() {
     attachOpen && !editing ? (
       <AttachPanel
         height={kbHeight}
-        maxHeight={Math.max(kbHeight + 80, windowH - headerHeight - 8)}
+        maxHeight={Math.max(kbHeight, (areaH || windowH) - headerHeight - 8)}
         expanded={attachExpanded}
         onExpandedChange={setAttachExpanded}
         onClose={() => setAttachOpen(false)}
@@ -2356,7 +2358,7 @@ export default function ConversationScreen() {
     chatPanel && !editing ? (
       <ChatPanel
         height={kbHeight}
-        maxHeight={Math.max(kbHeight + 80, windowH - headerHeight - 150)}
+        maxHeight={Math.max(kbHeight, (areaH || windowH) - headerHeight - 150)}
         expanded={chatExpanded}
         onExpandedChange={setChatExpanded}
         onClose={() => setChatPanel(null)}
@@ -2383,6 +2385,7 @@ export default function ConversationScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={headerHeight}
+        onLayout={e => setAreaH(e.nativeEvent.layout.height)}
       >
         <Screen padded={false} edges={['left', 'right']} bottomClear={false} aurora={false}>
           <Wallpaper kind={wallpaper} photo={wpPhoto} opacity={wpOpacity} blur={wpBlur} />
@@ -4324,8 +4327,9 @@ function ImageBubble({
       style={[styles.image, corners]}
       accessibilityLabel={hidden ? 'Spoiler photo, tap to reveal' : 'Open photo'}
     >
-      <DustImage
-        uri={`data:image/jpeg;base64,${msg.image}`}
+      <StoredDustImage
+        id={msg.id}
+        b64={msg.image}
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
         blurRadius={hidden ? 40 : 0}

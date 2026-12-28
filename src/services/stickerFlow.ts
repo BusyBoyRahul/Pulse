@@ -7,7 +7,7 @@ import {
   MAX_PER_PACK,
   MAX_STICKER_CHARS,
   AddResult,
-  isStickerMime,
+  fitsAsSticker,
   useStickerStore,
 } from '@/store/stickerStore';
 
@@ -46,7 +46,7 @@ export const looksLikeGif = (data: string): boolean => data.startsWith('R0lGOD')
 export async function addToStickers(data: string, mime: string | undefined, packId?: string): Promise<string> {
   let useData = data;
   let useMime = mime;
-  if (!useMime || !isStickerMime(useMime) || data.length > MAX_STICKER_CHARS) {
+  if (!useMime || !fitsAsSticker(data, useMime)) {
     const made = await mediaFiles.fitSticker(data, STICKER_DIM, MAX_STICKER_CHARS);
     if (!made) {
       return 'That can’t be used as a sticker';
@@ -87,7 +87,7 @@ async function readPictures(uris: string[]): Promise<{pictures: Picture[]; tooBi
 /** Save these pictures: GIFs go to Saved GIFs, everything else becomes a sticker in `packId`. One sentence for what happened. */
 export async function saveMany(
   uris: string[],
-  opts: {packId?: string; stickers?: boolean; gifs?: boolean},
+  opts: {packId?: string; stickers?: boolean; gifs?: boolean; onProgress?: (done: number, total: number) => void},
 ): Promise<string> {
   const wantStickers = opts.stickers !== false;
   const wantGifs = opts.gifs !== false;
@@ -97,7 +97,9 @@ export async function saveMany(
   let already = 0;
   let skipped = tooBig + failed;
   let firstNo: string | null = null;
+  let done = 0;
   for (const p of pictures) {
+    opts.onProgress?.(done++, pictures.length);
     if (looksLikeGif(p.data) && p.mime === 'image/gif') {
       if (!wantGifs) {
         skipped += 1;
@@ -115,7 +117,7 @@ export async function saveMany(
     } else if (wantStickers) {
       let data = p.data;
       let mime = p.mime;
-      if (!isStickerMime(mime) || data.length > MAX_STICKER_CHARS) {
+      if (!fitsAsSticker(data, mime)) {
         const made = await mediaFiles.fitSticker(data, STICKER_DIM, MAX_STICKER_CHARS);
         if (!made) {
           skipped += 1;
@@ -137,6 +139,7 @@ export async function saveMany(
       skipped += 1;
     }
   }
+  opts.onProgress?.(pictures.length, pictures.length);
   const parts: string[] = [];
   if (stickers) {
     parts.push(stickers === 1 ? '1 sticker added' : `${stickers} stickers added`);
@@ -161,6 +164,7 @@ export async function importFromPhone(opts: {
   packId?: string;
   stickers?: boolean;
   gifs?: boolean;
+  onProgress?: (done: number, total: number) => void;
 }): Promise<string | null> {
   markExternal();
   const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: MAX_PER_PACK});

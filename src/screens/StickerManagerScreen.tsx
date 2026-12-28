@@ -1,6 +1,6 @@
 import {themedStyles} from '@/theme/themed';
 import React, {useEffect, useState} from 'react';
-import {Image, ScrollView, StyleSheet, ToastAndroid, View} from 'react-native';
+import {ScrollView, StyleSheet, ToastAndroid, View} from 'react-native';
 import {
   Button,
   Popover,
@@ -16,38 +16,39 @@ import {
   TextField,
   Txt,
   Icon,
+  PackCard,
+  PackCover,
+  ProgressBar,
 } from '@/components';
 import {alertDialog} from '@/components/Dialog';
 import {colors, radius, spacing} from '@/theme/theme';
 import {mediaFiles} from '@/services/mediaFiles';
-import {exportPack, importPackFrom, sharePackFile, PACK_EXT} from '@/services/stickerPack';
+import {importFromPhone} from '@/services/stickerFlow';
+import {exportPack, importedText, openPackFrom, OpenedPack, sharePackFile, PACK_EXT} from '@/services/stickerPack';
 import {StickerPack, useStickerStore} from '@/store/stickerStore';
 
 const toast = (t: string) => ToastAndroid.show(t, ToastAndroid.SHORT);
 
-/** A few of a pack's stickers, small, in a row. */
-function Thumbs({pack}: {pack: StickerPack}) {
-  const [pics, setPics] = useState<{id: string; uri: string}[]>([]);
+/** The cover of a saved pack: its first four stickers together. */
+function Cover({pack}: {pack: StickerPack}) {
+  const [pics, setPics] = useState<{data: string; mime: string}[]>([]);
   useEffect(() => {
     let alive = true;
     void Promise.all(
-      pack.items.slice(0, 5).map(async i => {
-        const d = await useStickerStore.getState().dataOf('sticker', i.id);
-        return d ? {id: i.id, uri: `data:${i.mime};base64,${d}`} : null;
+      pack.items.slice(0, 4).map(async i => {
+        const data = await useStickerStore.getState().dataOf('sticker', i.id);
+        return data ? {data, mime: i.mime} : null;
       }),
-    ).then(list => alive && setPics(list.filter((x): x is {id: string; uri: string} => !!x)));
+    ).then(list => alive && setPics(list.flatMap(x => (x ? [x] : []))));
     return () => {
       alive = false;
     };
   }, [pack.items]);
-  return (
-    <View style={styles.thumbs}>
-      {pics.map(p => (
-        <Image key={p.id} source={{uri: p.uri}} style={styles.thumb} resizeMode="contain" />
-      ))}
-    </View>
-  );
+  return <PackCover covers={pics} size={64} />;
 }
+
+/** Biggest pack file Pulse will copy in to read (sticker packs are a few MB; this is far above that). */
+const PACK_PICK_BYTES = 150 * 1024 * 1024;
 
 /**
  * Sticker manager: every pack on this phone, and the ways in and out: pack files, sharing through Android, and stickers
@@ -59,10 +60,18 @@ export default function StickerManagerScreen() {
   const [name, setName] = useState<{id?: string; text: string} | null>(null);
   const [how, setHow] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A pack file that was opened and waits for "Add": the copy Pulse made of it, and what it holds.
+  const [preview, setPreview] = useState<{pack: OpenedPack; path: string} | null>(null);
+  const [progress, setProgress] = useState<{done: number; total: number} | null>(null);
+  // What the bar says while Pulse works with nothing to count yet.
+  const [workText, setWorkText] = useState('Reading the pack…');
   useEffect(() => useStickerStore.getState().hydrate(), []);
 
   const importFile = async () => {
-    const picked = await mediaFiles.pick('*/*');
+    setWorkText('Opening the file…');
+    setBusy(true);
+    const picked = await mediaFiles.pick('*/*', PACK_PICK_BYTES);
+    setBusy(false);
     if (!picked.ok) {
       if (picked.reason === 'too-large') {
         toast('That file is too big');
@@ -71,12 +80,56 @@ export default function StickerManagerScreen() {
       }
       return;
     }
+    setWorkText('Reading the pack…');
     setBusy(true);
     const f = picked.file;
-    const r = await importPackFrom(`file://${f.path}`, f.name);
-    void mediaFiles.remove(f.path);
+    const r = await openPackFrom(`file://${f.path}`, f.name);
     setBusy(false);
-    toast(r.ok ? `Added “${r.name}” · ${r.saved} sticker${r.saved === 1 ? '' : 's'}` : r.message);
+    if (r.ok) {
+      setPreview({pack: r.pack, path: f.path});
+    } else {
+      void mediaFiles.remove(f.path);
+      toast(r.message);
+    }
+  };
+
+  const closePreview = () => {
+    if (preview) {
+      void mediaFiles.remove(preview.path);
+    }
+    setPreview(null);
+  };
+
+  const addPreview = async () => {
+    if (!preview) {
+      return;
+    }
+    setBusy(true);
+    const r = await preview.pack.add((done, total) => setProgress({done, total}));
+    setBusy(false);
+    setProgress(null);
+    closePreview();
+    toast(importedText(r));
+  };
+
+  /** Choose pictures from the gallery and make them stickers in this pack. */
+  const addPictures = async (packId: string, fresh = false) => {
+    setWorkText('Reading your pictures…');
+    const said = await importFromPhone({
+      packId,
+      gifs: false,
+      onProgress: (done, total) => {
+        setBusy(true);
+        setProgress({done, total});
+      },
+    });
+    setBusy(false);
+    setProgress(null);
+    if (said) {
+      toast(said);
+    } else if (fresh) {
+      toast('Pack made. Add pictures any time from its menu');
+    }
   };
 
   const share = async (p: StickerPack) => {
@@ -111,14 +164,20 @@ export default function StickerManagerScreen() {
     const store = useStickerStore.getState();
     if (name.id) {
       store.renamePack(name.id, name.text);
-    } else if (!store.createPack(name.text)) {
-      toast('Couldn’t make a pack with that name');
+    } else {
+      const id = store.createPack(name.text);
+      if (!id) {
+        toast('Couldn’t make a pack with that name');
+      } else {
+        // A new pack is filled straight away: the gallery opens so its pictures can be chosen.
+        void addPictures(id, true);
+      }
     }
     setName(null);
   };
 
   return (
-    <Screen scroll>
+    <Screen scroll edges={['left', 'right']} bottomClear={false}>
       <Reveal>
         <SettingLabel>BRING STICKERS IN</SettingLabel>
         <SettingGroup>
@@ -135,9 +194,21 @@ export default function StickerManagerScreen() {
             subtitle="Share them to Pulse from that app"
             onPress={() => setHow(true)}
           />
-          <SettingRow icon="plus" title="New empty pack" onPress={() => setName({text: ''})} />
+          <SettingRow
+            icon="plus"
+            title="New pack"
+            subtitle="Name it, then choose pictures from your gallery to make stickers"
+            onPress={() => setName({text: ''})}
+          />
         </SettingGroup>
       </Reveal>
+
+      {busy && !preview ? (
+        <ProgressBar
+          value={progress ? progress.done / progress.total : undefined}
+          label={progress ? `Adding ${progress.done} of ${progress.total}` : workText}
+        />
+      ) : null}
 
       <Reveal index={1}>
         <SettingLabel>{`MY PACKS · ${packs.length}`}</SettingLabel>
@@ -159,6 +230,15 @@ export default function StickerManagerScreen() {
       <Popover visible={!!menu} onClose={() => setMenu(null)} align="right">
         {menu ? (
           <>
+            <PopoverItem
+              icon="plus"
+              label="Add pictures"
+              onPress={() => {
+                const p = menu;
+                setMenu(null);
+                void addPictures(p.id);
+              }}
+            />
             <PopoverItem
               icon="send"
               label="Share pack"
@@ -200,6 +280,31 @@ export default function StickerManagerScreen() {
         ) : null}
       </Popover>
 
+      <Sheet visible={!!preview} onClose={busy ? () => undefined : closePreview} title="Add this pack?">
+        {preview ? (
+          <View style={styles.previewBox}>
+            <PackCard
+              name={preview.pack.name}
+              count={preview.pack.count}
+              parts={preview.pack.parts}
+              covers={preview.pack.covers}
+            />
+            {busy ? (
+              <ProgressBar
+                value={progress ? progress.done / progress.total : undefined}
+                label={progress ? `Adding ${progress.done} of ${progress.total}` : 'Starting…'}
+              />
+            ) : null}
+            <Button
+              label={preview.pack.parts > 1 ? `Add ${preview.pack.parts} packs` : 'Add pack'}
+              loading={busy}
+              onPress={() => void addPreview()}
+            />
+            <Button label="Cancel" variant="ghost" disabled={busy} onPress={closePreview} />
+          </View>
+        ) : null}
+      </Sheet>
+
       <Sheet visible={!!name} onClose={() => setName(null)} title={name?.id ? 'Rename pack' : 'New pack'}>
         <TextField
           label="Pack name"
@@ -209,7 +314,7 @@ export default function StickerManagerScreen() {
           autoFocus
           maxLength={30}
         />
-        <Button label={name?.id ? 'Save' : 'Create'} disabled={!name?.text.trim()} onPress={saveName} />
+        <Button label={name?.id ? 'Save' : 'Next: choose pictures'} disabled={!name?.text.trim()} onPress={saveName} />
       </Sheet>
 
       <Sheet visible={how} onClose={() => setHow(false)} title="Stickers from other apps">
@@ -244,14 +349,14 @@ function PackRow({pack, onMenu}: {pack: StickerPack; onMenu: () => void}) {
       accessibilityLabel={`${pack.name}, ${pack.items.length} stickers. Options`}
       style={styles.pack}
     >
+      <Cover pack={pack} />
       <View style={styles.packText}>
-        <Txt variant="bodyStrong" numberOfLines={1}>
+        <Txt variant="bodyStrong" numberOfLines={2}>
           {pack.name}
         </Txt>
         <Txt variant="caption" tone="muted">
           {pack.items.length} {pack.items.length === 1 ? 'sticker' : 'stickers'}
         </Txt>
-        <Thumbs pack={pack} />
       </View>
       <View style={styles.more}>
         <Icon name="more" size={18} color={colors.text} />
@@ -265,8 +370,6 @@ const styles = themedStyles(() =>
     empty: {paddingVertical: spacing.xl, paddingHorizontal: spacing.lg},
     pack: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md},
     packText: {flex: 1, gap: 2},
-    thumbs: {flexDirection: 'row', gap: 6, marginTop: spacing.xs, minHeight: 36},
-    thumb: {width: 36, height: 36},
     more: {
       width: 36,
       height: 36,
@@ -277,6 +380,7 @@ const styles = themedStyles(() =>
       borderWidth: 1,
       borderColor: colors.border,
     },
+    previewBox: {gap: spacing.md},
     how: {maxHeight: 360},
     para: {marginTop: 2, marginBottom: spacing.md},
   }),
