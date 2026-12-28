@@ -46,7 +46,9 @@ export function usePictureAddress(
   mime: string,
   b64: string | undefined,
 ): {uri: string | null | undefined; redo: () => void} {
-  const name = b64 ? pictureName(id, mime, b64) : '';
+  // A message whose picture was opened from the vault already holds a short file address: it is used as it is.
+  const direct = b64 && b64.startsWith('file://') ? b64 : undefined;
+  const name = b64 && !direct ? pictureName(id, mime, b64) : '';
   const [uri, setUri] = useState<string | null | undefined>(() => (name ? known.get(name) : undefined));
   const [tick, setTick] = useState(0);
   const text = useRef(b64);
@@ -72,22 +74,24 @@ export function usePictureAddress(
     known.delete(name);
     setTick(t => t + 1);
   };
-  return {uri, redo};
+  return {uri: direct ?? uri, redo};
 }
 
 type Props = Omit<ImageProps, 'source'> & {
   /** What the picture belongs to (a message id, a sticker id): with its length, it names the file. */
   id: string;
   mime: string;
-  /** The picture itself as base64 text; nothing is drawn until there is one. */
+  /** The picture itself as base64 text, or the file:// address of it; nothing is drawn until there is one. */
   b64?: string;
+  /** The picture's file is gone (Android cleared its cache): the owner should open it again. */
+  onGone?: () => void;
 };
 
 /**
  * Draws a picture kept as base64 text without handing that text to the screen: it is saved once as a file and drawn from
  * its short address. While the file is being made an empty box of the same size is shown.
  */
-export function StoredImage({id, mime, b64, onError, style, ...rest}: Props) {
+export function StoredImage({id, mime, b64, onError, onGone, style, ...rest}: Props) {
   const {uri, redo} = usePictureAddress(id, mime, b64);
   const retried = useRef(false);
   if (!b64 || uri === undefined) {
@@ -102,7 +106,11 @@ export function StoredImage({id, mime, b64, onError, style, ...rest}: Props) {
         // The cache file is gone (Android clears that folder when space is short): make it again, once.
         if (uri && !retried.current) {
           retried.current = true;
-          redo();
+          if (b64?.startsWith('file://')) {
+            onGone?.();
+          } else {
+            redo();
+          }
         }
         onError?.(e);
       }}
@@ -120,10 +128,15 @@ export function useDrawableUri(id: string, mime: string, b64: string | undefined
 export function StoredDustImage({
   id,
   b64,
+  onGone,
   ...rest
-}: Omit<React.ComponentProps<typeof DustImage>, 'uri'> & {id: string; b64: string}) {
+}: Omit<React.ComponentProps<typeof DustImage>, 'uri' | 'onError'> & {id: string; b64: string; onGone?: () => void}) {
   const uri = useDrawableUri(id, 'image/jpeg', b64);
-  return uri ? <DustImage {...rest} uri={uri} /> : <View style={rest.style} />;
+  return uri ? (
+    <DustImage {...rest} uri={uri} onError={b64.startsWith('file://') ? onGone : undefined} />
+  ) : (
+    <View style={rest.style} />
+  );
 }
 
 /** A name for a picture that has no id of its own: its length and a few characters from the middle of its text. */

@@ -4,6 +4,8 @@
 
 **The app no longer freezes in chats**
 
+- Opening a chat no longer makes the app wait while its pictures load. Before, every picture was read, unlocked and passed through the app as megabytes of text, one after another, and nothing else could respond until they were done. Pictures are now kept as encrypted files and Android unlocks each one straight into a small file for the screen, so none of that text goes through the app at all. Pictures from before are moved over the first time they are opened.
+- GIFs and stickers in a chat play only while you can see them, so a long chat full of GIFs no longer keeps the phone busy.
 - Every photo, GIF and sticker used to be handed to the screen as a huge block of text each time it came into view. That froze a chat for up to a couple of seconds on a fast computer, and more on a phone. Pictures are now kept as small files and drawn from those, so scrolling and opening chats stay smooth. This covers chat photos, GIFs and stickers, the sticker panel, the Media and Starred screens and the full-screen photo viewer.
 
 **Sticker packs: any size, with a cover and a name**
@@ -21,7 +23,7 @@
 - The title on the Share to Pulse and Stickers screens no longer sits on top of the header.
 - The pulled-up GIF and sticker panel no longer grows up under the chat header when the keyboard is open.
 
-- Version 1.3.3 (versionCode 7). Automated tests: 496.
+- Version 1.3.3 (versionCode 7). Automated tests: 503.
 
 ## 1.3.2 — 2026-12-24
 

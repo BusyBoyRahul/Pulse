@@ -4,12 +4,15 @@ import {Pressable, ScrollView, StyleSheet, ToastAndroid, View, useWindowDimensio
 import {colors, radius, spacing} from '@/theme/theme';
 import type {ChatMessage} from '@/types';
 import {DEFAULT_PACK_NAME, isStickerMime, useStickerStore} from '@/store/stickerStore';
+import {useChatStore} from '@/store/chatStore';
 import {addToStickers, saveGif} from '@/services/stickerFlow';
+import {pictureBytes} from '@/services/storage';
 import {Button} from './Button';
 import {Chip} from './Chip';
 import {Icon} from './Icon';
 import {Sheet} from './Sheet';
 import {StoredImage} from './StoredImage';
+import {useRowVisible} from './rowVisibility';
 import {Txt} from './Text';
 
 /** Long-press and tap-while-selecting, the same hooks the photo bubbles get from the chat screen. */
@@ -42,6 +45,8 @@ export function StickerBubble({
   const w = gif ? GIF_W : STICKER;
   const h = gif ? Math.round(Math.min(460, Math.max(140, GIF_W / ratio))) : STICKER;
 
+  const visible = useRowVisible(msg.id);
+
   if (!msg.image) {
     return (
       <View style={[styles.wait, {width: w, height: gif ? 150 : STICKER}]}>
@@ -71,7 +76,8 @@ export function StickerBubble({
       <StoredImage
         id={msg.id}
         mime={mimeOf(msg)}
-        b64={msg.image}
+        b64={visible ? msg.image : undefined}
+        onGone={() => useChatStore.getState().reopenMedia(msg.conversationId, msg.id)}
         style={styles.fill}
         resizeMode={gif ? 'cover' : 'contain'}
         onLoad={e => {
@@ -121,7 +127,11 @@ export function StickerPackCard({members, press}: {members: ChatMessage[]; press
       return;
     }
     setBusy(true);
-    const r = await useStickerStore.getState().addPack(name, pictures);
+    const real = await Promise.all(pictures.map(async p => ({mime: p.mime, data: (await pictureBytes(p.data)) ?? ''})));
+    const r = await useStickerStore.getState().addPack(
+      name,
+      real.filter(p => p.data),
+    );
     setBusy(false);
     ToastAndroid.show(
       r ? `Added “${name}” · ${r.saved} sticker${r.saved === 1 ? '' : 's'}` : 'Couldn’t add that pack',
@@ -183,7 +193,12 @@ export function PictureSheet({msg, onClose}: {msg: ChatMessage | null; onClose: 
       return;
     }
     setBusy(true);
-    const said = gif ? await saveGif(msg.image, msg.mime) : await addToStickers(msg.image, msg.mime, target);
+    const data = await pictureBytes(msg.image);
+    const said = !data
+      ? 'Couldn’t read that picture'
+      : gif
+        ? await saveGif(data, msg.mime)
+        : await addToStickers(data, msg.mime, target);
     setBusy(false);
     ToastAndroid.show(said, ToastAndroid.SHORT);
     onClose();

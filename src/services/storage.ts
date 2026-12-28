@@ -66,6 +66,20 @@ const cache = new Map<string, string>();
 
 const Secure = NativeModules.SecureStore as Cipher | undefined;
 
+/** The picture vault in the same native module: encrypted files that open straight into small cache files (see SecureStoreModule). */
+type VaultNative = {
+  vaultPut(name: string, b64: string): Promise<boolean>;
+  vaultGet(name: string): Promise<string | null>;
+  vaultOpen(name: string, ext: string): Promise<string | null>;
+  vaultDelete(name: string): Promise<boolean>;
+  vaultNames(): Promise<string[]>;
+};
+const Vault = (NativeModules.SecureStore as Partial<VaultNative> | undefined)?.vaultPut
+  ? (NativeModules.SecureStore as VaultNative)
+  : undefined;
+/** A plain file name for a blob key (and its account): letters, digits, dot, dash, underscore. */
+const vaultName = (key: string, prefix = BLOB) => (prefix + key).replace(/[^A-Za-z0-9._-]/g, '_');
+
 // Meta saves run one after another (encrypting is async), always writing the newest meta.
 let metaChain: Promise<void> = Promise.resolve();
 function saveMeta(): Promise<void> {
@@ -311,6 +325,20 @@ export async function deleteAccount(id: string): Promise<boolean> {
   } catch {
     /* best effort */
   }
+  // Its pictures in the vault go too: the vault names start with the account's blob prefix.
+  try {
+    if (Vault) {
+      const mine = vaultName('', blobFor(id));
+      const other = /^pulsemedia_ad+_/;
+      for (const name of await Vault.vaultNames()) {
+        if (name.startsWith(mine) && (id !== MAIN || !other.test(name))) {
+          await Vault.vaultDelete(name);
+        }
+      }
+    }
+  } catch {
+    /* best effort */
+  }
   meta = {...meta, accounts: meta.accounts.filter(a => a.id !== id)};
   await saveMeta();
   return true;
@@ -387,10 +415,44 @@ export function setJSON(key: string, value: unknown): void {
   storage.set(key, JSON.stringify(value));
 }
 
-// Large encrypted blobs (chat photos). Kept OUT of the sync cache so a few MB of
-// pictures never sit in memory; each lives under its own key, encrypted at rest.
+// Large encrypted blobs (chat photos, stickers, GIFs). Kept OUT of the sync cache so a few MB of pictures never sit in
+// memory. On Android each is an encrypted file in the vault (see SecureStoreModule) and is opened straight into a small
+// cache file for the screen (blobFile), so its bytes never pass through JavaScript just to be shown. Pictures saved by
+// earlier versions sit in AsyncStorage; they are moved into the vault the first time they are used.
+
+/** The picture as it was saved by earlier versions (in AsyncStorage), or null. */
+async function loadLegacy(key: string): Promise<string | null> {
+  const v = await AsyncStorage.getItem(BLOB + key);
+  if (v == null) {
+    return null;
+  }
+  // A photo that cannot be opened is left on disk untouched and simply shows as unavailable.
+  const opened = await open(Secure, v);
+  return opened.kind === 'failed' ? null : opened.value;
+}
+
+/** Move an old picture into the vault; the old copy is only removed once the new one is saved. */
+async function moveToVault(key: string, data: string): Promise<boolean> {
+  try {
+    if (Vault && (await Vault.vaultPut(vaultName(key), data))) {
+      await AsyncStorage.removeItem(BLOB + key);
+      return true;
+    }
+  } catch {
+    /* stays where it was */
+  }
+  return false;
+}
 
 export async function saveBlob(key: string, value: string): Promise<number> {
+  try {
+    if (Vault && (await Vault.vaultPut(vaultName(key), value))) {
+      void AsyncStorage.removeItem(BLOB + key); // an older copy of the same picture
+      return value.length;
+    }
+  } catch {
+    /* fall back to the old way */
+  }
   try {
     const stored = Secure ? await seal(Secure, value) : value;
     await AsyncStorage.setItem(BLOB + key, stored);
@@ -400,21 +462,78 @@ export async function saveBlob(key: string, value: string): Promise<number> {
   }
 }
 
+/** The picture's bytes as base64 text. Only for what really needs the bytes (saving, forwarding): to show it use blobFile. */
 export async function loadBlob(key: string): Promise<string | null> {
   try {
-    const v = await AsyncStorage.getItem(BLOB + key);
-    if (v == null) {
-      return null;
+    if (Vault) {
+      const v = await Vault.vaultGet(vaultName(key));
+      if (v != null) {
+        return v;
+      }
     }
-    // A photo that cannot be opened is left on disk untouched and simply shows as unavailable.
-    const opened = await open(Secure, v);
-    return opened.kind === 'failed' ? null : opened.value;
+    const old = await loadLegacy(key);
+    if (old != null) {
+      void moveToVault(key, old);
+    }
+    return old;
   } catch {
     return null;
   }
 }
 
+/**
+ * A picture ready for the screen: the file:// address of its decrypted copy in the cache folder, made natively without its
+ * bytes passing through JavaScript. `ext` is the file type (jpg, png, webp, gif). null if there is no such picture, or this
+ * phone cannot do it (then use loadBlob).
+ */
+export async function blobFile(key: string, ext: string): Promise<string | null> {
+  if (!Vault) {
+    return null;
+  }
+  try {
+    const have = await Vault.vaultOpen(vaultName(key), ext);
+    if (have) {
+      return have;
+    }
+    const old = await loadLegacy(key);
+    if (old == null || !(await moveToVault(key, old))) {
+      return null;
+    }
+    return await Vault.vaultOpen(vaultName(key), ext);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A picture's bytes as base64 text, given what a message holds in `image`: either the text itself, or (once a chat has been
+ * opened) the short file:// address blobFile made. For saving, forwarding and the like. null if it cannot be read.
+ */
+export async function pictureBytes(image: string): Promise<string | null> {
+  if (!image.startsWith('file://')) {
+    return image;
+  }
+  if (!Vault) {
+    return null;
+  }
+  const file = image.slice(image.lastIndexOf('/') + 1);
+  try {
+    return await Vault.vaultGet(file.slice(0, file.lastIndexOf('.')));
+  } catch {
+    return null;
+  }
+}
+
+/** What an Image needs for a message's `image`: the file address as it is, or the base64 text as a data address. */
+export const pictureUri = (image: string, mime = 'image/jpeg'): string =>
+  image.startsWith('file://') ? image : `data:${mime};base64,${image}`;
+
 export async function removeBlob(key: string): Promise<void> {
+  try {
+    await Vault?.vaultDelete(vaultName(key));
+  } catch {
+    /* already gone */
+  }
   try {
     await AsyncStorage.removeItem(BLOB + key);
   } catch {

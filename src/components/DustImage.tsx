@@ -66,13 +66,15 @@ type Props = {
   /** Change this number to play the "photo forms out of dust" animation (0 = never). */
   play?: number;
   onDone?: () => void;
+  /** The picture could not be loaded (its file is gone). */
+  onError?: () => void;
 };
 
 /**
  * A picture. When `play` changes it is rebuilt from its own pieces: they fly in from a loose cloud and settle while dust
  * drifts away, then the plain picture takes over. Until then it costs nothing more than an ordinary Image.
  */
-export function DustImage({uri, style, resizeMode = 'cover', blurRadius = 0, play = 0, onDone}: Props) {
+export function DustImage({uri, style, resizeMode = 'cover', blurRadius = 0, play = 0, onDone, onError}: Props) {
   const [box, setBox] = useState({w: 0, h: 0});
   const [running, setRunning] = useState(false);
   const [blow, setBlow] = useState(false);
@@ -114,6 +116,7 @@ export function DustImage({uri, style, resizeMode = 'cover', blurRadius = 0, pla
     >
       <Animated.Image
         source={{uri}}
+        onError={onError}
         style={[StyleSheet.absoluteFill, base]}
         resizeMode={resizeMode}
         blurRadius={blurRadius}

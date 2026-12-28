@@ -1,7 +1,7 @@
 import {create} from 'zustand';
 import nacl from 'tweetnacl';
 import {decodeBase64, decodeUTF8} from 'tweetnacl-util';
-import {getJSON, setJSON, saveBlob, loadBlob, removeBlob} from '@/services/storage';
+import {getJSON, setJSON, saveBlob, loadBlob, blobFile, removeBlob} from '@/services/storage';
 
 /**
  * My stickers and saved GIFs, kept on this phone (and nowhere else). The list lives in the encrypted "chat." storage; each
@@ -60,6 +60,8 @@ type StickerState = {
   used: (stickerId: string) => void;
   /** The picture text of a sticker or saved GIF, or null if it is gone. */
   dataOf: (kind: 'sticker' | 'gif', id: string) => Promise<string | null>;
+  /** What to draw a sticker or saved GIF from: the short file address of its decrypted copy (no picture text is moved), or its text on a phone that cannot do that; null if it is gone. */
+  fileOf: (kind: 'sticker' | 'gif', id: string, mime: string) => Promise<string | null>;
 };
 
 /** A short id from the picture itself, so saving the same picture twice finds the first one. */
@@ -312,6 +314,12 @@ export const useStickerStore = create<StickerState>((set, get) => {
 
     used: stickerId => {
       change({recent: [stickerId, ...get().recent.filter(r => r !== stickerId)].slice(0, RECENT)});
+    },
+
+    fileOf: async (kind, id, mime) => {
+      const key = `${kind === 'sticker' ? 'stk' : 'gif'}.${id}`;
+      const file = await blobFile(key, mime === 'image/png' ? 'png' : mime === 'image/gif' ? 'gif' : 'webp');
+      return file ?? get().dataOf(kind, id);
     },
 
     dataOf: async (kind, id) => {

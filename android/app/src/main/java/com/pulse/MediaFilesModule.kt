@@ -148,49 +148,29 @@ class MediaFilesModule(private val ctx: ReactApplicationContext) :
 
   // ---- pictures kept as files, so the screen is handed a short address instead of megabytes of text ----------------
 
-  private fun picturesDir(): File = File(ctx.cacheDir, "pics").apply { mkdirs() }
-
-  /** A plain file name only: letters, digits, dot, dash, underscore; never a path. */
-  private fun pictureFile(name: String): File? =
-      if (name.isNotEmpty() && name.length <= 120 && !name.startsWith(".") && name.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }) {
-        File(picturesDir(), name)
-      } else {
-        null
-      }
-
   /** The file:// address of a picture already kept in the cache folder, or null. */
   @ReactMethod
   fun cachedPicture(name: String, promise: Promise) {
-    val f = pictureFile(name)
+    val f = PictureCache.file(ctx, name)
     promise.resolve(if (f != null && f.isFile && f.length() > 0) Uri.fromFile(f).toString() else null)
   }
 
   /**
    * Keeps a picture (base64) as a file in the cache folder (Android may clear it when space is short; the app makes it again
-   * from its encrypted copy). Resolves the file:// address. The folder is trimmed to 300 MB, oldest first.
+   * from its encrypted copy). Resolves the file:// address.
    */
   @ReactMethod
   fun cachePicture(name: String, b64: String, promise: Promise) {
     Thread {
           try {
-            val f = pictureFile(name) ?: return@Thread promise.reject("BAD_NAME", "not a plain file name")
+            val f = PictureCache.file(ctx, name) ?: return@Thread promise.reject("BAD_NAME", "not a plain file name")
             val part = File(f.parentFile, f.name + ".part")
             part.writeBytes(Base64.decode(b64, Base64.NO_WRAP))
             if (!part.renameTo(f)) {
               part.copyTo(f, overwrite = true)
               part.delete()
             }
-            val all = picturesDir().listFiles { x -> x.isFile && !x.name.endsWith(".part") } ?: emptyArray()
-            var total = all.sumOf { it.length() }
-            if (total > 300L * 1024 * 1024) {
-              for (x in all.sortedBy { it.lastModified() }) {
-                if (total <= 240L * 1024 * 1024) break
-                if (x != f) {
-                  total -= x.length()
-                  x.delete()
-                }
-              }
-            }
+            PictureCache.trim(ctx, f)
             promise.resolve(Uri.fromFile(f).toString())
           } catch (e: OutOfMemoryError) {
             promise.reject("CACHE_FAILED", "not enough memory")

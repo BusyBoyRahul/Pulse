@@ -79,12 +79,12 @@ function Pic({kind, id, mime, style}: {kind: 'sticker' | 'gif'; id: string; mime
     let alive = true;
     void useStickerStore
       .getState()
-      .dataOf(kind, id)
+      .fileOf(kind, id, mime)
       .then(d => alive && setData(d));
     return () => {
       alive = false;
     };
-  }, [kind, id]);
+  }, [kind, id, mime]);
   return data ? (
     <Animated.View entering={FadeIn.duration(140)} style={style}>
       <StoredImage id={`${kind}-${id}`} mime={mime} b64={data} style={styles.fill} resizeMode="contain" />

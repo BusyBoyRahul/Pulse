@@ -12,7 +12,7 @@ import {useSecretStore, SECRET_TIMERS, onSecretWipe} from './secretStore';
 import {useStatusStore, onStatusSend, StatusWire} from './statusStore';
 import {useNetStore} from '@/net/netStore';
 import {onProfileSend, applyProfile, ProfileWire} from '@/services/profileSync';
-import {getJSON, setJSON, saveBlob, loadBlob, removeBlob} from '@/services/storage';
+import {getJSON, setJSON, saveBlob, loadBlob, blobFile, pictureBytes, removeBlob} from '@/services/storage';
 import {lanManager} from '@/lan/lanManager';
 import {useGroupsStore, canSendIn} from './groupsStore';
 import {mentions} from '@/services/mentions';
@@ -362,6 +362,8 @@ type ChatState = {
   clearAllChats: () => Promise<void>;
   markSeen: (conversationId: string, kind: ConversationKind) => void;
   hydrateMedia: (conversationId: string) => Promise<void>;
+  /** A picture's cache file is gone: open it again from the vault. */
+  reopenMedia: (conversationId: string, id: string) => void;
   messages: (conversationId: string) => ChatMessage[];
   lastMessage: (conversationId: string) => ChatMessage | undefined;
 };
@@ -1030,10 +1032,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (msg.type === 'text' && msg.text) {
       await get().sendText(toId, toKind, msg.text);
     } else if (msg.type === 'image' && msg.image) {
+      const data = await pictureBytes(msg.image);
+      if (!data) {
+        return;
+      }
       await get().sendImage(
         toId,
         toKind,
-        msg.image,
+        data,
         undefined,
         album || msg.media ? {album, media: msg.media, mime: msg.mime, pack: msg.pack} : undefined,
       );
@@ -1140,10 +1146,22 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const missing = (get().byConversation[conversationId] ?? []).filter(
       m => m.type === 'image' && !m.image && m.progress === undefined && !m.mediaGone,
     );
-    for (const m of missing.slice(-12)) {
+    // Newest first. Each picture is opened natively into a small file and the message gets its short address: no picture
+    // text passes through here, so the chat stays usable while they load. (A phone without the vault reads the old way.)
+    for (const m of missing.slice(-40).reverse()) {
+      const file = await blobFile(`img.${m.id}`, extOf(m.mime));
+      if (file) {
+        setMedia(set, conversationId, m.id, {image: file});
+        continue;
+      }
       const data = await loadBlob(`img.${m.id}`);
       setMedia(set, conversationId, m.id, data ? {image: data} : {mediaGone: true});
     }
+  },
+
+  reopenMedia: (conversationId, id) => {
+    setMedia(set, conversationId, id, {image: undefined});
+    void get().hydrateMedia(conversationId);
   },
 
   requestHd: (conversationId, kind, messageId) => {
@@ -1214,6 +1232,10 @@ function addMine(
 let progressOnly = false;
 
 /** Patch fields on a single message (used for media progress / status). */
+/** The file type a picture is kept under (a photo is a JPEG; a sticker or GIF says its own type). */
+const extOf = (mime?: string): string =>
+  mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/gif' ? 'gif' : 'jpg';
+
 function setMedia(set: Setter, conversationId: string, id: string, patch: Partial<ChatMessage>) {
   // Progress is never saved (see `snapshot`), so a change that is only progress does not start a save.
   progressOnly = Object.keys(patch).every(k => k === 'progress' || k === 'hdProgress');

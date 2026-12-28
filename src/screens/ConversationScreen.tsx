@@ -83,6 +83,7 @@ import {
   type RowBoxes,
   type StickyApi,
 } from '@/components';
+import {clearVisibleRows, setVisibleRows} from '@/components/rowVisibility';
 import {alpha, colors, elevation, radius, spacing, typography, shadowTone} from '@/theme/theme';
 import {useChatStore} from '@/store/chatStore';
 import {useSettingsStore} from '@/store/settingsStore';
@@ -113,7 +114,7 @@ import {quickChoices, whenLabel} from '@/services/schedule';
 import {scheduledFor, useScheduleStore} from '@/store/scheduleStore';
 import {activeMention, applyMention, firstWord} from '@/services/mentions';
 import {markExternal} from '@/services/appLifecycle';
-import {loadBlob, saveBlob} from '@/services/storage';
+import {loadBlob, pictureBytes, pictureUri, saveBlob} from '@/services/storage';
 import {requestMicrophone, askGalleryOnce} from '@/services/permissions';
 import {getIdentity} from '@/services/identity';
 import {useLockStore} from '@/store/lockStore';
@@ -819,7 +820,10 @@ export default function ConversationScreen() {
       void useChatStore.getState().hydrateMedia(conversationId);
       notifier.clearConversation(conversationId);
       usePrefsStore.getState().markRead(conversationId);
-      return () => useChatStore.getState().setActive(null);
+      return () => {
+        useChatStore.getState().setActive(null);
+        clearVisibleRows();
+      };
     }, [conversationId, lockedOut]),
   );
 
@@ -1092,7 +1096,9 @@ export default function ConversationScreen() {
     }
   });
   const onRowsShown = useRef(({viewableItems}: {viewableItems: {key?: string | null}[]}) => {
-    stickyApi.current?.setVisible(viewableItems.map(v => String(v.key)));
+    const keys = viewableItems.map(v => String(v.key));
+    stickyApi.current?.setVisible(keys);
+    setVisibleRows(keys);
   }).current;
   const Cell = useRef(function Cell({
     cellKey,
@@ -1600,9 +1606,12 @@ export default function ConversationScreen() {
     }
   };
 
-  const saveImage = async (b64: string) => {
+  const saveImage = async (image: string) => {
+    const b64 = await pictureBytes(image);
     toast(
-      (await mediaFiles.saveImage(b64, `Pulse-${Date.now()}.jpg`)) ? 'Saved to your photos' : 'Couldn’t save the photo',
+      b64 && (await mediaFiles.saveImage(b64, `Pulse-${Date.now()}.jpg`))
+        ? 'Saved to your photos'
+        : 'Couldn’t save the photo',
     );
   };
 
@@ -1610,7 +1619,8 @@ export default function ConversationScreen() {
   const saveAll = async (list: string[]) => {
     let ok = 0;
     for (let i = 0; i < list.length; i++) {
-      if (await mediaFiles.saveImage(list[i], `Pulse-${Date.now()}-${i + 1}.jpg`)) {
+      const b64 = await pictureBytes(list[i]);
+      if (b64 && (await mediaFiles.saveImage(b64, `Pulse-${Date.now()}-${i + 1}.jpg`))) {
         ok++;
       }
     }
@@ -2232,9 +2242,15 @@ export default function ConversationScreen() {
             label: singleMsg.media === 'gif' ? 'Save GIF' : 'Add to stickers',
             onPress: () => {
               const img = singleMsg.image!;
-              void (singleMsg.media === 'gif' ? saveGif(img, singleMsg.mime) : addToStickers(img, singleMsg.mime)).then(
-                toast,
-              );
+              void pictureBytes(img)
+                .then(data =>
+                  data
+                    ? singleMsg.media === 'gif'
+                      ? saveGif(data, singleMsg.mime)
+                      : addToStickers(data, singleMsg.mime)
+                    : 'Couldn’t read that picture',
+                )
+                .then(toast);
               exitSelecting();
             },
           },
@@ -2581,11 +2597,7 @@ export default function ConversationScreen() {
                   ))}
                 </View>
                 {pinNow.thumb ? (
-                  <Image
-                    source={{uri: `data:image/jpeg;base64,${pinNow.thumb}`}}
-                    style={styles.pinThumb}
-                    resizeMode="cover"
-                  />
+                  <Image source={{uri: pictureUri(pinNow.thumb)}} style={styles.pinThumb} resizeMode="cover" />
                 ) : null}
                 <View style={{flex: 1}}>
                   <Txt variant="label" tone="accent" numberOfLines={1}>
@@ -3322,7 +3334,12 @@ export default function ConversationScreen() {
                     icon: 'wallpaper',
                     label: 'Use as chat background',
                     onPress: () => {
-                      void saveBlob('wallpaper', curImage).then(() => {
+                      void pictureBytes(curImage).then(async data => {
+                        if (!data) {
+                          toast('Couldn’t use that photo');
+                          return;
+                        }
+                        await saveBlob('wallpaper', data);
                         useSettingsStore.getState().setApp({wallpaper: 'photo'});
                         toast('Set as your chat background');
                       });
@@ -4330,6 +4347,7 @@ function ImageBubble({
       <StoredDustImage
         id={msg.id}
         b64={msg.image}
+        onGone={() => useChatStore.getState().reopenMedia(msg.conversationId, msg.id)}
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
         blurRadius={hidden ? 40 : 0}

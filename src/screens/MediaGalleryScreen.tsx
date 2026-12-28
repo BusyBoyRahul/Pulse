@@ -9,6 +9,7 @@ import type {RootStackParamList} from '@/navigation/types';
 import {useChatStore} from '@/store/chatStore';
 import {sharedMedia, MediaFile, MediaLink, MediaVisual, MediaPhoto} from '@/services/sharedMedia';
 import {formatBytes, formatDuration, mediaFiles} from '@/services/mediaFiles';
+import {pictureBytes} from '@/services/storage';
 import {dayLabel} from './ConversationScreen';
 
 type R = RouteProp<RootStackParamList, 'Media'>;
@@ -32,7 +33,8 @@ export default function MediaGalleryScreen() {
       ToastAndroid.show('Getting the HD photo first. Tap save again when it is done', ToastAndroid.SHORT);
       return;
     }
-    const ok = await mediaFiles.saveImage(p.image, `Pulse-${Date.now()}.jpg`);
+    const data = await pictureBytes(p.image);
+    const ok = !!data && (await mediaFiles.saveImage(data, `Pulse-${Date.now()}.jpg`));
     ToastAndroid.show(ok ? 'Saved to your photos' : 'Couldn’t save the photo', ToastAndroid.SHORT);
   };
 

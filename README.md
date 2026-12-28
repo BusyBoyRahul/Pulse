@@ -22,7 +22,7 @@ When you do have internet, Pulse uses that too.
 
 ![Android](https://img.shields.io/badge/Android-6.0%2B-3DDC84?logo=android&logoColor=white)
 ![Version](https://img.shields.io/badge/version-1.3.3-2F8BFF)
-![Tests](https://img.shields.io/badge/tests-496%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-503%20passing-brightgreen)
 ![Works offline](https://img.shields.io/badge/works-offline-1e40af)
 ![Encrypted](https://img.shields.io/badge/chats-end--to--end%20encrypted-111827)
 
@@ -267,7 +267,7 @@ Pulse is installed from this page, not from the Play Store, and it is signed wit
 
 | | |
 |---|---|
-| ✅ **Checked** | **496 automated tests pass**, including three virtual phones relaying A → B → C, groups over the internet, files, backup and locks. The release app was tried on an Android emulator. |
+| ✅ **Checked** | **503 automated tests pass**, including three virtual phones relaying A → B → C, groups over the internet, files, backup and locks. The release app was tried on an Android emulator. |
 | ⚠️ **Not yet proven** | Real-radio range, call audio quality (and group calls between real phones), relaying with the screen off, and whether Nearby turns Wi-Fi on for every phone need a **field test with real phones**. The checklist is in [docs/AUDIT_AND_FIXES.md](docs/AUDIT_AND_FIXES.md). |
 | 🚧 **Limits** | Android only. Large files are slow over the mesh. Pairing is trust-on-first-use. Backups don't include photos, files or voice notes. |
 | 🗺️ **Not built** | iPhone version |
@@ -284,7 +284,7 @@ Pulse is installed from this page, not from the Play Store, and it is signed wit
 ```powershell
 npm install
 npm run typecheck
-npm test                 # 496 tests (on a PC with little free memory use: npx jest --maxWorkers=3)
+npm test                 # 503 tests (on a PC with little free memory use: npx jest --maxWorkers=3)
 npx prettier --check .   # code style lives in .prettierrc
 npm run android          # run on a connected phone or emulator
 ```
