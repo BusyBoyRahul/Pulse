@@ -120,6 +120,7 @@ describe('WhatsApp packs and ZIPs of stickers: what is in the file', () => {
       ['01.webp', 'image/webp'],
       ['02.webp', 'image/webp'],
       ['03.png', 'image/png'],
+      ['readme.jpg', 'image/jpeg'],
     ]);
   });
 
@@ -145,9 +146,24 @@ describe('WhatsApp packs and ZIPs of stickers: what is in the file', () => {
     expect(plan?.stickers.map(s => s.name)).toEqual(['1.webp', '2.webp', '10.webp']);
   });
 
-  it('a ZIP with no stickers in it is nothing, and so is one of Telegram animated (.tgs) stickers', () => {
-    expect(planZip([file('title.txt'), file('x.jpg')], 'a.zip', {})).toBeNull();
-    expect(planZip([file('0.tgs'), file('1.tgs')], 'animated.zip', {})).toBeNull();
+  it('a ZIP with no stickers in it is nothing', () => {
+    expect(planZip([file('title.txt'), file('x.doc')], 'a.zip', {})).toBeNull();
+  });
+
+  it('keeps every kind of sticker file: Telegram .tgs, GIF, HEIC, AVIF, APNG, JPEG', () => {
+    const plan = planZip(
+      [file('1.tgs'), file('2.gif'), file('3.heic'), file('4.avif'), file('5.apng'), file('6.jpeg')],
+      'mixed.zip',
+      {},
+    );
+    expect(plan?.stickers.map(s => s.mime)).toEqual([
+      'application/x-tgsticker',
+      'image/gif',
+      'image/heic',
+      'image/avif',
+      'image/png',
+      'image/jpeg',
+    ]);
   });
 
   it('video stickers (WebM and MP4) are stickers too, in order, with their own type', () => {
@@ -260,13 +276,13 @@ describe('keeping a pack file', () => {
       expect(asked.reduce((a, b) => a + b, 0)).toBe(40);
     });
 
-    it('says Telegram animated packs are not supported, and a full list of packs is full', async () => {
+    it('says when a file has no stickers in it, and a full list of packs is full', async () => {
       serve([
-        {name: '0.tgs', size: 90_000},
-        {name: '1.tgs', size: 90_000},
+        {name: '0.txt', size: 90_000},
+        {name: '1.txt', size: 90_000},
       ]);
       const v = await openPackFrom('content://x/v.zip', 'v.zip');
-      expect(!v.ok && v.message).toContain('animated stickers');
+      expect(!v.ok && v.message).toContain('No stickers found');
       serve(files(3));
       useStickerStore.setState({
         hydrated: true,

@@ -72,6 +72,10 @@ class PulseVideoView(context: Context) : FrameLayout(context), TextureView.Surfa
   private fun start() {
     if (player != null) return
     val p = path ?: return
+    // Every sticker tries to play. Only if the phone itself has no decoder left does this one wait (showing its first frame)
+    // and start as soon as another one stops.
+    waiting.remove(this)
+    active.add(this)
     val mp = MediaPlayer()
     player = mp
     try {
@@ -91,21 +95,25 @@ class PulseVideoView(context: Context) : FrameLayout(context), TextureView.Surfa
         false
       }
       mp.setOnErrorListener { _, _, _ ->
-        stop()
-        onProblem?.invoke()
+        stop(false)
+        if (File(p).exists()) waiting.add(this) else onProblem?.invoke()
         true
       }
       mp.setOnPreparedListener { it.start() }
       mp.prepareAsync()
     } catch (e: Exception) {
-      stop()
-      onProblem?.invoke()
+      stop(false)
+      if (File(p).exists()) waiting.add(this) else onProblem?.invoke()
     }
   }
 
-  private fun stop() {
-    val mp = player ?: return
+  private fun stop(promote: Boolean = true) {
+    waiting.remove(this)
+    val mp = player
     player = null
+    if (mp == null) return
+    active.remove(this)
+    if (promote) main.post { waiting.firstOrNull()?.refresh() }
     try {
       mp.setOnPreparedListener(null)
       mp.setOnErrorListener(null)
@@ -198,6 +206,8 @@ class PulseVideoView(context: Context) : FrameLayout(context), TextureView.Surfa
   }
 
   companion object {
+    private val active = LinkedHashSet<PulseVideoView>()
+    private val waiting = LinkedHashSet<PulseVideoView>()
     private val main = Handler(Looper.getMainLooper())
     private val pool = Executors.newSingleThreadExecutor()
     private val posters =

@@ -332,7 +332,8 @@ export default function StickerManagerScreen() {
           <Txt variant="bodyStrong">Good to know</Txt>
           <Txt variant="caption" tone="secondary" style={styles.para}>
             Telegram does not let other apps read a whole pack straight from its servers without an account, so use its
-            Share on the stickers you want. Moving animated stickers (.tgs) is not possible; PNG and WebP stickers are.
+            Share on the stickers you want. Pulse keeps pictures (WebP, PNG, GIF, JPEG, HEIC), videos (WebM, MP4) and
+            Telegram’s animated stickers (.tgs), and you can import a single file as well as a whole pack.
           </Txt>
         </ScrollView>
         <Button label="Got it" onPress={() => setHow(false)} />

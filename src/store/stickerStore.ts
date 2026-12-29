@@ -2,16 +2,19 @@ import {create} from 'zustand';
 import nacl from 'tweetnacl';
 import {decodeBase64, decodeUTF8} from 'tweetnacl-util';
 import {getJSON, setJSON, saveBlob, loadBlob, blobFile, removeBlob} from '@/services/storage';
-import {extOfMime} from '@/services/mimeExt';
+import {TGS_MIME, extOfMime, isLottieMime} from '@/services/mimeExt';
+
+export {TGS_MIME, isLottieMime};
 
 /**
  * My stickers and saved GIFs, kept on this phone (and nowhere else). The list lives in the encrypted "chat." storage; each
  * picture is its own encrypted file, apart from the chat photos, so a busy chat can never push a sticker out.
  *
- * A sticker is a PNG or WebP picture, or a short video (WebM or MP4) that plays over and over; a saved GIF is a GIF. All are
- * stored exactly as they will be sent (a video sticker stays the small video it came as).
+ * A sticker is a PNG, WebP or GIF picture (animated ones too), a short video (WebM or MP4) that plays over and over, or a
+ * Telegram animated sticker (.tgs / Lottie); a saved GIF is a GIF. All are stored exactly as they will be sent (a video
+ * sticker stays the small video it came as).
  */
-export type StickerMime = 'image/png' | 'image/webp' | 'video/webm' | 'video/mp4';
+export type StickerMime = 'image/png' | 'image/webp' | 'image/gif' | 'video/webm' | 'video/mp4' | typeof TGS_MIME;
 
 export type StickerItem = {id: string; mime: StickerMime};
 export type StickerPack = {id: string; name: string; items: StickerItem[]; at: number};
@@ -30,6 +33,8 @@ export const MAX_ANIMATED_STICKER_CHARS = 700_000;
 /** A video sticker may be bigger still (about 6 MB): a video cannot be shrunk here, and it is far smaller than the same moving picture as WebP. */
 export const MAX_VIDEO_STICKER_CHARS = 8_000_000;
 export const MAX_GIF_CHARS = 4_000_000;
+/** A Telegram animated sticker is at most 64 KB; this leaves room for any Lottie file (about 2 MB). */
+export const MAX_LOTTIE_STICKER_CHARS = 3_000_000;
 export const DEFAULT_PACK_NAME = 'My stickers';
 
 const KEY = 'chat.stickers';
@@ -81,7 +86,25 @@ export function pictureId(data: string): string {
 export const isVideoMime = (m: string | undefined): m is 'video/webm' | 'video/mp4' =>
   m === 'video/webm' || m === 'video/mp4';
 
-export const isStickerMime = (m: string): m is StickerMime => m === 'image/png' || m === 'image/webp' || isVideoMime(m);
+export const isStickerMime = (m: string): m is StickerMime =>
+  m === 'image/png' || m === 'image/webp' || m === 'image/gif' || isVideoMime(m) || isLottieMime(m);
+
+/** Is this base64 text a Lottie animation: gzipped (a .tgs starts with the bytes 1F 8B) or plain JSON (starts with "{")? */
+export function looksLikeLottie(data: string): boolean {
+  try {
+    const b = decodeBase64(data.slice(0, 16));
+    if (b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b) {
+      return true;
+    }
+    let i = b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0;
+    while (i < b.length && (b[i] === 0x20 || b[i] === 0x0a || b[i] === 0x0d || b[i] === 0x09)) {
+      i++;
+    }
+    return i < b.length && b[i] === 0x7b;
+  } catch {
+    return false;
+  }
+}
 
 /** Does this base64 text start like the video type it says it is? (WebM starts with the bytes 1A 45 DF A3, MP4 has "ftyp" at 4.) */
 export function looksLikeVideo(data: string, mime: string): boolean {
@@ -110,12 +133,16 @@ export function isAnimatedWebp(data: string): boolean {
   }
 }
 
-/** Can this picture be a sticker just as it is? A PNG or WebP of a fitting size (an animated one may be bigger). */
+/** Can this be a sticker just as it is? A picture of a fitting size (an animated one may be bigger), a video, or a Lottie file. */
 export const fitsAsSticker = (data: string, mime: string): mime is StickerMime =>
   isStickerMime(mime) &&
   (isVideoMime(mime)
     ? data.length <= MAX_VIDEO_STICKER_CHARS && looksLikeVideo(data, mime)
-    : data.length <= (isAnimatedWebp(data) ? MAX_ANIMATED_STICKER_CHARS : MAX_STICKER_CHARS));
+    : isLottieMime(mime)
+      ? data.length <= MAX_LOTTIE_STICKER_CHARS && looksLikeLottie(data)
+      : mime === 'image/gif'
+        ? data.length <= MAX_GIF_CHARS && data.startsWith('R0lGOD')
+        : data.length <= (isAnimatedWebp(data) ? MAX_ANIMATED_STICKER_CHARS : MAX_STICKER_CHARS));
 
 const newPackId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const cleanName = (n: string) => n.trim().replace(/\s+/g, ' ').slice(0, 30);

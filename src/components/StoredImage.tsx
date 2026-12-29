@@ -2,6 +2,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Image, ImageProps, StyleProp, View, ViewStyle} from 'react-native';
 import {mediaFiles} from '@/services/mediaFiles';
 import {DustImage} from './DustImage';
+import {TGS_MIME, isLottieMime} from '@/services/mimeExt';
+import {LottieSticker} from './LottieSticker';
 import {VideoSticker} from './VideoSticker';
 
 const EXT: Record<string, string> = {
@@ -11,6 +13,7 @@ const EXT: Record<string, string> = {
   'image/gif': 'gif',
   'video/webm': 'webm',
   'video/mp4': 'mp4',
+  [TGS_MIME]: 'tgs',
 };
 
 // Short addresses made this session (picture name -> file:// address), and the ones being made right now.
@@ -107,10 +110,11 @@ export function StoredImage({id, mime, b64, onError, onGone, playing, style, ...
   if (!b64 || uri === undefined) {
     return <View style={style} />;
   }
-  if (mime.startsWith('video/')) {
-    // A video cannot be drawn from text: it needs its file. Without one there is nothing to show.
+  if (mime.startsWith('video/') || isLottieMime(mime)) {
+    // A video or animation cannot be drawn from text: it needs its file. Without one there is nothing to show.
+    const Moving = isLottieMime(mime) ? LottieSticker : VideoSticker;
     return uri ? (
-      <VideoSticker
+      <Moving
         uri={uri}
         playing={playing}
         style={style as StyleProp<ViewStyle>}

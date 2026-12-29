@@ -73,7 +73,20 @@ const TABS: {id: PanelTab; label: string}[] = [
 ];
 
 /** A sticker or saved GIF, read from its file the first time it is shown. */
-function Pic({kind, id, mime, style}: {kind: 'sticker' | 'gif'; id: string; mime: string; style: object}) {
+function Pic({
+  kind,
+  id,
+  mime,
+  style,
+  playing,
+}: {
+  kind: 'sticker' | 'gif';
+  id: string;
+  mime: string;
+  style: object;
+  /** A video sticker plays only while this is true (the cell is on screen). */
+  playing?: boolean;
+}) {
   const [data, setData] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -87,7 +100,14 @@ function Pic({kind, id, mime, style}: {kind: 'sticker' | 'gif'; id: string; mime
   }, [kind, id, mime]);
   return data ? (
     <Animated.View entering={FadeIn.duration(140)} style={style}>
-      <StoredImage id={`${kind}-${id}`} mime={mime} b64={data} style={styles.fill} resizeMode="contain" />
+      <StoredImage
+        id={`${kind}-${id}`}
+        mime={mime}
+        b64={data}
+        playing={playing}
+        style={styles.fill}
+        resizeMode="contain"
+      />
     </Animated.View>
   ) : (
     <View style={[style, styles.loading]} />
@@ -231,6 +251,12 @@ export function ChatPanel({
 
 const RECENT = 'recent';
 
+/** The first and last grid row on screen: the scroll position and the list's height, in rows of `cell` plus the gap. */
+const visibleRows = (scrollY: number, height: number, cell: number) => {
+  const rowH = cell + spacing.sm;
+  return {first: Math.max(0, Math.floor(scrollY / rowH)), last: Math.max(0, Math.floor((scrollY + height) / rowH))};
+};
+
 function StickersTab({
   onSticker,
   onSharePack,
@@ -250,6 +276,9 @@ function StickersTab({
   const [packMenu, setPackMenu] = useState(false);
   const [name, setName] = useState<{id?: string; text: string} | null>(null);
   const [held, setHeld] = useState<{pack: string; item: StickerItem} | null>(null);
+  // Which rows of the grid are on screen (from the scroll position): video stickers play only there.
+  const [rows, setRows] = useState({first: 0, last: 3});
+  const listH = useRef(0);
   const {width} = useWindowDimensions();
 
   useEffect(() => useStickerStore.getState().hydrate(), []);
@@ -430,7 +459,7 @@ function StickersTab({
       ) : (
         <FlatList
           data={showing}
-          key={cols}
+          key={`${cols}-${sel}`}
           numColumns={cols}
           keyExtractor={i => i.id}
           columnWrapperStyle={{gap: spacing.sm}}
@@ -438,8 +467,18 @@ function StickersTab({
           ItemSeparatorComponent={() => <View style={{height: spacing.sm}} />}
           initialNumToRender={12}
           windowSize={5}
+          extraData={rows}
+          scrollEventThrottle={50}
+          onLayout={e => {
+            listH.current = e.nativeEvent.layout.height;
+            setRows(visibleRows(0, listH.current, cell));
+          }}
+          onScroll={e => {
+            const next = visibleRows(e.nativeEvent.contentOffset.y, listH.current, cell);
+            setRows(r => (r.first === next.first && r.last === next.last ? r : next));
+          }}
           showsVerticalScrollIndicator={false}
-          renderItem={({item}) => (
+          renderItem={({item, index}) => (
             <Pressable
               onPress={() => onSticker(item)}
               onLongPress={() => current && setHeld({pack: current.id, item})}
@@ -448,7 +487,13 @@ function StickersTab({
               accessibilityLabel="Sticker"
               style={{width: cell, height: cell}}
             >
-              <Pic kind="sticker" id={item.id} mime={item.mime} style={styles.fill} />
+              <Pic
+                kind="sticker"
+                id={item.id}
+                mime={item.mime}
+                style={styles.fill}
+                playing={Math.floor(index / cols) >= rows.first && Math.floor(index / cols) <= rows.last}
+              />
             </Pressable>
           )}
         />

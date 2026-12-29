@@ -1,5 +1,20 @@
 # What changed
 
+## 1.3.5 — 2026-12-29
+
+**Every kind of sticker**
+
+- Telegram's animated stickers (.tgs) and Lottie files now work. They are drawn by the phone itself and play on a loop. This adds one library (Lottie, from Airbnb), which is what Android needs to draw them.
+- GIFs can be stickers and keep moving. JPEG, HEIC, AVIF, BMP and APNG stickers are accepted too (APNG shows its first frame).
+- You can import a single sticker file as well as a whole pack: a picture, GIF, video (WebM, MP4), .tgs or Lottie .json. "Import a pack file" opens it as a pack of one.
+- ZIPs can mix any of these.
+
+**Stickers play where you see them**
+
+- Video and animated stickers now play in the sticker panel as well as in chats. Only the ones on screen play. There is no fixed limit on how many; if the phone itself has no more video decoders, the next one starts as soon as another stops.
+
+- Version 1.3.5 (versionCode 9). Automated tests: 513.
+
 ## 1.3.4 — 2026-12-28
 
 **Video stickers**

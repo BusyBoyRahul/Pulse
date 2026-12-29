@@ -2,6 +2,7 @@ import {themedStyles} from '@/theme/themed';
 import React from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import {colors, radius, spacing} from '@/theme/theme';
+import {isLottieMime} from '@/services/mimeExt';
 import {StoredImage} from './StoredImage';
 import {Txt} from './Text';
 
@@ -29,7 +30,7 @@ export function PackCover({covers, size = 96}: {covers: Picture[]; size?: number
       {rows.map((row, r) => (
         <View key={r} style={styles.coverRow}>
           {row.map((p, i) =>
-            p.mime.startsWith('video/') ? (
+            p.mime.startsWith('video/') || isLottieMime(p.mime) ? (
               // a video sticker shows its first frame (it is read from a small file, not from the text)
               <StoredImage
                 key={i}

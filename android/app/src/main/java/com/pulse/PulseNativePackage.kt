@@ -21,5 +21,5 @@ class PulseNativePackage : ReactPackage {
 
   override fun createViewManagers(
       reactContext: ReactApplicationContext
-  ): List<ViewManager<*, *>> = listOf(PulseVideoManager())
+  ): List<ViewManager<*, *>> = listOf(PulseVideoManager(), PulseLottieManager())
 }

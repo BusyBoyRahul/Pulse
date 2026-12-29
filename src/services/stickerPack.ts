@@ -8,7 +8,10 @@ import {
   StickerPack,
   fitsAsSticker,
   isAnimatedWebp,
+  TGS_MIME,
+  isLottieMime,
   isVideoMime,
+  looksLikeLottie,
   useStickerStore,
 } from '@/store/stickerStore';
 
@@ -76,7 +79,7 @@ export function decodePack(text: string): PackFile | null {
   return pictures.length > 0 ? {name: name || 'Stickers', pictures} : null;
 }
 
-const IMAGE = /\.(webp|png|webm|mp4)$/i;
+const IMAGE = /\.(webp|png|apng|gif|jpe?g|heic|heif|avif|bmp|webm|mp4|tgs)$/i;
 /** A pack's own icon (WhatsApp's tray image): not a sticker. */
 const TRAY = /(^|[^a-z])tray([^a-z]|$)/i;
 /** One sticker file may be this big (a picture is shrunk to fit if needed); bigger ones are left out. */
@@ -87,16 +90,32 @@ const GROUP_BYTES = 8_000_000;
 const COVERS = 4;
 
 export type ZipFile = {name: string; size: number};
-export type ZipSticker = {name: string; mime: 'image/webp' | 'image/png' | 'video/webm' | 'video/mp4'; size: number};
+export type ZipSticker = {name: string; mime: string; size: number};
 
-const mimeOfName = (name: string): ZipSticker['mime'] =>
-  /\.png$/i.test(name)
-    ? 'image/png'
-    : /\.webm$/i.test(name)
-      ? 'video/webm'
-      : /\.mp4$/i.test(name)
-        ? 'video/mp4'
-        : 'image/webp';
+/** What a sticker file is, from its name. Kinds Pulse cannot keep as they are (JPEG, HEIC, AVIF, BMP) are turned into a picture. */
+const mimeOfName = (name: string): string => {
+  const ext = (name.match(/\.([A-Za-z0-9]+)$/)?.[1] ?? '').toLowerCase();
+  const kinds: Record<string, string> = {
+    png: 'image/png',
+    apng: 'image/png',
+    gif: 'image/gif',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    heic: 'image/heic',
+    heif: 'image/heic',
+    avif: 'image/avif',
+    bmp: 'image/bmp',
+    webm: 'video/webm',
+    mp4: 'video/mp4',
+    tgs: TGS_MIME,
+    json: TGS_MIME,
+    lottie: TGS_MIME,
+  };
+  return kinds[ext] ?? 'image/webp';
+};
+
+/** A single sticker file (not a pack): opened as a pack of one. */
+const SINGLE = /\.(webp|png|apng|gif|jpe?g|heic|heif|avif|bmp|webm|mp4|tgs|json|lottie)$/i;
 
 /** The small text files of a pack worth reading: `title.txt` and WhatsApp's `contents.json`. */
 export const zipTextNames = (list: ZipFile[]): string[] =>
@@ -199,7 +218,7 @@ export async function addPackFile(file: PackFile): Promise<ImportResult> {
   for (const p of file.pictures) {
     if (fitsAsSticker(p.data, p.mime)) {
       fitted.push(p);
-    } else if (!isVideoMime(p.mime)) {
+    } else if (!isVideoMime(p.mime) && !isLottieMime(p.mime)) {
       // An animated sticker that is too big can only be kept as a still picture.
       if (isAnimatedWebp(p.data)) {
         still += 1;
@@ -317,9 +336,7 @@ async function openZip(uri: string, fileName: string): Promise<OpenResult> {
   if (!plan) {
     return {
       ok: false,
-      message: list.some(f => /\.tgs$/i.test(f.name))
-        ? 'Those are Telegram animated stickers (.tgs). Pulse can keep WebP, PNG, WebM and MP4 stickers'
-        : 'No stickers found in that file',
+      message: 'No stickers found in that file',
     };
   }
   const parts = chunk(plan.stickers, MAX_PER_PACK);
@@ -408,7 +425,42 @@ export async function openPackFrom(uri: string, name: string): Promise<OpenResul
       },
     };
   }
+  if (SINGLE.test(name) && !/\.zip$/i.test(name)) {
+    return openSingle(uri, name);
+  }
   return openZip(uri, name);
+}
+
+/** One sticker file (a picture, GIF, video, .tgs or Lottie .json) opened as a pack of one. */
+async function openSingle(uri: string, fileName: string): Promise<OpenResult> {
+  const r = await mediaFiles.readUri(uri, ENTRY_MAX);
+  if (!r) {
+    return {ok: false, message: 'Couldn’t open that file'};
+  }
+  if ('tooLarge' in r) {
+    return {ok: false, message: 'That file is too big to be a sticker'};
+  }
+  const mime = mimeOfName(fileName);
+  if (isLottieMime(mime) && !looksLikeLottie(r.b64)) {
+    return {ok: false, message: 'That is not a sticker'};
+  }
+  const full = roomFor(1);
+  if (full) {
+    return {ok: false, message: full};
+  }
+  const pack: PackFile = {
+    name:
+      fileName
+        .replace(/\.[^.]+$/, '')
+        .replace(/[_-]+/g, ' ')
+        .trim()
+        .slice(0, 30) || 'Stickers',
+    pictures: [{data: r.b64, mime}],
+  };
+  return {
+    ok: true,
+    pack: {name: pack.name, count: 1, parts: 1, covers: pack.pictures, add: () => addPackFile(pack)},
+  };
 }
 
 /** Write a pack to a file in Pulse's own folder, ready to be saved or shared. Returns where, or null. */

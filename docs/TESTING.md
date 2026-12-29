@@ -5,7 +5,7 @@ real phones, and battery checks.
 
 ## 1. Automated tests — `npm test`
 
-**509 tests pass** (2 are skipped) in 54 suites. They run with no radio, no internet and no server. The mesh tests use a
+**513 tests pass** (2 are skipped) in 54 suites. They run with no radio, no internet and no server. The mesh tests use a
 **virtual-phone harness** (`src/testing/meshHarness.ts`): each virtual phone has its own keys, storage and stores, and they
 talk over a fake mesh, fake relays and fake WebRTC links.
 
